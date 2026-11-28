@@ -35,3 +35,7 @@ crons = ["0 6,7 * * *"]
 # Prijava preko Apple naloga: bundle ID aplikacije. Google: client ID-jevi (web, iOS), zarezom; prazno = isključeno.
 APPLE_AUDIENCE = "rs.kviz.app"
 GOOGLE_CLIENT_IDS = "861174080262-rcjlu7emvt2nlq8sea1r9em6a4itjt5o.apps.googleusercontent.com,861174080262-pdob3d6griff15saqbg1u14nham5bqhh.apps.googleusercontent.com"
+
+# Pitanja se ugrađuju u Worker (build/pitanja.json iz questions.js); ne čitaju se iz D1.
+[build]
+command = "node scripts/pitanja.mjs --provera"

@@ -1,7 +1,8 @@
 name: Server
 
 # Testovi servera (Cloudflare Worker) na pull requestu, a na main grani
-# postavljanje na Cloudflare i uvoz pitanja u D1. Radi na WSL runneru na PC-ju.
+# postavljanje na Cloudflare. Pitanja se ugrađuju u Worker (scripts/pitanja.mjs), ne uvoze se
+# u D1. Radi na WSL runneru na PC-ju.
 on:
   pull_request:
     paths: ["server/**", "questions.js", ".github/workflows/server.yml"]
@@ -31,6 +32,8 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci
+      - name: Pitanja (svako mora imati id u pitanja-id.json)
+        run: node scripts/pitanja.mjs --provera
       - run: npx tsc --noEmit
       - run: npx vitest run
 
@@ -65,19 +68,6 @@ jobs:
       - name: Šema baze
         if: steps.tok.outputs.present == 'true'
         run: npx wrangler d1 execute kviz --remote --file schema.sql
-      - name: Uvoz pitanja
-        if: steps.tok.outputs.present == 'true'
-        run: |
-          node scripts/pitanja-sql.mjs ../questions.js build/pitanja.sql
-          NOVI=$(cat build/pitanja.sql.otisak)
-          STARI=$(npx wrangler d1 execute kviz --remote --json \
-            --command "SELECT vrednost FROM uvoz WHERE kljuc = 'pitanja'" 2>/dev/null \
-            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s)[0].results[0]?.vrednost??"")}catch{console.log("")}})') || STARI=""
-          if [ "$NOVI" = "$STARI" ]; then
-            echo "Pitanja se nisu menjala od poslednjeg uvoza, preskačem (štedi D1 upise)."
-          else
-            npx wrangler d1 execute kviz --remote --file build/pitanja.sql
-          fi
       - name: Postavi Worker
         if: steps.tok.outputs.present == 'true'
         run: npx wrangler deploy

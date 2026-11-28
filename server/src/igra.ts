@@ -267,19 +267,6 @@ export function zapamtiOdgovore(s: Stanje) {
 
 export const RAZLOZI_PRIJAVE = ["netacan", "nejasno", "zastarelo", "drugo"] as const;
 
-/**
- * Težina pitanja po uspehu svih igrača (tabela pitanja_stat). Dok pitanje nema bar 5 odgovora,
- * smatra se srednjim. Vraća SQL uslov nad kolonama s.tacnih i s.ukupno (LEFT JOIN).
- */
-export function uslovTezine(t: Tezina): string {
-  const poznato = "COALESCE(s.ukupno, 0) >= 5";
-  const uspeh = "(s.tacnih * 1.0 / s.ukupno)";
-  if (t === "lako") return `AND ${poznato} AND ${uspeh} >= 0.7`;
-  if (t === "tesko") return `AND ${poznato} AND ${uspeh} < 0.4`;
-  if (t === "srednje") return `AND NOT (${poznato} AND (${uspeh} >= 0.7 OR ${uspeh} < 0.4))`;
-  return "";
-}
-
 /** Posle otkrivanja: niz tačnih zaredom i broj najbržih, za značke i poruke u sobi. */
 export function azurirajNizove(igraci: Igrac[], tacan: number, odgovori: Record<string, Odgovor>, delta: Record<string, number>) {
   for (const i of igraci) {

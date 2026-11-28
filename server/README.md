@@ -16,14 +16,18 @@ Object (`Soba`) po sobi, D1 baza `kviz`.
 - Opcije sobe: i `tezina` (sve/lako/srednje/teško, iz tabele `pitanja_stat`) i `timovi` (Plavi/Crveni, rezultat = prosek)
 - Nalozi Google-ovih test uređaja (Firebase Test Lab) su u tabeli `roboti` i ne vide se na top listama.
   Prijave pitanja: `SELECT * FROM prijave ORDER BY vreme DESC` u D1 konzoli.
-- `schema.sql` – tabele; `scripts/pitanja-sql.mjs` – pitanja iz `questions.js` u SQL
+- `schema.sql` – tabele u D1 (rezultati, igrači, statistika...). Pitanja NISU u bazi: `scripts/pitanja.mjs`
+  pravi `build/pitanja.json` iz `questions.js` i ugrađuje ga u Worker (`src/banka.ts`, `src/pitanja.ts`).
+  Id pitanja je trajan i čuva se u `pitanja-id.json` (otisak teksta → id). Posle dodavanja pitanja u
+  `questions.js` pokreni `npm run pitanja` i uključi `pitanja-id.json` u commit; bez toga testovi i
+  postavljanje padaju.
 
 Lokalno:
 
 ```
 npm ci
 npx wrangler d1 execute kviz --local --file schema.sql
-npm run pitanja && npx wrangler d1 execute kviz --local --file build/pitanja.sql
+npm run pitanja
 npx wrangler dev
 ```
 

@@ -1,4 +1,5 @@
--- Kviz baza (D1). Pitanja se pune iz questions.js (scripts/pitanja-sql.mjs).
+-- Kviz baza (D1). Tabele pitanja i uvoz se više ne koriste (od 2026-11-29 pitanja su ugrađena
+-- u Worker, vidi scripts/pitanja.mjs); ostaju u bazi samo kao arhiva starog uvoza.
 CREATE TABLE IF NOT EXISTS pitanja (
   id INTEGER PRIMARY KEY,
   oblast TEXT NOT NULL,

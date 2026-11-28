@@ -21,13 +21,14 @@ import {
   izmesajTimove,
   rasporediUTimove,
   rezultatTimova,
-  uslovTezine,
   znackeIzPartije,
   type Tezina,
   type Igrac,
   type Stanje,
 } from "./igra";
 import type { Env } from "./index";
+import { banka } from "./pitanja";
+import type { Uspeh } from "./banka";
 import { nizDana } from "./period";
 
 /** Pauza posle otkrivanja odgovora; starije sobe nemaju opciju pa važi 5 s. */
@@ -79,8 +80,7 @@ export class Soba extends DurableObject<Env> {
         s.izazov = izazov;
         s.opcije = { ...IZAZOV_OPCIJE };
       }
-      const oblasti = await this.env.DB.prepare("SELECT DISTINCT oblast FROM pitanja ORDER BY oblast").all<{ oblast: string }>();
-      const sveOblasti = oblasti.results.map((r) => r.oblast);
+      const sveOblasti = banka.nazivi();
       await this.ctx.storage.put("oblasti", sveOblasti);
       // Opcije prethodne sobe ("Igraj ponovo"); moderator ih menja u čekaonici.
       if (opcije && !izazov) s.opcije = ispravneOpcije({ ...PODRAZUMEVANE_OPCIJE, ...opcije } as never, sveOblasti);
@@ -307,49 +307,26 @@ export class Soba extends DurableObject<Env> {
     return true;
   }
 
-  /** Ista pitanja za sve tog dana: redosled po otisku id-a i dana. */
-  private async pitanjaIzazova(dan: string, broj: number) {
+  /** Ista pitanja za sve tog dana: redosled po otisku id-a i dana (bez baze). */
+  private pitanjaIzazova(dan: string, broj: number) {
     const k = Math.floor(seme(`pitanja-${dan}`)() * 1_000_000) + 1;
-    const r = await this.env.DB.prepare(
-      `SELECT id, oblast, tekst, tacan, netacan1, netacan2, netacan3 FROM pitanja
-       ORDER BY ((id * 2654435761 + ?) % 1000003), id LIMIT ?`,
-    )
-      .bind(k, broj)
-      .all<{ id: number; oblast: string; tekst: string; tacan: string; netacan1: string; netacan2: string; netacan3: string }>();
-    return r.results;
+    return banka.izazov(k, broj);
   }
 
   private async izaberiPitanja(igraci: string[], oblasti: string[], broj: number, tezina: Tezina) {
-    type Red = { id: number; oblast: string; tekst: string; tacan: string; netacan1: string; netacan2: string; netacan3: string };
-    const uslovOblasti = oblasti.length ? `AND p.oblast IN (${oblasti.map(() => "?").join(",")})` : "";
-    const polja = "p.id, p.oblast, p.tekst, p.tacan, p.netacan1, p.netacan2, p.netacan3";
-    const nevidjeno = `AND p.id NOT IN (SELECT pitanje_id FROM odigrano WHERE igrac_id IN (${igraci.map(() => "?").join(",")}))`;
-    const izbor = (uslov: string, saIgracima: boolean) =>
-      this.env.DB.prepare(
-        `SELECT ${polja} FROM pitanja p LEFT JOIN pitanja_stat s ON s.pitanje_id = p.id
-         WHERE 1=1 ${uslovOblasti} ${uslov} ORDER BY random() LIMIT ?`,
+    // Iz baze samo ono što zavisi od igrača: šta su već videli (i uspeh po pitanju za težinu).
+    const vidjeno = new Set<number>();
+    for (let i = 0; i < igraci.length; i += 50) {
+      const deo = igraci.slice(i, i + 50);
+      const r = await this.env.DB.prepare(
+        `SELECT pitanje_id FROM odigrano WHERE igrac_id IN (${deo.map(() => "?").join(",")})`,
       )
-        .bind(...oblasti, ...(saIgracima ? igraci : []), broj)
-        .all<Red>();
-    // Redom: neviđena te težine, pa neviđena bilo koje težine, pa bilo koja
-    // (ponavljanje je bolje od prekida). Težina se zna tek kad pitanje ima bar 5 odgovora.
-    const pokusaji: [string, boolean][] = [
-      ...(tezina !== "sve" ? ([[`${uslovTezine(tezina)} ${nevidjeno}`, true]] as [string, boolean][]) : []),
-      [nevidjeno, true],
-      ["", false],
-    ];
-    const izabrana: Red[] = [];
-    const vec = new Set<number>();
-    for (const [uslov, saIgracima] of pokusaji) {
-      for (const red of (await izbor(uslov, saIgracima)).results) {
-        if (izabrana.length < broj && !vec.has(red.id)) {
-          vec.add(red.id);
-          izabrana.push(red);
-        }
-      }
-      if (izabrana.length >= broj) break;
+        .bind(...deo)
+        .all<{ pitanje_id: number }>();
+      for (const red of r.results) vidjeno.add(red.pitanje_id);
     }
-    return izabrana;
+    const uspeh = tezina === "sve" ? new Map() : await uspehPitanja(this.env);
+    return banka.izaberi(oblasti, broj, tezina, vidjeno, uspeh);
   }
 
   private async sledece(s: Stanje) {
@@ -571,4 +548,19 @@ export class Soba extends DurableObject<Env> {
       }
     }
   }
+}
+
+// Uspeh po pitanju (težina) se menja sporo: pamti se nekoliko minuta po izolatu,
+// da svaka partija sa izabranom težinom ne čita celu tabelu pitanja_stat.
+let uspehKes: { do: number; uspeh: Uspeh } | null = null;
+async function uspehPitanja(env: Env): Promise<Uspeh> {
+  if (uspehKes && Date.now() < uspehKes.do) return uspehKes.uspeh;
+  const r = await env.DB.prepare("SELECT pitanje_id, tacnih, ukupno FROM pitanja_stat WHERE ukupno >= 5").all<{
+    pitanje_id: number;
+    tacnih: number;
+    ukupno: number;
+  }>();
+  const uspeh: Uspeh = new Map(r.results.map((x) => [x.pitanje_id, [x.tacnih, x.ukupno]]));
+  uspehKes = { do: Date.now() + 10 * 60 * 1000, uspeh };
+  return uspeh;
 }

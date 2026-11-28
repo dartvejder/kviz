@@ -5,6 +5,7 @@ import { danas, nizDana, pocetakPerioda } from "./period";
 import { stranicaPozivnice, wellKnown } from "./pozivnica";
 import { PrijavaGreska, proveriIdToken, type PrijavaEnv, type Provajder } from "./prijava";
 import { spisakTema, tema } from "./teme";
+import { banka } from "./pitanja";
 import { ispravanPushToken, jutarnjiPush, PLATFORME, satUBeogradu, type PushEnv } from "./push";
 
 export { Soba } from "./soba";
@@ -399,8 +400,7 @@ export default {
       if (!razlog) return greska("Izaberi razlog.", 400);
       const napomena = typeof telo.napomena === "string" ? telo.napomena.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 300) : "";
       const id = Number(prijava[1]);
-      const postoji = await env.DB.prepare("SELECT 1 AS da FROM pitanja WHERE id = ?").bind(id).first();
-      if (!postoji) return greska("Pitanje ne postoji.", 404);
+      if (!banka.poId.has(id)) return greska("Pitanje ne postoji.", 404);
       await env.DB.prepare(
         `INSERT INTO prijave (pitanje_id, igrac_id, razlog, napomena, vreme) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (pitanje_id, igrac_id) DO UPDATE SET razlog = excluded.razlog, napomena = excluded.napomena, vreme = excluded.vreme`,
@@ -424,8 +424,7 @@ export default {
     if (put === "/api/verzija" && req.method === "GET") return json(minVerzija(env));
 
     if (put === "/api/oblasti" && req.method === "GET") {
-      const r = await env.DB.prepare("SELECT oblast, COUNT(*) AS broj FROM pitanja GROUP BY oblast ORDER BY oblast").all();
-      return json(r.results);
+      return json(banka.oblasti);
     }
 
     // Nova soba: tvorac je moderator.

@@ -96,9 +96,18 @@ class PocetnaEkran extends StatefulWidget {
 class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver {
   bool _radim = false;
 
-  /// Pozivi prijatelja u sobe (osvežava se na 30 s i kad se aplikacija vrati u prvi plan).
+  /// Pozivi prijatelja u sobe (osvežava se na 60 s dok je početni ekran vidljiv,
+  /// i odmah kad se aplikacija vrati u prvi plan ili igrač na početni ekran).
   List<Map<String, dynamic>> _pozivi = [];
   Timer? _osvezi;
+  bool _uPrvomPlanu = true;
+
+  /// Bez provere tokom igre, na drugim ekranima i u pozadini (štedi pozive baze).
+  void _osveziPoziveAkoTreba() {
+    if (!mounted || !_uPrvomPlanu) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _ucitajPozive();
+  }
 
   /// Kartica "Sačuvaj napredak": dok nalog nije sačuvan, a korisnik je nije sklonio u poslednjih 7 dana.
   bool _ponudiPrijavu = false;
@@ -133,8 +142,9 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState stanje) {
+    _uPrvomPlanu = stanje == AppLifecycleState.resumed;
     if (stanje == AppLifecycleState.resumed) {
-      _ucitajPozive();
+      _osveziPoziveAkoTreba();
       _ucitajSobe();
       // Telefon (naročito iPhone) drži aplikaciju u pozadini danima: posle ponoći dugme ne sme
       // da ostane "odigrano" od juče.
@@ -228,6 +238,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
 
   Future<void> _uSobu(String kod) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: kod)));
+    _osveziPoziveAkoTreba();
     await _ucitajSobe();
   }
 
@@ -274,7 +285,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _ucitajPozive();
     _proveriPrijavu();
     WidgetsBinding.instance.addObserver(this);
-    _osvezi = Timer.periodic(const Duration(seconds: 30), (_) => _ucitajPozive());
+    _osvezi = Timer.periodic(const Duration(seconds: 60), (_) => _osveziPoziveAkoTreba());
     // Link pozivnice (Viber, WhatsApp...) vodi pravo u sobu.
     _linkovi = pozivniceIzLinkova().listen(_otvoriPozivnicu);
   }
