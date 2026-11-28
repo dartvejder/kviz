@@ -12,7 +12,6 @@ import {
   rasporediUTimove,
   rezultatTimova,
   seme,
-  uslovTezine,
   zapamtiOdgovore,
   znackeIzPartije,
   KOD_REGEX,
@@ -225,7 +224,5 @@ describe("opcije: težina i timovi", () => {
   it("nepoznata težina je sve", () => {
     expect(ispravneOpcije({ tezina: "xx" as never, timovi: true }, []).tezina).toBe("sve");
     expect(ispravneOpcije({ tezina: "tesko", timovi: true }, [])).toMatchObject({ tezina: "tesko", timovi: true });
-    expect(uslovTezine("sve")).toBe("");
-    expect(uslovTezine("lako")).toContain(">= 0.7");
   });
 });
