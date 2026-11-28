@@ -149,6 +149,9 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     if (stanje == AppLifecycleState.resumed) {
       _ucitajPozive();
       _ucitajSobe();
+      // Telefon (naročito iPhone) drži aplikaciju u pozadini danima: posle ponoći dugme ne sme
+      // da ostane "odigrano" od juče.
+      _ucitajIzazovTiho(samoStanje: true);
     }
   }
 
@@ -173,23 +176,24 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   /// Niz dana dnevnog izazova: {niz, danas}.
   Map<String, dynamic>? _niz;
 
-  Future<void> _ucitajIzazov() async {
-    try {
-      final r = await Api.i.izazovTop();
-      final ja = r['ja'] as Map<String, dynamic>?;
-      if (mounted) {
-        setState(() {
-          _izazov = ja;
-          _niz = r['niz'] as Map<String, dynamic>?;
-        });
-      }
+  /// Učitava moj današnji izazov sa servera; vraća ga (null ako danas nije igran).
+  /// [samoStanje]: bez usklađivanja push ključa i podsetnika (povratak u aplikaciju, dodir dugmeta).
+  Future<Map<String, dynamic>?> _ucitajIzazov({bool samoStanje = false}) async {
+    final r = await Api.i.izazovTop();
+    final ja = r['ja'] as Map<String, dynamic>?;
+    if (mounted) {
+      setState(() {
+        _izazov = ja;
+        _niz = r['niz'] as Map<String, dynamic>?;
+      });
+    }
+    if (!samoStanje) {
       // Push ključ serveru (jutarnji rezultat izazova), pa podsetnici: preskače se dan kad je
       // izazov već odigran (i telefon traži dozvolu prvi put).
       await Push.i.uskladi();
       await Obavestenja.i.zakazi(odigranDan: ja != null ? r['dan'] as String? : null, traziDozvolu: true);
-    } catch (_) {
-      // Bez interneta: dugme ostaje "Dnevni izazov".
     }
+    return ja;
   }
 
   /// Sobe u koje sam ulazio, sa stanjem sa servera (null dok se ne učita ili bez interneta).
@@ -241,11 +245,21 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   }
 
   Future<void> _dnevniIzazov() async {
-    if (_izazov != null) {
+    setState(() => _radim = true);
+    // Pre odluke uvek sveže stanje sa servera: zapamćeno može biti od juče.
+    Map<String, dynamic>? danas;
+    try {
+      danas = await _ucitajIzazov(samoStanje: true).timeout(const Duration(seconds: 8));
+    } catch (_) {
+      // Bez odgovora: server svakako odbija drugi pokušaj istog dana.
+      danas = null;
+    }
+    if (!mounted) return;
+    if (danas != null) {
+      setState(() => _radim = false);
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopEkran(period: 'izazov')));
       return;
     }
-    setState(() => _radim = true);
     try {
       final kod = await Api.i.izazov();
       if (!mounted) return;
@@ -254,8 +268,15 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {
       if (mounted) setState(() => _radim = false);
-      await _ucitajIzazov();
+      await _ucitajIzazovTiho();
     }
+  }
+
+  /// Puno učitavanje izazova (i push/podsetnici); bez interneta dugme ostaje kakvo je.
+  Future<void> _ucitajIzazovTiho({bool samoStanje = false}) async {
+    try {
+      await _ucitajIzazov(samoStanje: samoStanje);
+    } catch (_) {}
   }
 
   String get _izazovTekst {
@@ -270,7 +291,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   @override
   void initState() {
     super.initState();
-    _ucitajIzazov();
+    _ucitajIzazovTiho();
     _ucitajSobe();
     _ucitajPozive();
     _proveriPrijavu();
