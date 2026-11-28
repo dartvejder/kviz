@@ -46,6 +46,7 @@ class TemaDugme extends StatelessWidget {
     this.visina = 54,
     this.senka,
     this.obris,
+    this.okvir,
     this.poravnanje = MainAxisAlignment.start,
   });
 
@@ -59,6 +60,9 @@ class TemaDugme extends StatelessWidget {
 
   /// Debeo okvir oko izabranog polja (tema Bojanka).
   final Color? obris;
+
+  /// Ivica od 2 px u ovoj boji umesto ivice teme (zaključan ili pogrešan odgovor).
+  final Color? okvir;
   final MainAxisAlignment poravnanje;
 
   @override
@@ -74,7 +78,9 @@ class TemaDugme extends StatelessWidget {
       decoration: BoxDecoration(
         color: pozadina ?? (glavno ? t.primarna : t.povrsina),
         borderRadius: r,
-        border: punaIvica ? Border.all(color: ivicaBoja, width: t.debljinaIvice) : null,
+        border: okvir != null
+            ? Border.all(color: okvir!, width: max(2, t.debljinaIvice))
+            : (punaIvica ? Border.all(color: ivicaBoja, width: t.debljinaIvice) : null),
         boxShadow: senka ?? (glavno ? t.senkaPrimarna : t.senka),
       ),
       child: DefaultTextStyle.merge(
@@ -88,7 +94,7 @@ class TemaDugme extends StatelessWidget {
         ),
       ),
     );
-    if (t.isprekidana && !glavno && ivicaBoja != null) {
+    if (t.isprekidana && !glavno && ivicaBoja != null && okvir == null) {
       sadrzaj = CustomPaint(foregroundPainter: _Isprekidano(ivicaBoja, t.debljinaIvice, t.zaobljenje), child: sadrzaj);
     }
     if (obris != null) {
@@ -178,22 +184,34 @@ class LogoTeme extends StatelessWidget {
 
 /// Kružni tajmer sa preostalim sekundama.
 class TajmerTeme extends StatelessWidget {
-  const TajmerTeme({super.key, required this.deo, required this.sekunde});
+  const TajmerTeme({super.key, required this.deo, required this.sekunde, this.velicina = 48});
   final double deo;
   final int sekunde;
+  final double velicina;
 
   @override
   Widget build(BuildContext context) {
     final t = temaOd(context);
+    // Poslednjih 5 sekundi luk prelazi u narandžasto pa u crveno.
+    final hitno = sekunde > 0 && sekunde <= 5;
+    final luk = !hitno
+        ? null
+        : sekunde > 3
+        ? const Color(0xFFFF8A3D)
+        : t.netacno;
     return SizedBox(
-      width: 48,
-      height: 48,
+      width: velicina,
+      height: velicina,
       child: CustomPaint(
-        painter: _Krug(t, deo.clamp(0, 1)),
+        painter: _Krug(t, deo.clamp(0, 1), luk, velicina / 48),
         child: Center(
           child: Text(
             '$sekunde',
-            style: t.naslov(velicina: 16, tezina: FontWeight.w800, boja: t.zaobljenje == 0 ? t.naPovrsini : t.tekst),
+            style: t.naslov(
+              velicina: velicina / 3,
+              tezina: FontWeight.w900,
+              boja: luk ?? (t.zaobljenje == 0 ? t.naPovrsini : t.tekst),
+            ),
           ),
         ),
       ),
@@ -202,9 +220,13 @@ class TajmerTeme extends StatelessWidget {
 }
 
 class _Krug extends CustomPainter {
-  _Krug(this.t, this.deo);
+  _Krug(this.t, this.deo, this.hitno, this.razmera);
   final KvizTema t;
   final double deo;
+
+  /// Boja luka pred kraj vremena (null = boje trake teme).
+  final Color? hitno;
+  final double razmera;
 
   @override
   void paint(Canvas c, Size v) {
@@ -212,7 +234,10 @@ class _Krug extends CustomPainter {
     final r = Offset.zero & v;
     if (kv) {
       c.drawRect(r, Paint()..color = t.povrsina);
-      c.drawRect(Rect.fromLTWH(0, v.height * (1 - deo), v.width, v.height * deo), Paint()..color = t.traka.first);
+      c.drawRect(
+        Rect.fromLTWH(0, v.height * (1 - deo), v.width, v.height * deo),
+        Paint()..color = hitno ?? t.traka.first,
+      );
       c.drawRect(
         r.deflate(1.5),
         Paint()
@@ -223,17 +248,19 @@ class _Krug extends CustomPainter {
       return;
     }
     c.drawCircle(r.center, v.width / 2, Paint()..color = t.tajmerPozadina);
+    final debljina = 5 * razmera;
     final luk = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 5
+      ..strokeWidth = debljina
       ..strokeCap = StrokeCap.round;
-    c.drawArc(r.deflate(3), 0, 2 * pi, false, luk..color = t.povrsina);
-    luk.shader = SweepGradient(colors: t.traka, transform: const GradientRotation(-pi / 2)).createShader(r);
-    c.drawArc(r.deflate(3), -pi / 2, 2 * pi * deo, false, luk);
+    final krug = r.deflate(debljina / 2 + 1);
+    c.drawArc(krug, 0, 2 * pi, false, luk..color = t.tekst.withValues(alpha: .14));
+    // Puna boja umesto prelaza: prelaz se na nekim telefonima i na webu crtao sivo.
+    c.drawArc(krug, -pi / 2, 2 * pi * deo, false, luk..color = hitno ?? t.traka.first);
   }
 
   @override
-  bool shouldRepaint(_Krug o) => o.deo != deo || o.t != t;
+  bool shouldRepaint(_Krug o) => o.deo != deo || o.t != t || o.hitno != hitno;
 }
 
 /// Traka preostalog vremena.

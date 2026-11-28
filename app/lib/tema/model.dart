@@ -225,6 +225,33 @@ class KvizTema {
       ),
       textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: svetla ? primarna : tekst)),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: primarna),
+      // Izabrano je uvek puna primarna boja (zlatna u Studiju), neizabrano tiha ivica.
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? primarna : povrsina2,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? naPrimarnoj : tekst,
+          ),
+          side: WidgetStatePropertyAll(BorderSide(color: ivica ?? tekst.withValues(alpha: .25))),
+          textStyle: WidgetStatePropertyAll(tekstStil(velicina: 14, tezina: FontWeight.w800)),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        color: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? primarna : povrsina2),
+        labelStyle: tekstStil(
+          velicina: 14,
+          tezina: FontWeight.w700,
+        ).copyWith(color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? naPrimarnoj : tekst)),
+        checkmarkColor: naPrimarnoj,
+        side: WidgetStateBorderSide.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? BorderSide(color: primarna)
+              : BorderSide(color: ivica ?? tekst.withValues(alpha: .25)),
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(zaobljenje == 0 ? 0 : 999)),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: povrsina2,

@@ -12,6 +12,7 @@ import '../obavestenja.dart';
 import '../zvuk.dart';
 import '../konfete.dart';
 import '../znacke.dart';
+import '../oblasti.dart';
 import 'pregled.dart';
 import 'prijatelji.dart';
 
@@ -179,11 +180,7 @@ class _IgraEkranState extends State<IgraEkran> {
     }
     return KvizEkran(
       tema: temaOd(context),
-      naslov: widget.izazov
-          ? 'Dnevni izazov'
-          : widget.solo
-          ? 'Vežbaj sam'
-          : 'Soba ${widget.kod}',
+      naslov: _naslov(s),
       akcije: [
         if (!widget.solo && !widget.izazov)
           Builder(
@@ -198,6 +195,19 @@ class _IgraEkranState extends State<IgraEkran> {
         child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: telo),
       ),
     );
+  }
+}
+
+extension on _IgraEkranState {
+  /// Tokom pitanja zaglavlje pokazuje broj pitanja; kod sobe se deli iz čekaonice.
+  String _naslov(Map<String, dynamic>? s) {
+    final p = s?['pitanje'] as Map<String, dynamic>?;
+    final igra = (s?['faza'] == 'pitanje' || s?['faza'] == 'otkriveno') && p != null;
+    final broj = igra ? '${(p['n'] as int) + 1} / ${p['ukupno']}' : null;
+    if (widget.izazov) return broj == null ? 'Dnevni izazov' : 'Izazov · $broj';
+    if (widget.solo) return broj == null ? 'Vežbaj sam' : 'Vežbaj · $broj';
+    if (s?['faza'] == 'kraj') return 'Kraj partije';
+    return broj == null ? 'Soba ${widget.kod}' : 'Pitanje $broj';
   }
 }
 
@@ -382,19 +392,126 @@ class _OpcijeSheetState extends State<OpcijeSheet> {
   late final Set<String> _oblasti = {...(widget.opcije['oblasti'] as List).cast<String>()};
   late final Future<List<Map<String, dynamic>>> _sve = Api.i.oblasti();
 
+  bool _sveOblasti = false;
+
+  static const _brzi = [('⚡', 'Brzo', 10, 10), ('📺', 'Klasično', 20, 10), ('🏃', 'Maraton', 20, 30)];
+
+  /// Korak ± sa zaokruživanjem na korak (npr. 17 s → 15/20 s).
+  double _korak(double v, double korak, double od, double doo, int smer) {
+    final novo = smer > 0 ? ((v / korak).floor() + 1) * korak : ((v / korak).ceil() - 1) * korak;
+    return novo.clamp(od, doo).toDouble();
+  }
+
+  Widget _stepper(String naziv, String vrednost, VoidCallback manje, VoidCallback vise) {
+    final t = temaOd(context);
+    Widget dugme(IconData ikona, VoidCallback f) => Material(
+      color: t.povrsina2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(min(t.zaobljenje, 10)),
+        side: BorderSide(color: t.ivica ?? t.tekst.withValues(alpha: .25)),
+      ),
+      child: InkWell(
+        onTap: f,
+        borderRadius: BorderRadius.circular(min(t.zaobljenje, 10)),
+        child: SizedBox(width: 40, height: 40, child: Icon(ikona, size: 20, color: t.tekst)),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(child: Text(naziv, style: t.tekstStil(velicina: 15))),
+          dugme(Icons.remove, manje),
+          SizedBox(
+            width: 64,
+            child: Text(
+              vrednost,
+              textAlign: TextAlign.center,
+              style: t.naslov(velicina: 17, tezina: FontWeight.w800),
+            ),
+          ),
+          dugme(Icons.add, vise),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final t = temaOd(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
       child: ListView(
         shrinkWrap: true,
         children: [
-          Text('Vreme po pitanju: ${_vreme.round()} s'),
-          Slider(value: _vreme, min: 5, max: 30, divisions: 25, onChanged: (v) => setState(() => _vreme = v)),
-          Text('Pauza između pitanja: ${_pauza.round()} s'),
-          Slider(value: _pauza, min: 1, max: 20, divisions: 19, onChanged: (v) => setState(() => _pauza = v)),
-          Text('Broj pitanja: ${_broj.round()}'),
-          Slider(value: _broj, min: 5, max: 50, divisions: 9, onChanged: (v) => setState(() => _broj = v)),
+          Text('Opcije partije', style: t.naslov(velicina: 20, tezina: FontWeight.w800)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final (i, (ikona, naziv, vreme, broj)) in _brzi.indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: Builder(
+                    builder: (context) {
+                      final izabran = _vreme.round() == vreme && _broj.round() == broj;
+                      return Material(
+                        color: izabran ? Color.alphaBlend(t.primarna.withValues(alpha: .18), t.povrsina2) : t.povrsina2,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(t.zaobljenje),
+                          side: BorderSide(
+                            color: izabran ? t.primarna : (t.ivica ?? t.tekst.withValues(alpha: .2)),
+                            width: izabran ? 2 : 1,
+                          ),
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(t.zaobljenje),
+                          onTap: () => setState(() {
+                            _vreme = vreme.toDouble();
+                            _broj = broj.toDouble();
+                          }),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                            child: Column(
+                              children: [
+                                Text('$ikona $naziv', style: t.naslov(velicina: 14, tezina: FontWeight.w800)),
+                                Text(
+                                  '$broj × $vreme s',
+                                  style: t.tekstStil(
+                                    velicina: 12,
+                                    tezina: FontWeight.w600,
+                                    boja: t.tekst.withValues(alpha: .75),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          _stepper(
+            'Vreme po pitanju',
+            '${_vreme.round()} s',
+            () => setState(() => _vreme = _korak(_vreme, 5, 5, 30, -1)),
+            () => setState(() => _vreme = _korak(_vreme, 5, 5, 30, 1)),
+          ),
+          _stepper(
+            'Broj pitanja',
+            '${_broj.round()}',
+            () => setState(() => _broj = _korak(_broj, 5, 5, 50, -1)),
+            () => setState(() => _broj = _korak(_broj, 5, 5, 50, 1)),
+          ),
+          _stepper(
+            'Pauza između pitanja',
+            '${_pauza.round()} s',
+            () => setState(() => _pauza = _korak(_pauza, 1, 1, 20, -1)),
+            () => setState(() => _pauza = _korak(_pauza, 1, 1, 20, 1)),
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Džokeri (50:50 i Dupli poeni)'),
@@ -428,21 +545,45 @@ class _OpcijeSheetState extends State<OpcijeSheet> {
               style: TextStyle(fontSize: 12),
             ),
           ),
-          const Text('Oblasti (ništa izabrano = sve)'),
+          Row(
+            children: [
+              const Expanded(child: Text('Oblasti')),
+              Text(
+                _oblasti.isEmpty ? 'sve oblasti' : '${_oblasti.length} izabrano',
+                style: t.tekstStil(velicina: 13, boja: t.tekst.withValues(alpha: .75)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
           FutureBuilder(
             future: _sve,
-            builder: (context, snap) => Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final o in snap.data ?? const <Map<String, dynamic>>[])
-                  FilterChip(
-                    label: Text(o['oblast']),
-                    selected: _oblasti.contains(o['oblast']),
-                    onSelected: (da) => setState(() => da ? _oblasti.add(o['oblast']) : _oblasti.remove(o['oblast'])),
-                  ),
-              ],
-            ),
+            builder: (context, snap) {
+              final sve = snap.data ?? const <Map<String, dynamic>>[];
+              // Prvo izabrane, pa ostale; dok se ne otvori "+N", vidi se samo prvih 6.
+              final poredak = [
+                ...sve.where((o) => _oblasti.contains(o['oblast'])),
+                ...sve.where((o) => !_oblasti.contains(o['oblast'])),
+              ];
+              final vidljive = _sveOblasti ? poredak : poredak.take(max(6, _oblasti.length)).toList();
+              return Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final o in vidljive)
+                    FilterChip(
+                      showCheckmark: false,
+                      label: Text('${ikonaOblasti(o['oblast'])} ${o['oblast']}'),
+                      selected: _oblasti.contains(o['oblast']),
+                      onSelected: (da) => setState(() => da ? _oblasti.add(o['oblast']) : _oblasti.remove(o['oblast'])),
+                    ),
+                  if (poredak.length > vidljive.length)
+                    ActionChip(
+                      label: Text('+${poredak.length - vidljive.length}'),
+                      onPressed: () => setState(() => _sveOblasti = true),
+                    ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 16),
           FilledButton(
@@ -573,13 +714,50 @@ class _PitanjeViewState extends State<PitanjeView> {
     // Sat kuca dok teče vreme i dok nisi odgovorio (vidi _zakaziSat).
     _satKuca = mogu;
 
+    // Ko je šta izabrao (stiže tek posle otkrivanja).
+    final izbori = ((p['odgovori'] as Map?) ?? const {}).cast<String, dynamic>();
+    final poId = {for (final i in igraci) i['id'] as String: i};
+
+    Widget ko(int k, Color boja) {
+      final ovi = [
+        for (final e in izbori.entries)
+          if (e.value == k && poId[e.key] != null) poId[e.key]!,
+      ];
+      if (ovi.isEmpty) return const SizedBox.shrink();
+      final prikaz = ovi.take(4).toList();
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final i in prikaz) ...[
+            Text(i['avatar'] as String, style: const TextStyle(fontSize: 18)),
+            if (prikaz.length == 1 && i['id'] == ja)
+              Padding(
+                padding: const EdgeInsets.only(left: 3),
+                child: Text(
+                  'Ti',
+                  style: t.tekstStil(velicina: 12, boja: boja, tezina: FontWeight.w800),
+                ),
+              ),
+            if (k == p['tacan'] && (poeni[i['id']] == 5 || poeni[i['id']] == 10))
+              Text('⚡', style: t.tekstStil(velicina: 12, boja: boja)),
+          ],
+          if (ovi.length > prikaz.length)
+            Padding(
+              padding: const EdgeInsets.only(left: 3),
+              child: Text('+${ovi.length - prikaz.length}', style: t.tekstStil(velicina: 12, boja: boja)),
+            ),
+        ],
+      );
+    }
+
     Widget odgovor(int k) {
       final tacan = otkriveno && k == p['tacan'];
-      final pogresan = otkriveno && k == _mojIzbor && !tacan;
+      final pogresan = otkriveno && k == (izbori[ja] ?? _mojIzbor) && !tacan;
       final izabran = !otkriveno && k == _mojIzbor;
       final skriven = sakrij.contains(k) && !otkriveno;
       Color? poz;
       Color? tekst;
+      Color? okvir;
       if (t.mreza) {
         poz = tacan
             ? t.tacno
@@ -591,25 +769,29 @@ class _PitanjeViewState extends State<PitanjeView> {
         poz = t.tacno;
         tekst = Colors.white;
       } else if (pogresan) {
-        poz = t.netacno;
-        tekst = Colors.white;
+        // Tvoj pogrešan: uokviren, ne pun crven.
+        poz = Color.alphaBlend(t.netacno.withValues(alpha: .22), t.pozadinaBoja);
+        okvir = t.netacno;
+        tekst = t.svetla ? t.tekst : Colors.white;
       } else if (izabran) {
-        poz = t.primarna;
-        tekst = t.naPrimarnoj;
+        // Zaključan odgovor: ivica i katanac, da ne liči na dugme koje tek treba pritisnuti.
+        poz = Color.alphaBlend(t.primarna.withValues(alpha: .16), t.povrsina);
+        okvir = t.primarna;
       }
-      final prigusen =
-          skriven ||
-          (t.mreza && otkriveno && !tacan && !pogresan) ||
-          (t.mreza && !otkriveno && _mojIzbor != null && !izabran);
+      final prigusen = skriven || (otkriveno && !tacan && !pogresan) || (!otkriveno && _mojIzbor != null && !izabran);
       final slovo = 'ABCD'[k];
+      final bojaKo = tekst ?? t.naPovrsini;
       final dugme = TemaDugme(
         onTap: mogu && !skriven ? () => _odgovori(k, n) : null,
         pozadina: poz,
         tekst: tekst,
-        visina: t.mreza ? 96 : 54,
+        okvir: t.mreza ? null : okvir,
+        visina: t.mreza ? 96 : 56,
         senka: t.mreza
             ? [BoxShadow(offset: const Offset(0, 5), color: Colors.black.withValues(alpha: .18))]
-            : (poz != null && (tacan || pogresan) ? const [] : null),
+            : tacan
+            ? [BoxShadow(color: t.tacno.withValues(alpha: .55), blurRadius: 22, spreadRadius: 1)]
+            : (pogresan ? const [] : null),
         obris: t.mreza && izabran ? t.tekst : null,
         poravnanje: t.mreza ? MainAxisAlignment.center : MainAxisAlignment.start,
         child: t.mreza
@@ -619,51 +801,106 @@ class _PitanjeViewState extends State<PitanjeView> {
                   SlovoTeme(slovo, boja: Colors.white.withValues(alpha: .3), tekst: Colors.white),
                   const SizedBox(height: 6),
                   Text(skriven ? '' : opcije[k], textAlign: TextAlign.center),
+                  if (otkriveno) Padding(padding: const EdgeInsets.only(top: 4), child: ko(k, Colors.white)),
                 ],
               )
             : Row(
                 children: [
                   SlovoTeme(
                     slovo,
-                    boja: poz != null ? Colors.white.withValues(alpha: .25) : null,
-                    tekst: poz != null ? tekst : null,
+                    boja: tacan ? Colors.white.withValues(alpha: .25) : null,
+                    tekst: tacan ? tekst : null,
                   ),
                   const SizedBox(width: 12),
                   Expanded(child: Text(skriven ? '' : opcije[k])),
+                  if (otkriveno) ko(k, bojaKo),
+                  if (izabran) Icon(Icons.lock, size: 18, color: t.primarna),
                 ],
               ),
       );
-      return AnimatedOpacity(duration: const Duration(milliseconds: 250), opacity: prigusen ? .35 : 1, child: dugme);
+      final sadrzaj = AnimatedOpacity(
+        duration: const Duration(milliseconds: 250),
+        opacity: prigusen ? .4 : 1,
+        child: dugme,
+      );
+      // Tačan odgovor kratko "iskoči" pri otkrivanju.
+      if (!tacan) return sadrzaj;
+      return TweenAnimationBuilder<double>(
+        key: ValueKey('tacan-$n'),
+        tween: Tween(begin: .94, end: 1),
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.elasticOut,
+        builder: (_, v, c) => Transform.scale(scale: v, child: c),
+        child: sadrzaj,
+      );
     }
 
     final stil = t.tekstStil(velicina: 13, tezina: FontWeight.w700, boja: t.tekst.withValues(alpha: .85));
+    final sledece = otkriveno
+        ? (((p['krajU'] as int) + ((widget.s['opcije'] as Map)['pauza'] as int? ?? 5) * 1000 - sad) / 1000).ceil()
+        : 0;
+    final odgovorilo = igraci.where((i) => i['uIgri'] == true && i['odgovorio'] == true).length;
+    final igraju = igraci.where((i) => i['uIgri'] == true).length;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       children: [
         Row(
           children: [
-            Expanded(child: Text('${n + 1} / ${p['ukupno']} · ${p['oblast']}', style: stil)),
-            if (dupli) _Znacka(tekst: '×2', boja: t.primarna, naBoji: t.naPrimarnoj),
-            const SizedBox(width: 8),
-            if (otkriveno && p['id'] is int)
-              IconButton(
-                tooltip: 'Prijavi loše pitanje',
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.flag_outlined, size: 20, color: t.tekst.withValues(alpha: .6)),
-                onPressed: () => prijaviPitanje(context, p['id'] as int, p['tekst'] as String),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _Cip(tekst: '${ikonaOblasti(p['oblast'] as String)} ${p['oblast']}'),
               ),
-            TajmerTeme(deo: otkriveno ? 0 : ostalo / ukupno, sekunde: otkriveno ? 0 : sekunde),
+            ),
+            TajmerTeme(deo: otkriveno ? 0 : ostalo / ukupno, sekunde: otkriveno ? 0 : sekunde, velicina: 64),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    if (otkriveno && p['id'] is int)
+                      IconButton(
+                        tooltip: 'Prijavi loše pitanje',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(Icons.flag_outlined, size: 20, color: t.tekst.withValues(alpha: .6)),
+                        onPressed: () => prijaviPitanje(context, p['id'] as int, p['tekst'] as String),
+                      ),
+                    if (dzokeri && uIgri && !otkriveno) ...[
+                      _Cip(
+                        tekst: '50:50',
+                        precrtano: iskorisceno['pola'] == true,
+                        onTap: mogu && iskorisceno['pola'] != true
+                            ? () => widget.soba.posalji({'t': 'dzoker', 'vrsta': 'pola', 'pitanje': n})
+                            : null,
+                      ),
+                      _Cip(
+                        tekst: '×2',
+                        ukljuceno: dupli,
+                        precrtano: iskorisceno['dupli'] == true && !dupli,
+                        onTap: mogu && iskorisceno['dupli'] != true
+                            ? () => widget.soba.posalji({'t': 'dzoker', 'vrsta': 'dupli', 'pitanje': n})
+                            : null,
+                      ),
+                    ] else if (dupli)
+                      _Cip(tekst: '×2', ukljuceno: true),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 10),
         TrakaTeme(deo: otkriveno ? 0 : ostalo / ukupno),
-        const SizedBox(height: 22),
+        const SizedBox(height: 18),
         Text(
           p['tekst'],
-          style: t.naslov(velicina: 21, tezina: FontWeight.w800),
+          style: t.naslov(velicina: 22, tezina: FontWeight.w800),
           textAlign: TextAlign.center,
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
         if (t.mreza)
           Column(
             children: [
@@ -686,78 +923,81 @@ class _PitanjeViewState extends State<PitanjeView> {
         else
           for (var k = 0; k < opcije.length; k++)
             Padding(padding: const EdgeInsets.only(bottom: 10), child: odgovor(k)),
-        if (dzokeri && uIgri && !otkriveno)
+        if (!otkriveno && _mojIzbor != null && igraju > 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _Dzoker(
-                    tekst: '50:50',
-                    iskoriscen: iskorisceno['pola'] == true,
-                    onTap: mogu ? () => widget.soba.posalji({'t': 'dzoker', 'vrsta': 'pola', 'pitanje': n}) : null,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _Dzoker(
-                    tekst: 'Dupli poeni',
-                    iskoriscen: iskorisceno['dupli'] == true,
-                    onTap: mogu ? () => widget.soba.posalji({'t': 'dzoker', 'vrsta': 'dupli', 'pitanje': n}) : null,
-                  ),
-                ),
-              ],
+            child: Text(
+              odgovorilo >= igraju ? '🔒 Zaključano' : '🔒 Zaključano · čekamo još ${igraju - odgovorilo} od $igraju',
+              textAlign: TextAlign.center,
+              style: stil,
             ),
           ),
         if (!uIgri) Text('Gledaš ovu partiju. Igraš od revanša.', textAlign: TextAlign.center, style: stil),
         if (otkriveno && !widget.solo) ...[const SizedBox(height: 4), ReakcijeTraka(soba: widget.soba)],
         const SizedBox(height: 12),
-        if (!widget.solo || otkriveno) Tabela(s: widget.s, poeni: otkriveno ? poeni : null),
+        if (!widget.solo || otkriveno)
+          Tabela(s: widget.s, poeni: otkriveno ? poeni : null, bezBrojaca: _mojIzbor != null && !otkriveno),
+        if (otkriveno && sledece > 0 && (p['n'] as int) + 1 < (p['ukupno'] as int))
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Sledeće pitanje za $sledece s', textAlign: TextAlign.center, style: stil),
+          ),
       ],
     );
   }
 }
 
-class _Dzoker extends StatelessWidget {
-  const _Dzoker({required this.tekst, required this.iskoriscen, this.onTap});
+/// Mali zaobljeni čip: oblast pitanja i džokeri.
+class _Cip extends StatelessWidget {
+  const _Cip({required this.tekst, this.onTap, this.ukljuceno = false, this.precrtano = false});
   final String tekst;
-  final bool iskoriscen;
   final VoidCallback? onTap;
+  final bool ukljuceno;
+  final bool precrtano;
 
   @override
   Widget build(BuildContext context) {
     final t = temaOd(context);
+    final boja = ukljuceno ? t.naPrimarnoj : t.naPovrsini;
     return Opacity(
-      opacity: iskoriscen ? .35 : 1,
-      child: OutlinedButton(
-        onPressed: iskoriscen ? null : onTap,
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(42)),
-        child: Text(iskoriscen ? '$tekst ✓' : tekst, style: t.tekstStil(velicina: 14)),
+      opacity: precrtano ? .4 : 1,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(t.zaobljenje == 0 ? 0 : 999),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: ukljuceno ? t.primarna : t.povrsina,
+              borderRadius: BorderRadius.circular(t.zaobljenje == 0 ? 0 : 999),
+              border: Border.all(
+                color: onTap != null && !ukljuceno ? t.primarna : (t.ivica ?? t.tekst.withValues(alpha: .2)),
+                width: onTap != null && !ukljuceno ? 1.5 : 1,
+              ),
+            ),
+            child: Text(
+              tekst,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t
+                  .tekstStil(velicina: 13, boja: boja, tezina: FontWeight.w800)
+                  .copyWith(decoration: precrtano ? TextDecoration.lineThrough : null),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _Znacka extends StatelessWidget {
-  const _Znacka({required this.tekst, required this.boja, required this.naBoji});
-  final String tekst;
-  final Color boja, naBoji;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(color: boja, borderRadius: BorderRadius.circular(8)),
-    child: Text(
-      tekst,
-      style: temaOd(context).naslov(velicina: 13, boja: naBoji, tezina: FontWeight.w800),
-    ),
-  );
-}
-
 class Tabela extends StatelessWidget {
-  const Tabela({super.key, required this.s, this.poeni});
+  const Tabela({super.key, required this.s, this.poeni, this.bezBrojaca = false});
   final Map<String, dynamic> s;
   final Map<String, int>? poeni;
+
+  /// Bez reda "Odgovorilo X od Y" (ispod odgovora već piše "Zaključano · čekamo još...").
+  final bool bezBrojaca;
 
   /// Ispod pitanja se vidi samo prvih [vidljivo] i tvoj red, da i sa 30
   /// igrača odgovori ostanu na vrhu ekrana.
@@ -776,11 +1016,23 @@ class Tabela extends StatelessWidget {
     ];
     final odgovorilo = svi.where((i) => i['odgovorio'] == true).length;
     final slabo = t.tekst.withValues(alpha: .7);
+    // Mesto pre ovog pitanja, za strelicu gore/dole posle otkrivanja.
+    final ranije = <String, int>{};
+    if (poeni != null) {
+      final pre = [...svi]
+        ..sort(
+          (a, b) =>
+              ((b['poeni'] as int) - (poeni![b['id']] ?? 0)).compareTo((a['poeni'] as int) - (poeni![a['id']] ?? 0)),
+        );
+      for (final (r, i) in pre.indexed) {
+        ranije[i['id'] as String] = r;
+      }
+    }
     final timovi = (s['timovi'] as List?)?.cast<Map<String, dynamic>>();
     return Column(
       children: [
         if (timovi != null) TimoviTraka(timovi: timovi),
-        if (poeni == null && svi.length > 1)
+        if (poeni == null && svi.length > 1 && !bezBrojaca)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Text('Odgovorilo $odgovorilo od ${svi.length}', style: t.tekstStil(velicina: 13, boja: slabo)),
@@ -795,6 +1047,11 @@ class Tabela extends StatelessWidget {
                 if (timovi != null) Icon(Icons.circle, size: 10, color: _bojaTima(i['tim'] as int? ?? 0)),
                 const SizedBox(width: 8),
                 Expanded(child: Text(i['ime'], overflow: TextOverflow.ellipsis)),
+                if (ranije[i['id']] != null && ranije[i['id']] != r)
+                  Text(
+                    ranije[i['id']]! > r ? '▲ ' : '▼ ',
+                    style: t.tekstStil(velicina: 12, boja: ranije[i['id']]! > r ? t.tacno : t.netacno),
+                  ),
                 if (dupli.contains(i['id'])) Text('×2  ', style: t.tekstStil(velicina: 12, boja: t.istaknut)),
                 if (poeni == null && i['odgovorio'] == true) Icon(Icons.check, size: 16, color: slabo),
                 if (poeni != null && poeni!.containsKey(i['id']))
@@ -931,12 +1188,24 @@ class _KrajState extends State<Kraj> {
     String? pobednikTimova,
     List<String> nove,
   ) {
+    // Mesto sa izjednačenjem: isto poena, isto mesto.
+    final mesta = <int>[];
+    for (final (r, i) in igraci.indexed) {
+      mesta.add(r > 0 && i['poeni'] == igraci[r - 1]['poeni'] ? mesta[r - 1] : r + 1);
+    }
+    final prvi = [
+      for (final (r, i) in igraci.indexed)
+        if (mesta[r] == 1) i,
+    ];
+    final nereseno = viseIgraca && timovi == null && prvi.length > 1;
+    final mene = igraci.where((i) => i['id'] == Api.i.nalog?.id).firstOrNull;
+    final ukupnoPitanja = (widget.s['pitanje'] as Map?)?['ukupno'];
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const SizedBox(height: 8),
         Text(
-          'Kraj!',
+          nereseno ? 'Nerešeno!' : 'Kraj!',
           style: t.naslov(velicina: 40, boja: t.logoBoja, senke: t.logoSenke),
           textAlign: TextAlign.center,
         ),
@@ -970,9 +1239,13 @@ class _KrajState extends State<Kraj> {
               ),
             ),
           ),
-        if (igraci.isNotEmpty && viseIgraca)
+        if (igraci.isNotEmpty && viseIgraca && timovi == null)
           Text(
-            'Pobednik: ${igraci.first['avatar']} ${igraci.first['ime']}',
+            nereseno
+                ? (prvi.length == 2
+                      ? '${prvi[0]['ime']} i ${prvi[1]['ime']} dele prvo mesto'
+                      : '${prvi.length} igrača dele prvo mesto')
+                : 'Pobednik: ${igraci.first['avatar']} ${igraci.first['ime']}',
             style: t.naslov(velicina: 18, tezina: FontWeight.w700),
             textAlign: TextAlign.center,
           ),
@@ -1015,7 +1288,24 @@ class _KrajState extends State<Kraj> {
               );
             },
           ),
-        if (viseIgraca) _Postolje(igraci: igraci.take(3).toList()),
+        if (viseIgraca) Postolje(igraci: igraci.take(3).toList(), mesta: mesta.take(3).toList(), poeni: 'poeni'),
+        if (viseIgraca && mene != null) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _Plocica(
+                  vrednost: '🎯 ${mene['tacnih']}${ukupnoPitanja != null ? '/$ukupnoPitanja' : ''}',
+                  opis: 'tvojih tačnih',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _Plocica(vrednost: '⚡ ${mene['najbrzih'] ?? 0}×', opis: 'bio si najbrži'),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 8),
         for (final (r, i) in igraci.indexed)
           if (!viseIgraca || r >= 3)
@@ -1023,7 +1313,7 @@ class _KrajState extends State<Kraj> {
               ja: i['id'] == Api.i.nalog?.id,
               child: Row(
                 children: [
-                  SizedBox(width: 26, child: Text('${r + 1}.')),
+                  SizedBox(width: 26, child: Text('${mesta[r]}.')),
                   Text(i['avatar'], style: const TextStyle(fontSize: 20)),
                   const SizedBox(width: 8),
                   Expanded(child: Text('${i['ime']} · ${i['tacnih']} tačnih', overflow: TextOverflow.ellipsis)),
@@ -1032,18 +1322,6 @@ class _KrajState extends State<Kraj> {
               ),
             ),
         const SizedBox(height: 20),
-        if (widget.s['pregled'] is List && (widget.s['pregled'] as List).isNotEmpty) ...[
-          TemaDugme(
-            poravnanje: MainAxisAlignment.center,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => PregledEkran(pregled: (widget.s['pregled'] as List).cast<Map<String, dynamic>>()),
-              ),
-            ),
-            child: const Text('Pregled pitanja'),
-          ),
-          const SizedBox(height: 10),
-        ],
         if (widget.izazov)
           Text('Sledeći izazov stiže u ponoć.', textAlign: TextAlign.center, style: t.tekstStil(velicina: 14))
         else if (widget.moderator)
@@ -1051,70 +1329,143 @@ class _KrajState extends State<Kraj> {
             glavno: true,
             poravnanje: MainAxisAlignment.center,
             onTap: () => widget.soba.posalji(widget.solo ? {'t': 'pokreni'} : {'t': 'ponovo'}),
-            child: Text(widget.solo ? 'Još jednom' : 'Igraj ponovo'),
+            child: Text(widget.solo ? 'Još jednom' : 'Revanš'),
           )
         else
           Text(
-            'Kad moderator pokrene novu partiju, prelaziš u novu sobu sam.',
+            'Kad moderator pokrene revanš, prelaziš u novu sobu sam.',
             textAlign: TextAlign.center,
             style: t.tekstStil(velicina: 14),
           ),
         if (!widget.solo && !widget.izazov) ...[const SizedBox(height: 12), ReakcijeTraka(soba: widget.soba)],
         const SizedBox(height: 10),
-        TemaDugme(
-          poravnanje: MainAxisAlignment.center,
-          onTap: () => Navigator.of(context).pop(),
-          child: const Text('Izađi'),
+        Row(
+          children: [
+            if (widget.s['pregled'] is List && (widget.s['pregled'] as List).isNotEmpty) ...[
+              Expanded(
+                child: TemaDugme(
+                  poravnanje: MainAxisAlignment.center,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => PregledEkran(pregled: (widget.s['pregled'] as List).cast<Map<String, dynamic>>()),
+                    ),
+                  ),
+                  child: const Text('Pregled pitanja', textAlign: TextAlign.center),
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: TemaDugme(
+                poravnanje: MainAxisAlignment.center,
+                onTap: () => Navigator.of(context).pop(),
+                child: const Text('Izađi'),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-class _Postolje extends StatelessWidget {
-  const _Postolje({required this.igraci});
-  final List<Map<String, dynamic>> igraci;
+/// Mala pločica sa jednim podatkom (kraj partije).
+class _Plocica extends StatelessWidget {
+  const _Plocica({required this.vrednost, required this.opis});
+  final String vrednost, opis;
 
   @override
   Widget build(BuildContext context) {
     final t = temaOd(context);
-    Widget stub(int mesto, double visina) {
-      if (mesto >= igraci.length) return const SizedBox(width: 92);
-      final i = igraci[mesto];
-      final prvi = mesto == 0;
-      return Container(
-        width: 92,
-        height: visina,
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        padding: const EdgeInsets.only(top: 8),
-        decoration: BoxDecoration(
-          color: prvi ? t.primarna : t.povrsina,
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(min(t.zaobljenje, 14)),
-            bottom: const Radius.circular(4),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      decoration: BoxDecoration(
+        color: t.povrsina2,
+        borderRadius: BorderRadius.circular(max(0, t.zaobljenje - 2)),
+        border: t.ivica != null && t.debljinaIvice > 0 ? Border.all(color: t.ivica!, width: 1) : null,
+      ),
+      child: Column(
+        children: [
+          Text(vrednost, style: t.naslov(velicina: 18, tezina: FontWeight.w800)),
+          Text(
+            opis,
+            style: t.tekstStil(velicina: 12, tezina: FontWeight.w600, boja: t.tekst.withValues(alpha: .75)),
           ),
-          border: t.ivica != null && t.debljinaIvice > 0 ? Border.all(color: t.ivica!, width: t.debljinaIvice) : null,
-          boxShadow: prvi ? t.senkaPrimarna : t.senka,
-        ),
-        child: DefaultTextStyle.merge(
-          style: t.tekstStil(velicina: 13, boja: prvi ? t.naPrimarnoj : t.naPovrsini, tezina: FontWeight.w800),
-          child: Column(
-            children: [
-              Text(i['avatar'], style: const TextStyle(fontSize: 28)),
-              Text(i['ime'], maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text('${i['poeni']}'),
-            ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Postolje za prva tri mesta (kraj partije i top lista). Isto poena, isto mesto i ista boja.
+class Postolje extends StatelessWidget {
+  const Postolje({super.key, required this.igraci, required this.mesta, required this.poeni});
+  final List<Map<String, dynamic>> igraci;
+  final List<int> mesta;
+
+  /// Ključ za broj ispod imena ('poeni', 'ukupno', 'prosek').
+  final String poeni;
+
+  static const _medalje = {1: '🥇', 2: '🥈', 3: '🥉'};
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    Widget stub(int r) {
+      final i = igraci[r];
+      final mesto = mesta[r];
+      final zlatno = mesto == 1;
+      final visina = switch (mesto) {
+        1 => 150.0,
+        2 => 124.0,
+        _ => 108.0,
+      };
+      return Flexible(
+        child: Container(
+          width: 104,
+          height: visina,
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+          decoration: BoxDecoration(
+            color: zlatno ? t.primarna : t.povrsina,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(min(t.zaobljenje, 14)),
+              bottom: const Radius.circular(4),
+            ),
+            border: t.ivica != null && t.debljinaIvice > 0 ? Border.all(color: t.ivica!, width: t.debljinaIvice) : null,
+            boxShadow: zlatno ? t.senkaPrimarna : t.senka,
+          ),
+          child: DefaultTextStyle.merge(
+            style: t.tekstStil(velicina: 13, boja: zlatno ? t.naPrimarnoj : t.naPovrsini, tezina: FontWeight.w800),
+            textAlign: TextAlign.center,
+            child: Column(
+              children: [
+                Text(_medalje[mesto] ?? '$mesto.', style: const TextStyle(fontSize: 20)),
+                Text(i['avatar'], style: const TextStyle(fontSize: 26)),
+                Text(i['ime'], maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  '${i[poeni] ?? ''}',
+                  style: t.naslov(velicina: 17, boja: zlatno ? t.naPrimarnoj : t.naPovrsini, tezina: FontWeight.w800),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
 
+    // Prvi u sredini, drugi levo, treći desno; kad ih je dvoje, postolje ostaje centrirano.
+    final red = switch (igraci.length) {
+      1 => [0],
+      2 => [1, 0],
+      _ => [1, 0, 2],
+    };
     return Padding(
-      padding: const EdgeInsets.only(top: 18),
+      padding: const EdgeInsets.only(top: 14),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
-        children: [stub(1, 112), stub(0, 140), stub(2, 92)],
+        children: [for (final r in red) stub(r)],
       ),
     );
   }
