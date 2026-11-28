@@ -55,7 +55,7 @@ class Pokretanje extends StatefulWidget {
 }
 
 class _PokretanjeState extends State<Pokretanje> {
-  late final Future<(Nalog?, String?)> _nalog = _ucitaj();
+  late final Future<Nalog?> _nalog = Api.i.ucitajNalog();
 
   /// Adresa prodavnice ako je ova verzija prestara za igru.
   late final Future<String?> _azuriranje = proveriVerziju();
@@ -64,19 +64,6 @@ class _PokretanjeState extends State<Pokretanje> {
   void initState() {
     super.initState();
     androidAzuriranje();
-  }
-
-  /// Nalog, a ako ga nema i aplikacija je otvorena linkom iz Dart Chata, predlog imena odande.
-  Future<(Nalog?, String?)> _ucitaj() async {
-    final nalog = await Api.i.ucitajNalog();
-    if (nalog != null) return (nalog, null);
-    final dc = (await prvaPozivnica())?.dartChat;
-    if (dc == null) return (null, null);
-    try {
-      return (null, await Api.i.dartChatIme(dc).timeout(const Duration(seconds: 5)));
-    } catch (_) {
-      return (null, null);
-    }
   }
 
   @override
@@ -93,8 +80,8 @@ class _PokretanjeState extends State<Pokretanje> {
         }
         final adresa = snap.data?[1] as String?;
         if (adresa != null) return AzurirajEkran(adresa: adresa);
-        final (nalog, predlogImena) = (snap.data?[0] as (Nalog?, String?)?) ?? (null, null);
-        return nalog == null ? ProfilEkran(prvi: true, predlogImena: predlogImena) : const PocetnaEkran();
+        final nalog = snap.data?[0] as Nalog?;
+        return nalog == null ? const ProfilEkran(prvi: true) : const PocetnaEkran();
       },
     );
   }
@@ -292,20 +279,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _linkovi = pozivniceIzLinkova().listen(_otvoriPozivnicu);
   }
 
-  /// Link iz Dart Chata prvo poveže nalog (pre ulaska, da pozivar dobije ulogu moderatora), pa ulazi u sobu.
   Future<void> _otvoriPozivnicu(Pozivnica p) async {
-    final dc = p.dartChat;
-    if (dc != null) {
-      try {
-        await Api.i.poveziDartChat(dc).timeout(const Duration(seconds: 8));
-      } catch (e) {
-        // Igra radi i bez veze sa Dart Chatom.
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Dart Chat nalog nije povezan: $e')));
-        }
-      }
-    }
-    if (!mounted) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
     await _uSobu(p.kod);
   }

@@ -267,7 +267,7 @@ class Cekaonica extends StatelessWidget {
                   icon: const Icon(Icons.link),
                   label: const Text('Kopiraj link'),
                 ),
-                const Text('Viber, WhatsApp, Signal, Dart Chat... Soba čeka do 24 sata.', textAlign: TextAlign.center),
+                const Text('Viber, WhatsApp, Signal... Soba čeka do 24 sata.', textAlign: TextAlign.center),
               ],
             ),
           ),

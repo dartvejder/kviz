@@ -9,17 +9,14 @@ import 'statistika.dart';
 
 /// Ime i avatar; prvi put pravi nalog. Ovde je i "Obriši nalog".
 class ProfilEkran extends StatefulWidget {
-  const ProfilEkran({super.key, this.prvi = false, this.predlogImena});
+  const ProfilEkran({super.key, this.prvi = false});
   final bool prvi;
-
-  /// Ime iz Dart Chata kad je aplikacija prvi put otvorena njegovim linkom.
-  final String? predlogImena;
   @override
   State<ProfilEkran> createState() => _ProfilEkranState();
 }
 
 class _ProfilEkranState extends State<ProfilEkran> {
-  late final _ime = TextEditingController(text: Api.i.nalog?.ime ?? widget.predlogImena ?? '');
+  late final _ime = TextEditingController(text: Api.i.nalog?.ime ?? '');
   late String _avatar = Api.i.nalog?.avatar ?? avatari.first;
   bool _radim = false;
   late final Future<bool> _prijava = Prijava.dostupna();

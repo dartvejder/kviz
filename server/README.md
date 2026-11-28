@@ -29,19 +29,8 @@ npx wrangler dev
 
 ## Dart Chat
 
-Ugovor: https://claude.ai/artifact/UvZjUecCpVXmjfU7fEXoWg. Kod je u `src/dartchat.ts`.
-
-- `GET /api/dartchat/ja`, `POST /api/dartchat/sobe`, `GET /api/dartchat/sobe/KOD` – zaglavlje `Authorization: DartChat <token>`
-- `POST /api/dartchat/povezi {openid_token}` – Kviz nalog (`Bearer ID.TOKEN`) dobija Matrix ID
-- Token proverava Dart Chat dodatak (`POST /_dartchat/v1/quiz/whoami`); Kviz pamti samo otisak, najviše 1 h.
-- Soba iz Dart Chata javlja `usao`, `pocelo`, `kraj`, `istekla` na `POST /_dartchat/v1/quiz/status`.
-
-`DARTCHAT_URL` je u `wrangler.toml`. U Cloudflare-u (Workers → kviz-server → Settings → Variables and Secrets)
-upisuje se tajna `KVIZ_KLJUC` (ista kao `quiz_api_key` u Home Assistantu) i, samo za probu, `DARTCHAT_TEST=1`
-(prihvata token `test:@ime:chat.dartchat.trade`; `keep_vars` je čuva pri postavljanju). Bez ključa Dart Chat
-putanje vraćaju 503, a ostatak servera radi kao i pre.
-
-Lokalno: `npx wrangler dev --var DARTCHAT_TEST:1`.
+Direktna veza sa Dart Chatom je ukinuta 2026-11-28. Stare putanje `/api/dartchat/*` vraćaju 410.
+Pozivnica je običan link `https://kviz.dartchat.trade/i/KOD` i deli se iz bilo koje aplikacije.
 
 Postavljanje radi `.github/workflows/server.yml` na main grani (tajna
 `CLOUDFLARE_API_TOKEN`).
