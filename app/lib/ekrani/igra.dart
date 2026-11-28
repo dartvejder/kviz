@@ -75,6 +75,7 @@ class _IgraEkranState extends State<IgraEkran> {
           if (mounted) setState(() => _reakcije.removeWhere((r) => r.id == id));
         });
       } else if (m['t'] == 'pola') {
+        Zvuk.i.pola();
         setState(() => _sakriveno[m['pitanje'] as int] = (m['sakrij'] as List).cast<int>());
       } else if (m['t'] == 'zatvoreno') {
         if (m['kod'] == 4001) MojeSobe.zaboravi(widget.kod);
@@ -127,7 +128,12 @@ class _IgraEkranState extends State<IgraEkran> {
     final n = p?['n'] as int?;
     if (faza == 'otkriveno' && (_faza != 'otkriveno' || _pitanje != n)) {
       final moj = (p?['odgovori'] as Map?)?[Api.i.nalog!.id];
-      if (moj != null) moj == p!['tacan'] ? Zvuk.i.tacno() : Zvuk.i.netacno();
+      final ja = _igraci(m).where((i) => i['id'] == Api.i.nalog!.id).firstOrNull;
+      if (moj != null) {
+        moj == p!['tacan'] ? Zvuk.i.tacno() : Zvuk.i.netacno();
+      } else if (ja?['uIgri'] == true) {
+        Zvuk.i.isteklo();
+      }
       // "5 tačnih zaredom": leti preko ekrana kao reakcija.
       for (final i in _igraci(m)) {
         final poruka = porukaZaredom(i['zaredom'] as int? ?? 0);
@@ -140,9 +146,25 @@ class _IgraEkranState extends State<IgraEkran> {
         });
       }
     }
-    if (faza == 'kraj' && _faza != null && _faza != 'kraj') Zvuk.i.kraj();
+    if (faza == 'kraj' && _faza != null && _faza != 'kraj') _pobedio(m) ? Zvuk.i.pobeda() : Zvuk.i.kraj();
     _faza = faza;
     _pitanje = n;
+  }
+
+  /// Da li sam pobedio (sam ili sa timom, nerešeno se računa). U igri
+  /// bez protivnika nema pobede, pa se čuje običan zvuk kraja.
+  bool _pobedio(Map<String, dynamic> m) {
+    final igraci = _igraci(m).where((i) => i['uIgri'] == true).toList();
+    final ja = igraci.where((i) => i['id'] == Api.i.nalog!.id).firstOrNull;
+    if (ja == null || igraci.length < 2) return false;
+    final timovi = (m['timovi'] as List?)?.cast<Map<String, dynamic>>();
+    if (timovi != null && timovi.length == 2 && timovi.every((x) => (x['igraca'] as int) > 0)) {
+      final moj = timovi.where((x) => x['tim'] == ja['tim']).firstOrNull;
+      final drugi = timovi.where((x) => x['tim'] != ja['tim']).firstOrNull;
+      if (moj != null && drugi != null) return (moj['prosek'] as num) >= (drugi['prosek'] as num);
+    }
+    final max = igraci.map((i) => i['poeni'] as int).reduce((a, b) => a > b ? a : b);
+    return ja['poeni'] == max;
   }
 
   @override
@@ -881,7 +903,10 @@ class _PitanjeViewState extends State<PitanjeView> {
                         ukljuceno: dupli,
                         precrtano: iskorisceno['dupli'] == true && !dupli,
                         onTap: mogu && iskorisceno['dupli'] != true
-                            ? () => widget.soba.posalji({'t': 'dzoker', 'vrsta': 'dupli', 'pitanje': n})
+                            ? () {
+                                Zvuk.i.dupli();
+                                widget.soba.posalji({'t': 'dzoker', 'vrsta': 'dupli', 'pitanje': n});
+                              }
                             : null,
                       ),
                     ] else if (dupli)

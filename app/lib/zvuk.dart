@@ -63,4 +63,25 @@ class Zvuk {
   }
 
   void kraj() => _pusti('kraj');
+
+  /// Fanfara za pobednika (ili pobednički tim) na kraju partije.
+  void pobeda() {
+    _pusti('pobeda');
+    if (vibracija) HapticFeedback.mediumImpact();
+  }
+
+  /// Vreme je isteklo, a nisi odgovorio.
+  void isteklo() {
+    _pusti('isteklo');
+    if (vibracija) HapticFeedback.heavyImpact();
+  }
+
+  /// Džoker 50:50: dva odgovora nestaju.
+  void pola() => _pusti('pola');
+
+  /// Džoker Dupli poeni.
+  void dupli() {
+    _pusti('dupli');
+    if (vibracija) HapticFeedback.mediumImpact();
+  }
 }
