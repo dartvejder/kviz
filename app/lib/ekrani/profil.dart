@@ -63,6 +63,7 @@ class _ProfilEkranState extends State<ProfilEkran> {
 
   @override
   Widget build(BuildContext context) {
+    final t = temaOd(context);
     return KvizEkran(
       tema: temaOd(context),
       naslov: widget.prvi ? 'Dobro došao' : 'Profil',
@@ -73,30 +74,61 @@ class _ProfilEkranState extends State<ProfilEkran> {
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
+              Center(
+                child: Container(
+                  width: 92,
+                  height: 92,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: t.povrsina2,
+                    shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
+                    border: Border.all(color: t.primarna, width: 3),
+                    boxShadow: [BoxShadow(color: t.primarna.withValues(alpha: .35), blurRadius: 24)],
+                  ),
+                  child: Text(_avatar, style: const TextStyle(fontSize: 50)),
+                ),
+              ),
+              const SizedBox(height: 16),
               TextField(
                 controller: _ime,
                 maxLength: 20,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Tvoje ime', border: OutlineInputBorder()),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
               const Text('Izaberi avatar'),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              GridView.count(
+                crossAxisCount: 5,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
                 children: [
                   for (final a in avatari)
-                    ChoiceChip(
-                      label: Text(a, style: const TextStyle(fontSize: 28)),
+                    Semantics(
                       selected: a == _avatar,
-                      onSelected: (_) => setState(() => _avatar = a),
-                      showCheckmark: false,
+                      button: true,
+                      label: a,
+                      child: InkWell(
+                        customBorder: t.zaobljenje == 0 ? const RoundedRectangleBorder() : const CircleBorder(),
+                        onTap: () => setState(() => _avatar = a),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
+                            color: a == _avatar ? t.primarna.withValues(alpha: .22) : t.povrsina2,
+                            border: Border.all(color: a == _avatar ? t.primarna : Colors.transparent, width: 2.5),
+                          ),
+                          child: Text(a, style: const TextStyle(fontSize: 28)),
+                        ),
+                      ),
                     ),
                 ],
               ),
               const SizedBox(height: 24),
-              FilledButton(onPressed: _radim ? null : _sacuvaj, child: const Text('Sačuvaj')),
+              FilledButton(onPressed: _radim ? null : _sacuvaj, child: Text(widget.prvi ? 'Kreni' : 'Sačuvaj')),
               FutureBuilder(
                 future: _prijava,
                 builder: (context, snap) {

@@ -56,11 +56,33 @@ void main() {
     expect(find.text('Pobedili su Plavi!'), findsOneWidget);
     expect(find.text('Nova značka!'), findsOneWidget);
     expect(find.text('4,5'), findsWidgets);
-    expect(find.text('Igraj ponovo'), findsOneWidget);
+    expect(find.text('Revanš'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Pregled pitanja'), 200);
     await tester.tap(find.text('Pregled pitanja'));
     await tester.pumpAndSettle();
     expect(find.byType(PregledEkran), findsOneWidget);
     expect(find.text('Tačno: 1 od 1'), findsOneWidget);
+  });
+
+  testWidgets('kraj: isto poena je nerešeno, oba igrača na zlatnom mestu', (tester) async {
+    final s = {
+      'faza': 'kraj',
+      'moderatorId': 'a',
+      'opcije': {'vreme': 20, 'brojPitanja': 10, 'oblasti': []},
+      'igraci': [igrac('a', 0, 5), igrac('b', 0, 5)],
+    };
+    final soba = Soba('ABCDEF', Api.i.nalog!, povezi: false);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Kraj(s: s, soba: soba, moderator: true, solo: false),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('Nerešeno!'), findsOneWidget);
+    expect(find.textContaining('dele prvo mesto'), findsOneWidget);
+    expect(find.text('🥇'), findsNWidgets(2));
   });
 
   testWidgets('čekaonica u timskom modu', (tester) async {

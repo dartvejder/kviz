@@ -279,15 +279,6 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     } catch (_) {}
   }
 
-  String get _izazovTekst {
-    final z = _izazov;
-    final niz = _niz?['niz'] as int? ?? 0;
-    if (z == null) return niz > 0 ? 'Dnevni izazov · 🔥 ${dana(niz)} zaredom' : 'Dnevni izazov';
-    if (z['zavrsen'] != true) return 'Izazov: prekinut danas';
-    return 'Izazov: ${z['poeni']} poena${z['mesto'] != null ? ' · ${z['mesto']}. mesto' : ''}'
-        '${niz > 1 ? ' · 🔥 $niz' : ''}';
-  }
-
   @override
   void initState() {
     super.initState();
@@ -474,32 +465,55 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                       ),
                     const SizedBox(height: 12),
                   ],
-                  VelikoDugme(
-                    ikona: Icons.add,
-                    tekst: 'Nova igra',
-                    glavno: true,
-                    onTap: _radim ? null : () => _novaIgra(),
+                  IzazovKartica(izazov: _izazov, niz: _niz?['niz'] as int? ?? 0, onTap: _radim ? null : _dnevniIzazov),
+                  const SizedBox(height: 12),
+                  Opacity(
+                    opacity: _radim ? .55 : 1,
+                    child: TemaDugme(
+                      okvir: t.primarna,
+                      onTap: _radim ? null : () => _novaIgra(),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.add),
+                          SizedBox(width: 14),
+                          Flexible(child: Text('Nova igra sa društvom')),
+                        ],
+                      ),
+                    ),
                   ),
-                  VelikoDugme(
-                    ikona: _izazov == null ? Icons.today : Icons.check_circle,
-                    tekst: _izazovTekst,
-                    onTap: _radim ? null : _dnevniIzazov,
-                  ),
-                  VelikoDugme(ikona: Icons.login, tekst: 'Uđi kodom', onTap: _radim ? null : _udjiKodom),
-                  VelikoDugme(
-                    ikona: Icons.person,
-                    tekst: 'Vežbaj sam',
-                    onTap: _radim ? null : () => _novaIgra(solo: true),
-                  ),
-                  VelikoDugme(
-                    ikona: Icons.group,
-                    tekst: 'Prijatelji',
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrijateljiEkran())),
-                  ),
-                  VelikoDugme(
-                    ikona: Icons.emoji_events,
-                    tekst: 'Top lista',
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopEkran())),
+                  const SizedBox(height: 12),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 1.6,
+                    children: [
+                      Plocica(ikona: Icons.login, tekst: 'Uđi kodom', onTap: _radim ? null : _udjiKodom),
+                      Plocica(
+                        ikona: Icons.person,
+                        tekst: 'Vežbaj sam',
+                        onTap: _radim ? null : () => _novaIgra(solo: true),
+                      ),
+                      Plocica(
+                        ikona: Icons.group,
+                        tekst: 'Prijatelji',
+                        ispod: _pozivi.isEmpty
+                            ? null
+                            : _pozivi.length == 1
+                            ? '1 poziv čeka'
+                            : '${_pozivi.length} poziva čeka',
+                        onTap: () =>
+                            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrijateljiEkran())),
+                      ),
+                      Plocica(
+                        ikona: Icons.emoji_events,
+                        tekst: 'Top lista',
+                        ispod: _izazov?['mesto'] != null ? 'izazov: ${_izazov!['mesto']}. mesto' : null,
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopEkran())),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -531,3 +545,173 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
 
 /// "1 dan", "2 dana", "5 dana", "21 dan".
 String dana(int n) => n % 10 == 1 && n % 100 != 11 ? '$n dan' : '$n dana';
+
+/// Velika kartica dnevnog izazova na početnom ekranu: niz dana, današnji rezultat, vreme do novog.
+class IzazovKartica extends StatefulWidget {
+  const IzazovKartica({super.key, required this.izazov, required this.niz, this.onTap});
+
+  /// Moj današnji izazov (null ako danas nije igran).
+  final Map<String, dynamic>? izazov;
+  final int niz;
+  final VoidCallback? onTap;
+
+  @override
+  State<IzazovKartica> createState() => _IzazovKarticaState();
+}
+
+class _IzazovKarticaState extends State<IzazovKartica> {
+  Timer? _sat;
+
+  @override
+  void initState() {
+    super.initState();
+    // Odbrojavanje do novog izazova se osvežava svakog minuta.
+    _sat = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _sat?.cancel();
+    super.dispose();
+  }
+
+  /// Do ponoći po beogradskom vremenu (tada server menja izazov).
+  String _doNovog() {
+    final sad = DateTime.now().toUtc();
+    // Beograd: UTC+1 zimi, UTC+2 leti (od poslednje nedelje marta do poslednje nedelje oktobra).
+    DateTime poslednjaNedelja(int godina, int mesec) {
+      var d = DateTime.utc(godina, mesec + 1, 0);
+      while (d.weekday != DateTime.sunday) {
+        d = d.subtract(const Duration(days: 1));
+      }
+      return d.add(const Duration(hours: 1));
+    }
+
+    final leto = sad.isAfter(poslednjaNedelja(sad.year, 3)) && sad.isBefore(poslednjaNedelja(sad.year, 10));
+    final bg = sad.add(Duration(hours: leto ? 2 : 1));
+    final ponoc = DateTime.utc(bg.year, bg.month, bg.day + 1);
+    final ostalo = ponoc.difference(bg);
+    final h = ostalo.inHours, m = ostalo.inMinutes % 60;
+    return h > 0 ? '$h h $m min' : '$m min';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    final z = widget.izazov;
+    final odigran = z != null;
+    final slabo = t.tekst.withValues(alpha: .78);
+    final String naslov;
+    final String opis;
+    if (!odigran) {
+      naslov = '10 pitanja, ista za sve';
+      opis = 'Igra se jednom dnevno. Rezultat stiže ujutru.';
+    } else if (z['zavrsen'] != true) {
+      naslov = 'Današnji izazov je prekinut';
+      opis = 'Novi stiže za ${_doNovog()}';
+    } else {
+      naslov = '${z['poeni']} poena${z['mesto'] != null ? ' · ${z['mesto']}. mesto' : ''}';
+      opis = 'Novi izazov stiže za ${_doNovog()}';
+    }
+    final r = BorderRadius.circular(t.zaobljenje + 2);
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: r,
+        border: Border.all(color: t.primarna, width: 2),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color.alphaBlend(t.primarna.withValues(alpha: .22), t.povrsina2), t.povrsina2],
+        ),
+        boxShadow: t.senka,
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'DNEVNI IZAZOV',
+                  style: t
+                      .tekstStil(velicina: 12, boja: t.istaknut, tezina: FontWeight.w900)
+                      .copyWith(letterSpacing: 2),
+                ),
+              ),
+              if (widget.niz > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: t.povrsina,
+                    borderRadius: BorderRadius.circular(t.zaobljenje == 0 ? 0 : 999),
+                  ),
+                  child: Text(
+                    '🔥 ${dana(widget.niz)} zaredom',
+                    style: t.tekstStil(velicina: 12, tezina: FontWeight.w800),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(naslov, style: t.naslov(velicina: 19, tezina: FontWeight.w800)),
+          const SizedBox(height: 2),
+          Text(
+            opis,
+            style: t.tekstStil(velicina: 13, boja: slabo, tezina: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          Opacity(
+            opacity: widget.onTap == null ? .55 : 1,
+            child: TemaDugme(
+              glavno: !odigran,
+              visina: 46,
+              poravnanje: MainAxisAlignment.center,
+              onTap: widget.onTap,
+              child: Text(odigran ? 'Pogledaj listu izazova' : 'Igraj izazov'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kvadratna pločica početnog ekrana (Uđi kodom, Vežbaj sam, Prijatelji, Top lista).
+class Plocica extends StatelessWidget {
+  const Plocica({super.key, required this.ikona, required this.tekst, this.ispod, this.onTap});
+  final IconData ikona;
+  final String tekst;
+  final String? ispod;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return Opacity(
+      opacity: onTap == null ? .55 : 1,
+      child: TemaDugme(
+        onTap: onTap,
+        visina: 0,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(ikona, size: 24, color: t.istaknut),
+            const SizedBox(height: 6),
+            Text(tekst, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (ispod != null)
+              Text(
+                ispod!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.tekstStil(velicina: 12, tezina: FontWeight.w600, boja: t.naPovrsini.withValues(alpha: .75)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
