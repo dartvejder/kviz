@@ -13,6 +13,7 @@ import 'prijava.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ekrani/profil.dart';
+import 'ekrani/uvod.dart';
 import 'ekrani/statistika.dart';
 import 'ekrani/top.dart';
 import 'moje_sobe.dart';
@@ -355,6 +356,9 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _ucitajSobe();
     _ucitajPozive();
     _proveriPrijavu();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UvodEkran.prviPut(context);
+    });
     WidgetsBinding.instance.addObserver(this);
     _osvezi = Timer.periodic(const Duration(minutes: 3), (_) => _osveziPoziveAkoTreba());
     // Link pozivnice (Viber, WhatsApp...) vodi pravo u sobu.
@@ -693,6 +697,15 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
               tooltip: 'Moja statistika',
               icon: Icon(Icons.bar_chart, color: t.tekst.withValues(alpha: .85)),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StatistikaEkran())),
+            ),
+          ),
+          Positioned(
+            top: 4,
+            left: 48,
+            child: IconButton(
+              tooltip: 'Kako se igra',
+              icon: Icon(Icons.help_outline, color: t.tekst.withValues(alpha: .85)),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UvodEkran())),
             ),
           ),
           Positioned(
