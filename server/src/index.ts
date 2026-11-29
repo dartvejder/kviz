@@ -6,6 +6,7 @@ import { stranicaPozivnice, wellKnown } from "./pozivnica";
 import { PrijavaGreska, proveriIdToken, type PrijavaEnv, type Provajder } from "./prijava";
 import { spisakTema, tema } from "./teme";
 import { banka } from "./pitanja";
+import { NAJVISE_PORUKA, SQL_NEPROCITANO, ZIVOT_PORUKE, zaAplikaciju, type RedPoruke } from "./poruke";
 import { ispravanPushToken, jutarnjiPush, PLATFORME, pushIgracima, satUBeogradu, type PushEnv } from "./push";
 import { mojePrijave, type RedPrijave } from "./prijave";
 import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, noviLicniKod, par } from "./krug";
@@ -65,6 +66,16 @@ function javiAdminu(env: Env, ctx: ExecutionContext, ja: IgracRed, sta: string) 
       tag: "admin",
     }),
   );
+}
+
+/** Push (i obaveštenje u aplikaciji) igraču [kome] da smo [ja] i on sada prijatelji. */
+function javiNovogPrijatelja(env: Env, kome: string, ja: IgracRed) {
+  return pushIgracima(env, [kome], "pozivi", {
+    naslov: "Novi prijatelj u Kvizu",
+    tekst: `${ja.avatar} ${ja.ime} je prihvatio tvoj zahtev: sada ste prijatelji.`,
+    podaci: { tip: "prijatelj", id: ja.id },
+    tag: `prijatelj-${ja.id}`,
+  });
 }
 
 /** Ime igrača postaje "Igrač" (staro ostaje u preimenovanja), igrač pri sledećem otvaranju bira novo. */
@@ -269,6 +280,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         env.DB.prepare("DELETE FROM zahtevi WHERE od = ? OR kome = ?").bind(ja.id, ja.id),
         env.DB.prepare("DELETE FROM preimenovanja WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM zabrane WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM poruke WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM igraci WHERE id = ?").bind(ja.id),
       ]);
       return json({ obrisan: true });
@@ -514,6 +526,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         env.DB.prepare("INSERT OR IGNORE INTO prijateljstva (a, b, vreme) VALUES (?, ?, ?)").bind(a, b, sad),
         env.DB.prepare("DELETE FROM raskidi WHERE ko = ? AND sa = ?").bind(ja.id, kome),
       ]);
+      ctx.waitUntil(javiNovogPrijatelja(env, kome, ja));
       return json({ poslat: true, prijatelji: true }, 201);
     }
     if (!blok.results.length) {
@@ -558,6 +571,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       env.DB.prepare("DELETE FROM raskidi WHERE ko = ? AND sa = ?").bind(ja.id, od),
     ]);
     const on = await env.DB.prepare("SELECT id, ime, avatar FROM igraci WHERE id = ?").bind(od).first<IgracRed>();
+    ctx.waitUntil(javiNovogPrijatelja(env, od, ja));
     return json({ ok: true, prijatelj: on });
   }
 
@@ -677,6 +691,30 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     return json({ pozvano: ok.length }, 201);
   }
 
+  // Obaveštenja u aplikaciji (zvonce): poslednjih 50 za 30 dana, "novo" dok ih igrač ne dodirne.
+  if (put === "/api/poruke" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const r = await env.DB.prepare(
+      `SELECT tag, naslov, tekst, podaci, vreme, procitano FROM poruke WHERE igrac_id = ? AND vreme > ?
+       ORDER BY vreme DESC LIMIT ${NAJVISE_PORUKA}`,
+    )
+      .bind(ja.id, Date.now() - ZIVOT_PORUKE)
+      .all<RedPoruke>();
+    return json({ lista: r.results.map(zaAplikaciju) });
+  }
+  // Pročitano: jedna poruka (tag, dodir u listi ili na push) ili sve. Upisuje samo nepročitane.
+  if (put === "/api/poruke/procitano" && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const telo = (await req.json().catch(() => ({}))) as { tag?: unknown };
+    const tag = typeof telo.tag === "string" ? telo.tag.slice(0, 100) : null;
+    const r = tag
+      ? await env.DB.prepare("UPDATE poruke SET procitano = 1 WHERE igrac_id = ? AND tag = ? AND procitano = 0").bind(ja.id, tag).run()
+      : await env.DB.prepare("UPDATE poruke SET procitano = 1 WHERE igrac_id = ? AND procitano = 0").bind(ja.id).run();
+    return json({ ok: true, oznaceno: r.meta.changes ?? 0 });
+  }
+
   // Moji pozivi (poslednja 24 sata).
   if (put === "/api/pozivi" && req.method === "GET") {
     const ja = await prijavljen(req, env);
@@ -687,7 +725,9 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     )
       .bind(ja.id, Date.now() - ZIVOT_SOBE)
       .all();
-    return json({ lista: r.results });
+    // Broj nepročitanih obaveštenja za zvonce (isti poziv koji početni ekran već šalje na 3 min).
+    const n = await env.DB.prepare(SQL_NEPROCITANO).bind(ja.id, Date.now() - ZIVOT_PORUKE).first<{ n: number }>();
+    return json({ lista: r.results, poruke: n?.n ?? 0 });
   }
 
   const poziv = put.match(/^\/api\/pozivi\/([A-Za-z0-9]{6})$/);
@@ -1079,6 +1119,8 @@ export default {
         await izvestajAdminu(env);
         // Ključevi telefona koji se dva meseca nisu javili.
         await env.DB.prepare("DELETE FROM push_kljucevi WHERE azuriran < ?").bind(Date.now() - 60 * 24 * 60 * 60 * 1000).run();
+        // Obaveštenja u aplikaciji starija od 30 dana.
+        await env.DB.prepare("DELETE FROM poruke WHERE vreme < ?").bind(Date.now() - ZIVOT_PORUKE).run();
       })(),
     );
   },

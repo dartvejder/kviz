@@ -48,13 +48,21 @@ class Push {
   final _zahtevi = StreamController<void>.broadcast();
   final _ekrani = StreamController<String>.broadcast();
 
-  /// Dodir na push "odgovor na prijavu" (prijava) ili "nova prijava" za admina (admin):
-  /// početni ekran otvara Moje prijave ili Prijave igrača.
+  /// Dodir na push "odgovor na prijavu" (prijava), "nova prijava" za admina (admin) ili
+  /// "novi prijatelj" (prijatelj): početni ekran otvara Moje prijave, Prijave igrača ili Prijatelje.
   Stream<String> get ekrani => _ekrani.stream;
+
+  /// Dodirnut push: isto obaveštenje u listi u aplikaciji postaje pročitano.
+  void _procitan(RemoteMessage m) {
+    final tag = m.data['poruka'];
+    if (tag is! String || Api.i.nalog == null) return;
+    if (Api.i.neprocitano.value > 0) Api.i.neprocitano.value--;
+    Api.i.procitano(tag).catchError((_) {});
+  }
 
   bool _ekran(RemoteMessage m) {
     final tip = m.data['tip'];
-    if (tip != 'prijava' && tip != 'admin') return false;
+    if (tip != 'prijava' && tip != 'admin' && tip != 'prijatelj') return false;
     _ekrani.add(tip as String);
     return true;
   }
@@ -77,6 +85,8 @@ class Push {
       // Poruka koja stigne dok je aplikacija otvorena: poziv u sobu ide u dijalog,
       // a rezultat izazova se prikaže kao i lokalni podsetnik.
       FirebaseMessaging.onMessage.listen((m) {
+        // Novo obaveštenje i u listi u aplikaciji (zvonce).
+        if (m.data['poruka'] is String) Api.i.neprocitano.value++;
         if (m.data['tip'] == 'zahtev') {
           _zahtevi.add(null);
           return;
@@ -90,6 +100,7 @@ class Push {
         if (n != null) Obavestenja.i.prikazi(n.title ?? 'Dnevni izazov', n.body ?? '');
       });
       FirebaseMessaging.onMessageOpenedApp.listen((m) {
+        _procitan(m);
         if (_ekran(m)) return;
         if (m.data['tip'] == 'zahtev') _zahtevi.add(null);
         final s = PushSoba.iz(m, dodir: true);
@@ -106,7 +117,9 @@ class Push {
     if (!_spreman) return null;
     try {
       final m = await FirebaseMessaging.instance.getInitialMessage();
-      if (m == null || _ekran(m)) return null;
+      if (m == null) return null;
+      _procitan(m);
+      if (_ekran(m)) return null;
       return PushSoba.iz(m, dodir: true);
     } catch (_) {
       return null;

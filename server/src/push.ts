@@ -3,6 +3,7 @@
 // tajna FCM_SERVIS u Cloudflare-u; bez nje se ništa ne šalje.
 import { danas } from "./period";
 import { KRUG, tekstJutarnje } from "./krug";
+import { tagPoruke, upisiPoruke, zaListu } from "./poruke";
 
 export interface PushEnv {
   DB: D1Database;
@@ -170,6 +171,8 @@ async function posaljiSvima(
 /**
  * Push određenim igračima (poziv u sobu, neko je ušao u moju sobu). Preskače one koji su
  * isključili tu vrstu obaveštenja. Greška se samo zapiše: push nije bitan za igru.
+ * Poruka sa tipom događaja (poziv, soba, zahtev, prijatelj, prijava, admin) ide i u listu
+ * obaveštenja u aplikaciji (vidi poruke.ts).
  */
 export async function pushIgracima(
   env: PushEnv,
@@ -179,7 +182,14 @@ export async function pushIgracima(
   f: typeof fetch = fetch,
 ): Promise<number> {
   ids = [...new Set(ids)].slice(0, 50);
-  if (!env.FCM_SERVIS || !ids.length) return 0;
+  if (!ids.length) return 0;
+  // Lista obaveštenja u aplikaciji: čuva se i kad push nije podešen ili ga je igrač isključio.
+  // Push nosi tag poruke, pa dodir na njega označi poruku pročitanom.
+  if (zaListu(poruka)) {
+    poruka = { ...poruka, podaci: { ...poruka.podaci, poruka: tagPoruke(poruka) } };
+    await env.DB.batch(upisiPoruke(env.DB, ids, poruka, Date.now())).catch((e) => console.log("Poruke:", e));
+  }
+  if (!env.FCM_SERVIS) return 0;
   try {
     const sv = JSON.parse(env.FCM_SERVIS) as Servis;
     const r = await env.DB.prepare(

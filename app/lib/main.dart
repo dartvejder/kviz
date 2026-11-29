@@ -6,6 +6,7 @@ import 'api.dart';
 import 'azuriranje.dart';
 import 'ekrani/igra.dart';
 import 'ekrani/podesavanja.dart';
+import 'ekrani/poruke.dart';
 import 'ekrani/prijave.dart';
 import 'ekrani/prijatelji.dart';
 import 'ekrani/sacuvaj.dart';
@@ -376,14 +377,43 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _pushSobe = Push.i.sobe.listen(_pushSoba);
     _pushZahtevi = Push.i.zahtevi.listen((_) => _ucitajPozive());
     _pushEkrani = Push.i.ekrani.listen((tip) {
-      if (!mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => tip == 'admin' ? const AdminPrijaveEkran() : const MojePrijaveEkran()),
-      );
+      if (mounted) _otvoriEkran(tip);
     });
     Push.i.pocetno().then((p) {
       if (p != null && mounted) _pushSoba(p);
     });
+  }
+
+  /// Ekran za push ili obaveštenje: prijava, admin ili prijatelj.
+  void _otvoriEkran(String tip) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => switch (tip) {
+          'admin' => const AdminPrijaveEkran(),
+          'prijatelj' => const PrijateljiEkran(),
+          _ => const MojePrijaveEkran(),
+        },
+      ),
+    );
+  }
+
+  /// Zvonce: lista obaveštenja; dodir na obaveštenje vodi u sobu ili na ekran o kom je reč.
+  Future<void> _poruke() async {
+    final p = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(builder: (_) => const PorukeEkran()),
+    );
+    if (!mounted) return;
+    final podaci = (p?['podaci'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final tip = podaci['tip'] as String?;
+    final kod = podaci['kod'];
+    if ((tip == 'poziv' || tip == 'soba') && kod is String && kod.length == 6) {
+      await _uSobu(kod);
+    } else if (tip == 'prijava' || tip == 'admin' || tip == 'prijatelj') {
+      _otvoriEkran(tip!);
+    } else {
+      // Zahtev za prijateljstvo: odgovara se na početnom ekranu.
+      _osveziPoziveAkoTreba();
+    }
   }
 
   StreamSubscription<PushSoba>? _pushSobe;
@@ -775,6 +805,25 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
               tooltip: 'Kako se igra',
               icon: Icon(Icons.help_outline, color: t.tekst.withValues(alpha: .85)),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UvodEkran())),
+            ),
+          ),
+          Positioned(
+            top: 4,
+            right: 48,
+            child: ValueListenableBuilder<int>(
+              valueListenable: Api.i.neprocitano,
+              builder: (context, n, _) => IconButton(
+                tooltip: n > 0 ? 'Obaveštenja ($n nepročitano)' : 'Obaveštenja',
+                icon: Badge(
+                  isLabelVisible: n > 0,
+                  label: Text(n > 9 ? '9+' : '$n'),
+                  child: Icon(
+                    n > 0 ? Icons.notifications : Icons.notifications_none,
+                    color: t.tekst.withValues(alpha: .85),
+                  ),
+                ),
+                onPressed: _poruke,
+              ),
             ),
           ),
           Positioned(
