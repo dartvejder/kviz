@@ -12,11 +12,14 @@ void main() {
     expect(find.text(straneUvoda.first.naslov), findsOneWidget);
     for (var i = 1; i < straneUvoda.length; i++) {
       await tester.tap(find.byKey(const Key('uvod-dalje')));
-      await tester.pumpAndSettle();
+      // Poslednji ekran ima animaciju koja se ponavlja, pa bez pumpAndSettle.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text(straneUvoda[i].naslov), findsOneWidget);
     }
     expect(find.text('Neka kviz počne!'), findsOneWidget);
     expect(find.text('+3'), findsNothing);
+    expect(find.byType(Prenos), findsOneWidget);
   });
 
   testWidgets('uvod se sam otvara samo prvi put', (tester) async {
