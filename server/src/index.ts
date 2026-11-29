@@ -20,9 +20,39 @@ export interface Env extends PrijavaEnv, PushEnv {
   /** Najmanji build aplikacije koji sme da igra (Cloudflare promenljive, menjaju se bez postavljanja). */
   MIN_ANDROID?: string;
   MIN_IOS?: string;
+  /** Id-jevi igrača koji ujutru dobijaju izveštaj o prijavama (zarezom). */
+  ADMIN_IDS?: string;
+}
+
+/** Jutarnji push adminu: koliko je novih prijava igrača i primedbi na pitanja za 24 h (samo ako ih ima). */
+async function izvestajAdminu(env: Env, sad = Date.now()) {
+  const admini = (env.ADMIN_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (!admini.length) return;
+  const od = sad - 24 * 60 * 60 * 1000;
+  const [igraci, pitanja, imena] = await env.DB.batch([
+    env.DB.prepare("SELECT COUNT(*) AS n FROM prijave_igraca WHERE vreme > ?").bind(od),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM prijave WHERE vreme > ?").bind(od),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM preimenovanja WHERE vreme > ?").bind(od),
+  ]);
+  const n = (r: D1Result) => (r.results[0] as { n: number } | undefined)?.n ?? 0;
+  const delovi = [
+    n(igraci) && `${n(igraci)} prijava igrača`,
+    n(imena) && `${n(imena)} automatski sakrivenih imena`,
+    n(pitanja) && `${n(pitanja)} primedbi na pitanja`,
+  ].filter(Boolean);
+  if (!delovi.length) return;
+  await pushIgracima(env, admini, "admin", {
+    naslov: "Kviz: izveštaj o prijavama",
+    tekst: `Za 24 h: ${delovi.join(", ")}. Napiši Claude-u „izveštaj“ za detalje.`,
+    podaci: { tip: "admin" },
+    tag: "admin",
+  });
 }
 
 const ZIVOT_SOBE = 24 * 60 * 60 * 1000;
+/** Koliko različitih prijava za ime sakriva ime igrača. */
+const PRIJAVA_ZA_IME = 3;
+const SKRIVENO_IME = "Igrač";
 
 const AVATARI = [
   "🦊", "🐼", "🐯", "🦁", "🐸", "🐵", "🐨", "🐙", "🦄", "🐲", "🦉", "🐧", "🐢",
@@ -54,17 +84,22 @@ interface IgracRed {
   avatar: string;
 }
 
-/** Igrač iz "Authorization: Bearer ID.TOKEN" ili iz ?id=&token= (za WebSocket). */
-async function prijavljen(req: Request, env: Env): Promise<IgracRed | null> {
+/**
+ * Igrač iz "Authorization: Bearer ID.TOKEN" ili iz ?id=&token= (za WebSocket).
+ * Zabranjen nalog baca [Zabranjen] (403), osim kad je [zaBrisanje] (brisanje naloga mora uvek da radi).
+ */
+async function prijavljen(req: Request, env: Env, zaBrisanje = false): Promise<IgracRed | null> {
   const url = new URL(req.url);
   let id = url.searchParams.get("id");
   let token = url.searchParams.get("token");
   const auth = req.headers.get("authorization");
   if (auth?.startsWith("Bearer ")) [id, token] = auth.slice(7).split(".");
   if (!id || !token) return null;
-  const red = await env.DB.prepare("SELECT id, ime, avatar, token_hash FROM igraci WHERE id = ?")
+  const red = await env.DB.prepare(
+    "SELECT id, ime, avatar, token_hash, EXISTS (SELECT 1 FROM zabrane WHERE igrac_id = igraci.id) AS zabranjen FROM igraci WHERE id = ?",
+  )
     .bind(id)
-    .first<IgracRed & { token_hash: string }>();
+    .first<IgracRed & { token_hash: string; zabranjen: number }>();
   if (!red) return null;
   const hash = await sha256(token);
   if (red.token_hash !== hash) {
@@ -72,6 +107,7 @@ async function prijavljen(req: Request, env: Env): Promise<IgracRed | null> {
     const drugi = await env.DB.prepare("SELECT 1 AS da FROM tokeni WHERE hash = ? AND igrac_id = ?").bind(hash, id).first();
     if (!drugi) return null;
   }
+  if (red.zabranjen && !zaBrisanje) throw new Zabranjen();
   return { id: red.id, ime: red.ime, avatar: red.avatar };
 }
 
@@ -110,674 +146,722 @@ async function novaSoba(
   return null;
 }
 
-export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(req.url);
-    const put = url.pathname;
-    const staticno = wellKnown(put) ?? (req.method === "GET" ? stranicaPozivnice(put) : null);
-    if (staticno) return staticno;
+/** Zabranjen nalog (posle prijava): sve osim brisanja naloga vraća 403. */
+class Zabranjen extends Error {}
 
-    if (req.method === "OPTIONS") {
-      return new Response(null, {
-        headers: {
-          "access-control-allow-origin": "*",
-          "access-control-allow-methods": "GET, POST, PUT, DELETE",
-          "access-control-allow-headers": "authorization, content-type",
-        },
+async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(req.url);
+  const put = url.pathname;
+  const staticno = wellKnown(put) ?? (req.method === "GET" ? stranicaPozivnice(put) : null);
+  if (staticno) return staticno;
+
+  if (req.method === "OPTIONS") {
+    return new Response(null, {
+      headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, POST, PUT, DELETE",
+        "access-control-allow-headers": "authorization, content-type",
+      },
+    });
+  }
+
+  // Novi igrač: vraća id i token koje aplikacija čuva.
+  if (put === "/api/igraci" && req.method === "POST") {
+    const telo = (await req.json().catch(() => ({}))) as { ime?: unknown; avatar?: unknown; robot?: unknown };
+    const ime = cistoIme(telo.ime);
+    if (!ime) return greska("Upiši ime.", 400);
+    const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : AVATARI[0];
+    // Aplikacija javlja kad radi na Google-ovom test uređaju (Firebase Test Lab): takav nalog se ne vidi na listama.
+    const { id, token } = await napraviIgraca(env, ime, avatar, telo.robot === true);
+    return json({ id, token, ime, avatar }, 201);
+  }
+
+  if (put === "/api/igraci/ja") {
+    const ja = await prijavljen(req, env, req.method === "DELETE");
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    if (req.method === "GET") {
+      const [veze, ime] = await env.DB.batch([
+        env.DB.prepare("SELECT provajder FROM veze_naloga WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("SELECT 1 AS da FROM preimenovanja WHERE igrac_id = ? AND reseno = 0").bind(ja.id),
+      ]);
+      // promeniIme: ime je sakriveno posle prijava, aplikacija traži novo.
+      return json({
+        ...ja,
+        prijave: (veze.results as { provajder: string }[]).map((v) => v.provajder),
+        promeniIme: ime.results.length > 0,
       });
     }
-
-    // Novi igrač: vraća id i token koje aplikacija čuva.
-    if (put === "/api/igraci" && req.method === "POST") {
-      const telo = (await req.json().catch(() => ({}))) as { ime?: unknown; avatar?: unknown; robot?: unknown };
-      const ime = cistoIme(telo.ime);
-      if (!ime) return greska("Upiši ime.", 400);
-      const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : AVATARI[0];
-      // Aplikacija javlja kad radi na Google-ovom test uređaju (Firebase Test Lab): takav nalog se ne vidi na listama.
-      const { id, token } = await napraviIgraca(env, ime, avatar, telo.robot === true);
-      return json({ id, token, ime, avatar }, 201);
-    }
-
-    if (put === "/api/igraci/ja") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      if (req.method === "GET") {
-        const veze = await env.DB.prepare("SELECT provajder FROM veze_naloga WHERE igrac_id = ?").bind(ja.id).all<{ provajder: string }>();
-        return json({ ...ja, prijave: veze.results.map((v) => v.provajder) });
-      }
-      if (req.method === "PUT") {
-        const telo = (await req.json().catch(() => ({}))) as { ime?: unknown; avatar?: unknown };
-        const ime = cistoIme(telo.ime) ?? ja.ime;
-        const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : ja.avatar;
-        await env.DB.prepare("UPDATE igraci SET ime = ?, avatar = ? WHERE id = ?").bind(ime, avatar, ja.id).run();
-        return json({ ...ja, ime, avatar });
-      }
-      // "Obriši nalog" (traže Google Play i App Store).
-      if (req.method === "DELETE") {
-        await env.DB.batch([
-          env.DB.prepare("DELETE FROM rezultati WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM odigrano WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM statistika WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM izazov WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM prijave WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM roboti WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM znacke WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM veze_naloga WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM tokeni WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM pozivi WHERE kome = ? OR od = ?").bind(ja.id, ja.id),
-          env.DB.prepare("DELETE FROM push_kljucevi WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM push_iskljuceno WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM prijateljstva WHERE a = ? OR b = ?").bind(ja.id, ja.id),
-          env.DB.prepare("DELETE FROM raskidi WHERE ko = ? OR sa = ?").bind(ja.id, ja.id),
-          env.DB.prepare("DELETE FROM licni_linkovi WHERE igrac_id = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM prijave_igraca WHERE prijavio = ?").bind(ja.id),
-          env.DB.prepare("DELETE FROM zahtevi WHERE od = ? OR kome = ?").bind(ja.id, ja.id),
-          env.DB.prepare("DELETE FROM igraci WHERE id = ?").bind(ja.id),
-        ]);
-        return json({ obrisan: true });
-      }
-    }
-
-    // Prijava preko Google/Apple naloga (opciona): čuva Kviz nalog ili ga vraća na novom telefonu.
-    // Vraća stanje: "povezan" (ovaj nalog je sada sačuvan), "vec" (već je bio), "vracen" (Google/Apple
-    // nalog već čuva drugi Kviz nalog: novi token za njega), "nov" (bez naloga na telefonu: napravljen nov).
-    if (put === "/api/prijava" && req.method === "POST") {
-      const telo = (await req.json().catch(() => ({}))) as { provajder?: unknown; id_token?: unknown; ime?: unknown; avatar?: unknown };
-      const provajder = telo.provajder === "google" || telo.provajder === "apple" ? (telo.provajder as Provajder) : null;
-      if (!provajder || typeof telo.id_token !== "string" || telo.id_token.length > 8192) return greska("Neispravna prijava.", 400);
-      let identitet;
-      try {
-        identitet = await proveriIdToken(provajder, telo.id_token, env);
-      } catch (e) {
-        if (e instanceof PrijavaGreska) return greska(e.message, e.status);
-        throw e;
-      }
-      const ja = await prijavljen(req, env);
-      const veza = await env.DB.prepare(
-        "SELECT v.igrac_id, i.ime, i.avatar FROM veze_naloga v JOIN igraci i ON i.id = v.igrac_id WHERE v.provajder = ? AND v.sub = ?",
-      )
-        .bind(provajder, identitet.sub)
-        .first<{ igrac_id: string; ime: string; avatar: string }>();
-      if (veza && ja?.id === veza.igrac_id) return json({ stanje: "vec", ...ja });
-      if (veza) {
-        const token = noviToken();
-        await env.DB.prepare("INSERT INTO tokeni (hash, igrac_id, napravljen) VALUES (?, ?, ?)")
-          .bind(await sha256(token), veza.igrac_id, Date.now())
-          .run();
-        return json({ stanje: "vracen", id: veza.igrac_id, token, ime: veza.ime, avatar: veza.avatar });
-      }
-      let nalog: { id: string; token?: string; ime: string; avatar: string };
-      let stanje: string;
-      if (ja) {
-        nalog = ja;
-        stanje = "povezan";
-      } else {
-        const ime = cistoIme(telo.ime) ?? identitet.ime ?? "Igrač";
-        const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : AVATARI[0];
-        nalog = { ...(await napraviIgraca(env, ime, avatar)), ime, avatar };
-        stanje = "nov";
-      }
+    if (req.method === "PUT") {
+      const telo = (await req.json().catch(() => ({}))) as { ime?: unknown; avatar?: unknown };
+      const ime = cistoIme(telo.ime) ?? ja.ime;
+      const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : ja.avatar;
       await env.DB.batch([
-        // Jedan Kviz nalog ima najviše jedan nalog istog provajdera; obrisana veza (nalog obrisan) se zamenjuje.
-        env.DB.prepare("DELETE FROM veze_naloga WHERE (igrac_id = ? AND provajder = ?) OR (provajder = ? AND sub = ?)").bind(
-          nalog.id,
-          provajder,
-          provajder,
-          identitet.sub,
-        ),
-        env.DB.prepare("INSERT INTO veze_naloga (provajder, sub, igrac_id, povezan) VALUES (?, ?, ?, ?)").bind(
-          provajder,
-          identitet.sub,
-          nalog.id,
-          Date.now(),
-        ),
+        env.DB.prepare("UPDATE igraci SET ime = ?, avatar = ? WHERE id = ?").bind(ime, avatar, ja.id),
+        env.DB.prepare("UPDATE preimenovanja SET reseno = 1 WHERE igrac_id = ? AND reseno = 0").bind(ja.id),
       ]);
-      return json({ stanje, ...nalog }, stanje === "nov" ? 201 : 200);
+      return json({ ...ja, ime, avatar });
     }
-
-    // Push ključ telefona (FCM): POST ga prijavljuje, DELETE odjavljuje (isključen push ili odjava).
-    if (put === "/api/push" && (req.method === "POST" || req.method === "DELETE")) {
-      const telo = (await req.json().catch(() => ({}))) as {
-        token?: unknown;
-        platforma?: unknown;
-        izazov?: unknown;
-        pozivi?: unknown;
-      };
-      const token = ispravanPushToken(telo.token);
-      if (!token) return greska("Neispravan push ključ.", 400);
-      if (req.method === "DELETE") {
-        await env.DB.prepare("DELETE FROM push_kljucevi WHERE token = ?").bind(token).run();
-        return json({ ok: true });
-      }
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const platforma = PLATFORME.includes(telo.platforma as (typeof PLATFORME)[number]) ? (telo.platforma as string) : "android";
-      const sad = Date.now();
-      // Upis samo kad je ključ nov, prešao na drugi nalog, ili nije osvežen nedelju dana.
-      await env.DB.prepare(
-        `INSERT INTO push_kljucevi (token, igrac_id, platforma, azuriran) VALUES (?, ?, ?, ?)
-         ON CONFLICT(token) DO UPDATE SET igrac_id = excluded.igrac_id, platforma = excluded.platforma, azuriran = excluded.azuriran
-         WHERE push_kljucevi.igrac_id != excluded.igrac_id OR push_kljucevi.azuriran < ?`,
-      )
-        .bind(token, ja.id, platforma, sad, sad - 7 * 24 * 60 * 60 * 1000)
-        .run();
-      // Koje vrste pusha je igrač isključio (novija aplikacija šalje oba izbora; starija samo ključ,
-      // i to samo dok je jutarnji push uključen, pa tada ništa nije isključeno).
-      const izbori = (["izazov", "pozivi"] as const).filter((v) => typeof telo[v] === "boolean");
-      if (izbori.length) {
-        await env.DB.batch(
-          izbori.map((v) =>
-            telo[v]
-              ? env.DB.prepare("DELETE FROM push_iskljuceno WHERE igrac_id = ? AND vrsta = ?").bind(ja.id, v)
-              : env.DB.prepare("INSERT OR IGNORE INTO push_iskljuceno (igrac_id, vrsta) VALUES (?, ?)").bind(ja.id, v),
-          ),
-        );
-      }
-      return json({ ok: true });
-    }
-
-    // Moja statistika: ukupno i po oblastima.
-    if (put === "/api/igraci/ja/statistika" && req.method === "GET") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const [ukupno, oblasti] = await env.DB.batch([
-        env.DB.prepare(
-          "SELECT COUNT(*) AS partija, COALESCE(SUM(poeni), 0) AS poena, COALESCE(MAX(poeni), 0) AS najvise FROM rezultati WHERE igrac_id = ?",
-        ).bind(ja.id),
-        env.DB.prepare("SELECT oblast, tacnih, ukupno FROM statistika WHERE igrac_id = ? ORDER BY ukupno DESC").bind(ja.id),
-      ]);
-      return json({ ...(ukupno.results[0] as object), oblasti: oblasti.results });
-    }
-
-    // Moje značke i spisak svih.
-    if (put === "/api/igraci/ja/znacke" && req.method === "GET") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const r = await env.DB.prepare("SELECT znacka, vreme FROM znacke WHERE igrac_id = ?").bind(ja.id).all();
-      return json({ sve: ZNACKE, moje: r.results });
-    }
-
-    // Krug prijatelja: sa kim sam igrao i ko je prihvatio moj link (ili ja njegov), poslednji prvi.
-    if (put === "/api/prijatelji" && req.method === "GET") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const [krug, zajedno] = await env.DB.batch([
-        env.DB.prepare(
-          `SELECT i.id, i.ime, i.avatar, COALESCE(p.vreme, 0) AS dodat FROM (${KRUG}) k JOIN igraci i ON i.id = k.id
-           LEFT JOIN prijateljstva p ON (p.a = ?1 AND p.b = i.id) OR (p.b = ?1 AND p.a = i.id)`,
-        ).bind(ja.id),
-        env.DB.prepare(
-          `SELECT o.igrac_id AS id, COUNT(*) AS partija, MAX(o.kraj) AS poslednja
-           FROM rezultati m JOIN rezultati o ON o.igra_id = m.igra_id AND o.igrac_id != m.igrac_id
-           WHERE m.igrac_id = ? AND m.igra_id NOT IN (SELECT igra_id FROM nasumicne_igre) GROUP BY o.igrac_id`,
-        ).bind(ja.id),
-      ]);
-      const igrali = new Map((zajedno.results as { id: string; partija: number; poslednja: number }[]).map((r) => [r.id, r]));
-      const lista = (krug.results as { id: string; ime: string; avatar: string; dodat: number }[])
-        .map((r) => ({
-          id: r.id,
-          ime: r.ime,
-          avatar: r.avatar,
-          partija: igrali.get(r.id)?.partija ?? 0,
-          poslednja: Math.max(igrali.get(r.id)?.poslednja ?? 0, r.dodat),
-        }))
-        .sort((a, b) => b.poslednja - a.poslednja)
-        .slice(0, 200);
-      return json({ lista });
-    }
-
-    // Prihvatanje linka: { kod, od } = ušao sam u sobu preko nečijeg linka (od = ko je podelio,
-    // bez njega moderator sobe); { licni } = otvorio sam nečiji lični link "Dodaj me u Kviz".
-    if (put === "/api/prijatelji" && req.method === "POST") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const telo = (await req.json().catch(() => ({}))) as { kod?: unknown; od?: unknown; licni?: unknown };
-      let drugi: string | null = null;
-      if (typeof telo.licni === "string") {
-        const kod = telo.licni.toUpperCase();
-        if (!LICNI_REGEX.test(kod)) return greska("Pogrešan link.", 400);
-        const r = await env.DB.prepare("SELECT igrac_id FROM licni_linkovi WHERE kod = ?").bind(kod).first<{ igrac_id: string }>();
-        if (!r) return greska("Link više ne važi.", 404);
-        drugi = r.igrac_id;
-      } else {
-        const kod = typeof telo.kod === "string" ? telo.kod.toUpperCase() : "";
-        if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
-        const soba = env.SOBA.get(env.SOBA.idFromName(kod));
-        const moj = await soba.fetch(`https://soba/pregled?id=${encodeURIComponent(ja.id)}`);
-        if (!moj.ok) return greska("Soba je istekla.", 404);
-        const p = (await moj.json()) as { ja: boolean; moderatorId: string | null; nasumicna?: boolean };
-        if (!p.ja) return greska("Nisi u toj sobi.", 403);
-        // Iz brze igre sa nepoznatima prijateljstvo ide samo preko zahteva.
-        if (p.nasumicna) return json({ dodat: false });
-        drugi = typeof telo.od === "string" && telo.od.length <= 64 ? telo.od : p.moderatorId;
-        // Onaj ko je podelio link mora da bude u istoj sobi (ne može se izmisliti tuđi id).
-        if (drugi && drugi !== p.moderatorId) {
-          const r = await soba.fetch(`https://soba/pregled?id=${encodeURIComponent(drugi)}`);
-          if (!r.ok || !((await r.json()) as { ja: boolean }).ja) drugi = null;
-        }
-      }
-      if (!drugi || drugi === ja.id) return json({ dodat: false });
-      const [blok, ime] = await env.DB.batch([
-        env.DB.prepare("SELECT blok FROM raskidi WHERE ko = ? AND sa = ?").bind(drugi, ja.id),
-        env.DB.prepare("SELECT id, ime, avatar FROM igraci WHERE id = ?").bind(drugi),
-      ]);
-      const on = ime.results[0] as IgracRed | undefined;
-      if (!on) return greska("Igrač više ne postoji.", 404);
-      // Ako me je on uklonio, njegov izbor ostaje (link ne vraća vidljivost bez njegove volje).
-      if (blok.results.length) return json({ dodat: false });
-      const [a, b] = par(ja.id, drugi);
+    // "Obriši nalog" (traže Google Play i App Store).
+    if (req.method === "DELETE") {
       await env.DB.batch([
-        env.DB.prepare("INSERT OR IGNORE INTO prijateljstva (a, b, vreme) VALUES (?, ?, ?)").bind(a, b, Date.now()),
-        // Prihvatio sam link: moje ranije uklanjanje te osobe više ne važi.
-        env.DB.prepare("DELETE FROM raskidi WHERE ko = ? AND sa = ?").bind(ja.id, drugi),
+        env.DB.prepare("DELETE FROM rezultati WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM odigrano WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM statistika WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM izazov WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM prijave WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM roboti WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM znacke WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM veze_naloga WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM tokeni WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM pozivi WHERE kome = ? OR od = ?").bind(ja.id, ja.id),
+        env.DB.prepare("DELETE FROM push_kljucevi WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM push_iskljuceno WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM prijateljstva WHERE a = ? OR b = ?").bind(ja.id, ja.id),
+        env.DB.prepare("DELETE FROM raskidi WHERE ko = ? OR sa = ?").bind(ja.id, ja.id),
+        env.DB.prepare("DELETE FROM licni_linkovi WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM prijave_igraca WHERE prijavio = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM zahtevi WHERE od = ? OR kome = ?").bind(ja.id, ja.id),
+        env.DB.prepare("DELETE FROM preimenovanja WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM zabrane WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM igraci WHERE id = ?").bind(ja.id),
       ]);
-      return json({ dodat: true, prijatelj: on });
-    }
-
-    // Brza igra sa nepoznatima: POST čeka u redu (do 25 s) i vraća kod sobe ili null; DELETE odustaje.
-    if (put === "/api/brza" && (req.method === "POST" || req.method === "DELETE")) {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const red = env.RED.get(env.RED.idFromName("red"));
-      const r = await red.fetch(`https://red/${req.method === "POST" ? "udji" : "odustani"}?id=${encodeURIComponent(ja.id)}`);
-      return json(await r.json());
-    }
-
-    // Zahtevi za prijateljstvo (posle brze igre): jedan po paru, zauvek. Primalac vidi samo avatar i
-    // prvo slovo imena dok ne prihvati.
-    if (put === "/api/zahtevi" && req.method === "POST") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const telo = (await req.json().catch(() => ({}))) as { kod?: unknown; kome?: unknown };
-      const kod = typeof telo.kod === "string" ? telo.kod.toUpperCase() : "";
-      const kome = typeof telo.kome === "string" && telo.kome.length <= 64 ? telo.kome : "";
-      if (!KOD_REGEX.test(kod) || !kome || kome === ja.id) return greska("Pogrešan zahtev.", 400);
-      // Oboje moraju da budu (ili da su bili) u istoj sobi.
-      const soba = env.SOBA.get(env.SOBA.idFromName(kod));
-      for (const id of [ja.id, kome]) {
-        const r = await soba.fetch(`https://soba/pregled?id=${encodeURIComponent(id)}`);
-        if (!r.ok) return greska("Soba je istekla.", 404);
-        if (!((await r.json()) as { ja: boolean }).ja) return greska("Niste u istoj sobi.", 403);
-      }
-      const sad = Date.now();
-      const [, protivZahtev, blok] = await env.DB.batch([
-        env.DB.prepare("INSERT OR IGNORE INTO zahtevi (od, kome, stanje, vreme) VALUES (?, ?, 0, ?)").bind(ja.id, kome, sad),
-        env.DB.prepare("SELECT stanje FROM zahtevi WHERE od = ? AND kome = ?").bind(kome, ja.id),
-        env.DB.prepare("SELECT 1 AS da FROM raskidi WHERE ko = ? AND sa = ? AND blok = 1").bind(kome, ja.id),
-      ]);
-      const moj = await env.DB.prepare("SELECT stanje, vreme FROM zahtevi WHERE od = ? AND kome = ?")
-        .bind(ja.id, kome)
-        .first<{ stanje: number; vreme: number }>();
-      if (moj && moj.vreme !== sad) return json({ poslat: false, poruka: "Zahtev ovom igraču je već poslat." });
-      // I on je meni poslao zahtev: oboje žele, odmah ste prijatelji.
-      if ((protivZahtev.results[0] as { stanje: number } | undefined)?.stanje === 0) {
-        const [a, b] = par(ja.id, kome);
-        await env.DB.batch([
-          env.DB.prepare("UPDATE zahtevi SET stanje = 1 WHERE (od = ? AND kome = ?) OR (od = ? AND kome = ?)").bind(ja.id, kome, kome, ja.id),
-          env.DB.prepare("INSERT OR IGNORE INTO prijateljstva (a, b, vreme) VALUES (?, ?, ?)").bind(a, b, sad),
-          env.DB.prepare("DELETE FROM raskidi WHERE ko = ? AND sa = ?").bind(ja.id, kome),
-        ]);
-        return json({ poslat: true, prijatelji: true }, 201);
-      }
-      if (!blok.results.length) {
-        ctx.waitUntil(
-          pushIgracima(env, [kome], "pozivi", {
-            naslov: "Zahtev za prijateljstvo",
-            tekst: `${ja.avatar} ${inicijal(ja.ime)} iz brze igre želi da ti bude prijatelj.`,
-            podaci: { tip: "zahtev" },
-            tag: `zahtev-${ja.id}`,
-          }),
-        );
-      }
-      return json({ poslat: true }, 201);
-    }
-    if (put === "/api/zahtevi" && req.method === "GET") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const r = await env.DB.prepare(
-        `SELECT i.id, i.ime, i.avatar, z.vreme FROM zahtevi z JOIN igraci i ON i.id = z.od
-         WHERE z.kome = ? AND z.stanje = 0 AND z.od NOT IN (SELECT sa FROM raskidi WHERE ko = ? AND blok = 1)
-         ORDER BY z.vreme DESC LIMIT 20`,
-      )
-        .bind(ja.id, ja.id)
-        .all<{ id: string; ime: string; avatar: string; vreme: number }>();
-      return json({ lista: r.results.map((x) => ({ ...x, ime: inicijal(x.ime) })) });
-    }
-    const zahtev = put.match(/^\/api\/zahtevi\/([\w-]{1,64})\/(prihvati|odbij)$/);
-    if (zahtev && req.method === "POST") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const od = zahtev[1];
-      const prihvati = zahtev[2] === "prihvati";
-      const r = await env.DB.prepare("UPDATE zahtevi SET stanje = ? WHERE od = ? AND kome = ? AND stanje = 0")
-        .bind(prihvati ? 1 : 2, od, ja.id)
-        .run();
-      if (!r.meta.changes) return greska("Zahtev više ne važi.", 404);
-      if (!prihvati) return json({ ok: true });
-      const [a, b] = par(ja.id, od);
-      await env.DB.batch([
-        env.DB.prepare("INSERT OR IGNORE INTO prijateljstva (a, b, vreme) VALUES (?, ?, ?)").bind(a, b, Date.now()),
-        env.DB.prepare("DELETE FROM raskidi WHERE ko = ? AND sa = ?").bind(ja.id, od),
-      ]);
-      const on = await env.DB.prepare("SELECT id, ime, avatar FROM igraci WHERE id = ?").bind(od).first<IgracRed>();
-      return json({ ok: true, prijatelj: on });
-    }
-
-    // Moj lični link "Dodaj me u Kviz" (pravi se prvi put kad zatražim).
-    if (put === "/api/licni-link" && req.method === "POST") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      let r = await env.DB.prepare("SELECT kod FROM licni_linkovi WHERE igrac_id = ?").bind(ja.id).first<{ kod: string }>();
-      for (let i = 0; !r && i < 5; i++) {
-        await env.DB.prepare("INSERT OR IGNORE INTO licni_linkovi (kod, igrac_id) VALUES (?, ?)").bind(noviLicniKod(), ja.id).run();
-        r = await env.DB.prepare("SELECT kod FROM licni_linkovi WHERE igrac_id = ?").bind(ja.id).first<{ kod: string }>();
-      }
-      if (!r) return greska("Pokušaj ponovo.", 503);
-      return json({ kod: r.kod, link: `https://kviz.dartchat.trade/p/${r.kod}` });
-    }
-
-    // Uklonjeni i blokirani: spisak, novo uklanjanje (blok = i ne ulazi u moje sobe), vraćanje.
-    if (put === "/api/raskidi" && req.method === "GET") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const r = await env.DB.prepare(
-        "SELECT i.id, i.ime, i.avatar, r.blok, r.vreme FROM raskidi r JOIN igraci i ON i.id = r.sa WHERE r.ko = ? ORDER BY r.vreme DESC LIMIT 200",
-      )
-        .bind(ja.id)
-        .all();
-      return json({ lista: r.results });
-    }
-    if (put === "/api/raskidi" && req.method === "POST") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const telo = (await req.json().catch(() => ({}))) as { id?: unknown; blok?: unknown };
-      const id = typeof telo.id === "string" && telo.id.length <= 64 ? telo.id : "";
-      if (!id || id === ja.id) return greska("Pogrešan igrač.", 400);
-      const [a, b] = par(ja.id, id);
-      await env.DB.batch([
-        env.DB.prepare(
-          `INSERT INTO raskidi (ko, sa, blok, vreme) VALUES (?, ?, ?, ?)
-           ON CONFLICT (ko, sa) DO UPDATE SET blok = excluded.blok, vreme = excluded.vreme`,
-        ).bind(ja.id, id, telo.blok === true ? 1 : 0, Date.now()),
-        env.DB.prepare("DELETE FROM prijateljstva WHERE a = ? AND b = ?").bind(a, b),
-        env.DB.prepare("DELETE FROM pozivi WHERE (kome = ? AND od = ?) OR (kome = ? AND od = ?)").bind(ja.id, id, id, ja.id),
-      ]);
-      return json({ ok: true }, 201);
-    }
-    const raskid = put.match(/^\/api\/raskidi\/([\w-]{1,64})$/);
-    if (raskid && req.method === "DELETE") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      await env.DB.prepare("DELETE FROM raskidi WHERE ko = ? AND sa = ?").bind(ja.id, raskid[1]).run();
-      return json({ ok: true });
-    }
-
-    // Prijava igrača (uvredljivo ime, ponašanje); jedna po paru, nova zamenjuje staru.
-    const prijavaIgraca = put.match(/^\/api\/igraci\/([\w-]{1,64})\/prijava$/);
-    if (prijavaIgraca && req.method === "POST") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const telo = (await req.json().catch(() => ({}))) as { razlog?: unknown; napomena?: unknown };
-      const razlog = RAZLOZI_IGRACA.find((x) => x === telo.razlog);
-      if (!razlog) return greska("Izaberi razlog.", 400);
-      const napomena = typeof telo.napomena === "string" ? telo.napomena.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 300) : "";
-      const id = prijavaIgraca[1];
-      if (id === ja.id) return greska("Pogrešan igrač.", 400);
-      await env.DB.prepare(
-        `INSERT INTO prijave_igraca (igrac_id, prijavio, razlog, napomena, vreme) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (igrac_id, prijavio) DO UPDATE SET razlog = excluded.razlog, napomena = excluded.napomena, vreme = excluded.vreme`,
-      )
-        .bind(id, ja.id, razlog, napomena, Date.now())
-        .run();
-      return json({ prijavljeno: true }, 201);
-    }
-
-    // Poziv prijateljima u moju sobu: vidi se na njihovom početnom ekranu 24 sata.
-    if (put === "/api/pozivi" && req.method === "POST") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const telo = (await req.json().catch(() => ({}))) as { kod?: unknown; kome?: unknown };
-      const kod = typeof telo.kod === "string" ? telo.kod.toUpperCase() : "";
-      if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
-      const kome = Array.isArray(telo.kome) ? [...new Set(telo.kome.filter((x): x is string => typeof x === "string"))].slice(0, 29) : [];
-      if (!kome.length) return greska("Izaberi koga zoveš.", 400);
-      const soba = await env.SOBA.get(env.SOBA.idFromName(kod)).fetch(`https://soba/pregled?id=${encodeURIComponent(ja.id)}`);
-      if (!soba.ok) return greska("Soba je istekla.", 404);
-      if (!((await soba.json()) as { ja: boolean }).ja) return greska("Nisi u toj sobi.", 403);
-      // Zvati se mogu samo prijatelji iz kruga.
-      const uKrugu = await env.DB.prepare(`SELECT id FROM (${KRUG}) WHERE id IN (${kome.map((_, i) => `?${i + 2}`).join(",")})`)
-        .bind(ja.id, ...kome)
-        .all<{ id: string }>();
-      const ok = uKrugu.results.map((r) => r.id).filter((id) => id !== ja.id);
-      if (!ok.length) return greska("Možeš da zoveš samo prijatelje iz svog kruga.", 400);
-      const sad = Date.now();
-      await env.DB.batch(
-        ok.map((id) =>
-          env.DB.prepare("INSERT OR REPLACE INTO pozivi (kome, kod, od, vreme) VALUES (?, ?, ?, ?)").bind(id, kod, ja.id, sad),
-        ),
-      );
-      ctx.waitUntil(
-        pushIgracima(env, ok, "pozivi", {
-          naslov: `${ja.avatar} ${ja.ime} te zove u Kviz`,
-          tekst: `Soba ${kod} te čeka. Dodirni da uđeš.`,
-          podaci: { tip: "poziv", kod, ime: ja.ime },
-          tag: `poziv-${kod}`,
-        }),
-      );
-      return json({ pozvano: ok.length }, 201);
-    }
-
-    // Moji pozivi (poslednja 24 sata).
-    if (put === "/api/pozivi" && req.method === "GET") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const r = await env.DB.prepare(
-        `SELECT p.kod, p.vreme, i.id, i.ime, i.avatar FROM pozivi p JOIN igraci i ON i.id = p.od
-         WHERE p.kome = ? AND p.vreme > ? ORDER BY p.vreme DESC LIMIT 20`,
-      )
-        .bind(ja.id, Date.now() - ZIVOT_SOBE)
-        .all();
-      return json({ lista: r.results });
-    }
-
-    const poziv = put.match(/^\/api\/pozivi\/([A-Za-z0-9]{6})$/);
-    if (poziv && req.method === "DELETE") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      await env.DB.prepare("DELETE FROM pozivi WHERE kome = ? AND kod = ?").bind(ja.id, poziv[1].toUpperCase()).run();
       return json({ obrisan: true });
     }
+  }
 
-    // Dnevni izazov: jedan pokušaj dnevno, ista pitanja za sve.
-    if (put === "/api/izazov" && req.method === "POST") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const dan = danas();
-      const upis = await env.DB.prepare("INSERT OR IGNORE INTO izazov (igrac_id, dan, poeni, tacnih, kraj) VALUES (?, ?, 0, 0, 0)")
-        .bind(ja.id, dan)
-        .run();
-      if (!upis.meta.changes) return greska("Današnji izazov si već odigrao. Novi stiže u ponoć.", 409);
-      const kod = await novaSoba(env, { moderatorId: ja.id, izazov: dan });
-      if (kod) return json({ kod, dan }, 201);
-      await env.DB.prepare("DELETE FROM izazov WHERE igrac_id = ? AND dan = ?").bind(ja.id, dan).run();
-      return greska("Pokušaj ponovo.", 503);
+  // Prijava preko Google/Apple naloga (opciona): čuva Kviz nalog ili ga vraća na novom telefonu.
+  // Vraća stanje: "povezan" (ovaj nalog je sada sačuvan), "vec" (već je bio), "vracen" (Google/Apple
+  // nalog već čuva drugi Kviz nalog: novi token za njega), "nov" (bez naloga na telefonu: napravljen nov).
+  if (put === "/api/prijava" && req.method === "POST") {
+    const telo = (await req.json().catch(() => ({}))) as { provajder?: unknown; id_token?: unknown; ime?: unknown; avatar?: unknown };
+    const provajder = telo.provajder === "google" || telo.provajder === "apple" ? (telo.provajder as Provajder) : null;
+    if (!provajder || typeof telo.id_token !== "string" || telo.id_token.length > 8192) return greska("Neispravna prijava.", 400);
+    let identitet;
+    try {
+      identitet = await proveriIdToken(provajder, telo.id_token, env);
+    } catch (e) {
+      if (e instanceof PrijavaGreska) return greska(e.message, e.status);
+      throw e;
     }
+    const ja = await prijavljen(req, env);
+    const veza = await env.DB.prepare(
+      "SELECT v.igrac_id, i.ime, i.avatar FROM veze_naloga v JOIN igraci i ON i.id = v.igrac_id WHERE v.provajder = ? AND v.sub = ?",
+    )
+      .bind(provajder, identitet.sub)
+      .first<{ igrac_id: string; ime: string; avatar: string }>();
+    if (veza && ja?.id === veza.igrac_id) return json({ stanje: "vec", ...ja });
+    if (veza) {
+      const token = noviToken();
+      await env.DB.prepare("INSERT INTO tokeni (hash, igrac_id, napravljen) VALUES (?, ?, ?)")
+        .bind(await sha256(token), veza.igrac_id, Date.now())
+        .run();
+      return json({ stanje: "vracen", id: veza.igrac_id, token, ime: veza.ime, avatar: veza.avatar });
+    }
+    let nalog: { id: string; token?: string; ime: string; avatar: string };
+    let stanje: string;
+    if (ja) {
+      nalog = ja;
+      stanje = "povezan";
+    } else {
+      const ime = cistoIme(telo.ime) ?? identitet.ime ?? "Igrač";
+      const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : AVATARI[0];
+      nalog = { ...(await napraviIgraca(env, ime, avatar)), ime, avatar };
+      stanje = "nov";
+    }
+    await env.DB.batch([
+      // Jedan Kviz nalog ima najviše jedan nalog istog provajdera; obrisana veza (nalog obrisan) se zamenjuje.
+      env.DB.prepare("DELETE FROM veze_naloga WHERE (igrac_id = ? AND provajder = ?) OR (provajder = ? AND sub = ?)").bind(
+        nalog.id,
+        provajder,
+        provajder,
+        identitet.sub,
+      ),
+      env.DB.prepare("INSERT INTO veze_naloga (provajder, sub, igrac_id, povezan) VALUES (?, ?, ?, ?)").bind(
+        provajder,
+        identitet.sub,
+        nalog.id,
+        Date.now(),
+      ),
+    ]);
+    return json({ stanje, ...nalog }, stanje === "nov" ? 201 : 200);
+  }
 
-    // Današnja top lista izazova (i moj rezultat, ako sam prijavljen).
-    if (put === "/api/izazov/top" && req.method === "GET") {
-      const dan = danas();
-      const ja = await prijavljen(req, env);
-      // Imena samo za moj krug prijatelja (i mene); bez naloga lista je prazna.
-      const lista = ja
-        ? await env.DB.prepare(
-            `SELECT i.id, i.ime, i.avatar, z.poeni, z.tacnih, z.kraj FROM izazov z JOIN igraci i ON i.id = z.igrac_id
-             WHERE z.dan = ?2 AND z.kraj > 0 AND (z.igrac_id = ?1 OR z.igrac_id IN (${KRUG}))
-             ORDER BY z.poeni DESC, z.kraj ASC LIMIT 50`,
-          )
-            .bind(ja.id, dan)
-            .all<{ id: string; poeni: number; kraj: number }>()
-        : { results: [] };
-      const svih = await env.DB.prepare(
-        "SELECT COUNT(*) AS n FROM izazov WHERE dan = ? AND kraj > 0 AND igrac_id NOT IN (SELECT igrac_id FROM roboti)",
+  // Push ključ telefona (FCM): POST ga prijavljuje, DELETE odjavljuje (isključen push ili odjava).
+  if (put === "/api/push" && (req.method === "POST" || req.method === "DELETE")) {
+    const telo = (await req.json().catch(() => ({}))) as {
+      token?: unknown;
+      platforma?: unknown;
+      izazov?: unknown;
+      pozivi?: unknown;
+    };
+    const token = ispravanPushToken(telo.token);
+    if (!token) return greska("Neispravan push ključ.", 400);
+    if (req.method === "DELETE") {
+      await env.DB.prepare("DELETE FROM push_kljucevi WHERE token = ?").bind(token).run();
+      return json({ ok: true });
+    }
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const platforma = PLATFORME.includes(telo.platforma as (typeof PLATFORME)[number]) ? (telo.platforma as string) : "android";
+    const sad = Date.now();
+    // Upis samo kad je ključ nov, prešao na drugi nalog, ili nije osvežen nedelju dana.
+    await env.DB.prepare(
+      `INSERT INTO push_kljucevi (token, igrac_id, platforma, azuriran) VALUES (?, ?, ?, ?)
+       ON CONFLICT(token) DO UPDATE SET igrac_id = excluded.igrac_id, platforma = excluded.platforma, azuriran = excluded.azuriran
+       WHERE push_kljucevi.igrac_id != excluded.igrac_id OR push_kljucevi.azuriran < ?`,
+    )
+      .bind(token, ja.id, platforma, sad, sad - 7 * 24 * 60 * 60 * 1000)
+      .run();
+    // Koje vrste pusha je igrač isključio (novija aplikacija šalje oba izbora; starija samo ključ,
+    // i to samo dok je jutarnji push uključen, pa tada ništa nije isključeno).
+    const izbori = (["izazov", "pozivi"] as const).filter((v) => typeof telo[v] === "boolean");
+    if (izbori.length) {
+      await env.DB.batch(
+        izbori.map((v) =>
+          telo[v]
+            ? env.DB.prepare("DELETE FROM push_iskljuceno WHERE igrac_id = ? AND vrsta = ?").bind(ja.id, v)
+            : env.DB.prepare("INSERT OR IGNORE INTO push_iskljuceno (igrac_id, vrsta) VALUES (?, ?)").bind(ja.id, v),
+        ),
+      );
+    }
+    return json({ ok: true });
+  }
+
+  // Moja statistika: ukupno i po oblastima.
+  if (put === "/api/igraci/ja/statistika" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const [ukupno, oblasti] = await env.DB.batch([
+      env.DB.prepare(
+        "SELECT COUNT(*) AS partija, COALESCE(SUM(poeni), 0) AS poena, COALESCE(MAX(poeni), 0) AS najvise FROM rezultati WHERE igrac_id = ?",
+      ).bind(ja.id),
+      env.DB.prepare("SELECT oblast, tacnih, ukupno FROM statistika WHERE igrac_id = ? ORDER BY ukupno DESC").bind(ja.id),
+    ]);
+    return json({ ...(ukupno.results[0] as object), oblasti: oblasti.results });
+  }
+
+  // Moje značke i spisak svih.
+  if (put === "/api/igraci/ja/znacke" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const r = await env.DB.prepare("SELECT znacka, vreme FROM znacke WHERE igrac_id = ?").bind(ja.id).all();
+    return json({ sve: ZNACKE, moje: r.results });
+  }
+
+  // Krug prijatelja: sa kim sam igrao i ko je prihvatio moj link (ili ja njegov), poslednji prvi.
+  if (put === "/api/prijatelji" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const [krug, zajedno] = await env.DB.batch([
+      env.DB.prepare(
+        `SELECT i.id, i.ime, i.avatar, COALESCE(p.vreme, 0) AS dodat FROM (${KRUG}) k JOIN igraci i ON i.id = k.id
+         LEFT JOIN prijateljstva p ON (p.a = ?1 AND p.b = i.id) OR (p.b = ?1 AND p.a = i.id)`,
+      ).bind(ja.id),
+      env.DB.prepare(
+        `SELECT o.igrac_id AS id, COUNT(*) AS partija, MAX(o.kraj) AS poslednja
+         FROM rezultati m JOIN rezultati o ON o.igra_id = m.igra_id AND o.igrac_id != m.igrac_id
+         WHERE m.igrac_id = ? AND m.igra_id NOT IN (SELECT igra_id FROM nasumicne_igre) GROUP BY o.igrac_id`,
+      ).bind(ja.id),
+    ]);
+    const igrali = new Map((zajedno.results as { id: string; partija: number; poslednja: number }[]).map((r) => [r.id, r]));
+    const lista = (krug.results as { id: string; ime: string; avatar: string; dodat: number }[])
+      .map((r) => ({
+        id: r.id,
+        ime: r.ime,
+        avatar: r.avatar,
+        partija: igrali.get(r.id)?.partija ?? 0,
+        poslednja: Math.max(igrali.get(r.id)?.poslednja ?? 0, r.dodat),
+      }))
+      .sort((a, b) => b.poslednja - a.poslednja)
+      .slice(0, 200);
+    return json({ lista });
+  }
+
+  // Prihvatanje linka: { kod, od } = ušao sam u sobu preko nečijeg linka (od = ko je podelio,
+  // bez njega moderator sobe); { licni } = otvorio sam nečiji lični link "Dodaj me u Kviz".
+  if (put === "/api/prijatelji" && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const telo = (await req.json().catch(() => ({}))) as { kod?: unknown; od?: unknown; licni?: unknown };
+    let drugi: string | null = null;
+    if (typeof telo.licni === "string") {
+      const kod = telo.licni.toUpperCase();
+      if (!LICNI_REGEX.test(kod)) return greska("Pogrešan link.", 400);
+      const r = await env.DB.prepare("SELECT igrac_id FROM licni_linkovi WHERE kod = ?").bind(kod).first<{ igrac_id: string }>();
+      if (!r) return greska("Link više ne važi.", 404);
+      drugi = r.igrac_id;
+    } else {
+      const kod = typeof telo.kod === "string" ? telo.kod.toUpperCase() : "";
+      if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
+      const soba = env.SOBA.get(env.SOBA.idFromName(kod));
+      const moj = await soba.fetch(`https://soba/pregled?id=${encodeURIComponent(ja.id)}`);
+      if (!moj.ok) return greska("Soba je istekla.", 404);
+      const p = (await moj.json()) as { ja: boolean; moderatorId: string | null; nasumicna?: boolean };
+      if (!p.ja) return greska("Nisi u toj sobi.", 403);
+      // Iz brze igre sa nepoznatima prijateljstvo ide samo preko zahteva.
+      if (p.nasumicna) return json({ dodat: false });
+      drugi = typeof telo.od === "string" && telo.od.length <= 64 ? telo.od : p.moderatorId;
+      // Onaj ko je podelio link mora da bude u istoj sobi (ne može se izmisliti tuđi id).
+      if (drugi && drugi !== p.moderatorId) {
+        const r = await soba.fetch(`https://soba/pregled?id=${encodeURIComponent(drugi)}`);
+        if (!r.ok || !((await r.json()) as { ja: boolean }).ja) drugi = null;
+      }
+    }
+    if (!drugi || drugi === ja.id) return json({ dodat: false });
+    const [blok, ime] = await env.DB.batch([
+      env.DB.prepare("SELECT blok FROM raskidi WHERE ko = ? AND sa = ?").bind(drugi, ja.id),
+      env.DB.prepare("SELECT id, ime, avatar FROM igraci WHERE id = ?").bind(drugi),
+    ]);
+    const on = ime.results[0] as IgracRed | undefined;
+    if (!on) return greska("Igrač više ne postoji.", 404);
+    // Ako me je on uklonio, njegov izbor ostaje (link ne vraća vidljivost bez njegove volje).
+    if (blok.results.length) return json({ dodat: false });
+    const [a, b] = par(ja.id, drugi);
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO prijateljstva (a, b, vreme) VALUES (?, ?, ?)").bind(a, b, Date.now()),
+      // Prihvatio sam link: moje ranije uklanjanje te osobe više ne važi.
+      env.DB.prepare("DELETE FROM raskidi WHERE ko = ? AND sa = ?").bind(ja.id, drugi),
+    ]);
+    return json({ dodat: true, prijatelj: on });
+  }
+
+  // Brza igra sa nepoznatima: POST čeka u redu (do 25 s) i vraća kod sobe ili null; DELETE odustaje.
+  if (put === "/api/brza" && (req.method === "POST" || req.method === "DELETE")) {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const red = env.RED.get(env.RED.idFromName("red"));
+    const r = await red.fetch(`https://red/${req.method === "POST" ? "udji" : "odustani"}?id=${encodeURIComponent(ja.id)}`);
+    return json(await r.json());
+  }
+
+  // Zahtevi za prijateljstvo (posle brze igre): jedan po paru, zauvek. Primalac vidi samo avatar i
+  // prvo slovo imena dok ne prihvati.
+  if (put === "/api/zahtevi" && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const telo = (await req.json().catch(() => ({}))) as { kod?: unknown; kome?: unknown };
+    const kod = typeof telo.kod === "string" ? telo.kod.toUpperCase() : "";
+    const kome = typeof telo.kome === "string" && telo.kome.length <= 64 ? telo.kome : "";
+    if (!KOD_REGEX.test(kod) || !kome || kome === ja.id) return greska("Pogrešan zahtev.", 400);
+    // Oboje moraju da budu (ili da su bili) u istoj sobi.
+    const soba = env.SOBA.get(env.SOBA.idFromName(kod));
+    for (const id of [ja.id, kome]) {
+      const r = await soba.fetch(`https://soba/pregled?id=${encodeURIComponent(id)}`);
+      if (!r.ok) return greska("Soba je istekla.", 404);
+      if (!((await r.json()) as { ja: boolean }).ja) return greska("Niste u istoj sobi.", 403);
+    }
+    const sad = Date.now();
+    const [, protivZahtev, blok] = await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO zahtevi (od, kome, stanje, vreme) VALUES (?, ?, 0, ?)").bind(ja.id, kome, sad),
+      env.DB.prepare("SELECT stanje FROM zahtevi WHERE od = ? AND kome = ?").bind(kome, ja.id),
+      env.DB.prepare("SELECT 1 AS da FROM raskidi WHERE ko = ? AND sa = ? AND blok = 1").bind(kome, ja.id),
+    ]);
+    const moj = await env.DB.prepare("SELECT stanje, vreme FROM zahtevi WHERE od = ? AND kome = ?")
+      .bind(ja.id, kome)
+      .first<{ stanje: number; vreme: number }>();
+    if (moj && moj.vreme !== sad) return json({ poslat: false, poruka: "Zahtev ovom igraču je već poslat." });
+    // I on je meni poslao zahtev: oboje žele, odmah ste prijatelji.
+    if ((protivZahtev.results[0] as { stanje: number } | undefined)?.stanje === 0) {
+      const [a, b] = par(ja.id, kome);
+      await env.DB.batch([
+        env.DB.prepare("UPDATE zahtevi SET stanje = 1 WHERE (od = ? AND kome = ?) OR (od = ? AND kome = ?)").bind(ja.id, kome, kome, ja.id),
+        env.DB.prepare("INSERT OR IGNORE INTO prijateljstva (a, b, vreme) VALUES (?, ?, ?)").bind(a, b, sad),
+        env.DB.prepare("DELETE FROM raskidi WHERE ko = ? AND sa = ?").bind(ja.id, kome),
+      ]);
+      return json({ poslat: true, prijatelji: true }, 201);
+    }
+    if (!blok.results.length) {
+      ctx.waitUntil(
+        pushIgracima(env, [kome], "pozivi", {
+          naslov: "Zahtev za prijateljstvo",
+          tekst: `${ja.avatar} ${inicijal(ja.ime)} iz brze igre želi da ti bude prijatelj.`,
+          podaci: { tip: "zahtev" },
+          tag: `zahtev-${ja.id}`,
+        }),
+      );
+    }
+    return json({ poslat: true }, 201);
+  }
+  if (put === "/api/zahtevi" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const r = await env.DB.prepare(
+      `SELECT i.id, i.ime, i.avatar, z.vreme FROM zahtevi z JOIN igraci i ON i.id = z.od
+       WHERE z.kome = ? AND z.stanje = 0 AND z.od NOT IN (SELECT sa FROM raskidi WHERE ko = ? AND blok = 1)
+       ORDER BY z.vreme DESC LIMIT 20`,
+    )
+      .bind(ja.id, ja.id)
+      .all<{ id: string; ime: string; avatar: string; vreme: number }>();
+    return json({ lista: r.results.map((x) => ({ ...x, ime: inicijal(x.ime) })) });
+  }
+  const zahtev = put.match(/^\/api\/zahtevi\/([\w-]{1,64})\/(prihvati|odbij)$/);
+  if (zahtev && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const od = zahtev[1];
+    const prihvati = zahtev[2] === "prihvati";
+    const r = await env.DB.prepare("UPDATE zahtevi SET stanje = ? WHERE od = ? AND kome = ? AND stanje = 0")
+      .bind(prihvati ? 1 : 2, od, ja.id)
+      .run();
+    if (!r.meta.changes) return greska("Zahtev više ne važi.", 404);
+    if (!prihvati) return json({ ok: true });
+    const [a, b] = par(ja.id, od);
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO prijateljstva (a, b, vreme) VALUES (?, ?, ?)").bind(a, b, Date.now()),
+      env.DB.prepare("DELETE FROM raskidi WHERE ko = ? AND sa = ?").bind(ja.id, od),
+    ]);
+    const on = await env.DB.prepare("SELECT id, ime, avatar FROM igraci WHERE id = ?").bind(od).first<IgracRed>();
+    return json({ ok: true, prijatelj: on });
+  }
+
+  // Moj lični link "Dodaj me u Kviz" (pravi se prvi put kad zatražim).
+  if (put === "/api/licni-link" && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    let r = await env.DB.prepare("SELECT kod FROM licni_linkovi WHERE igrac_id = ?").bind(ja.id).first<{ kod: string }>();
+    for (let i = 0; !r && i < 5; i++) {
+      await env.DB.prepare("INSERT OR IGNORE INTO licni_linkovi (kod, igrac_id) VALUES (?, ?)").bind(noviLicniKod(), ja.id).run();
+      r = await env.DB.prepare("SELECT kod FROM licni_linkovi WHERE igrac_id = ?").bind(ja.id).first<{ kod: string }>();
+    }
+    if (!r) return greska("Pokušaj ponovo.", 503);
+    return json({ kod: r.kod, link: `https://kviz.dartchat.trade/p/${r.kod}` });
+  }
+
+  // Uklonjeni i blokirani: spisak, novo uklanjanje (blok = i ne ulazi u moje sobe), vraćanje.
+  if (put === "/api/raskidi" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const r = await env.DB.prepare(
+      "SELECT i.id, i.ime, i.avatar, r.blok, r.vreme FROM raskidi r JOIN igraci i ON i.id = r.sa WHERE r.ko = ? ORDER BY r.vreme DESC LIMIT 200",
+    )
+      .bind(ja.id)
+      .all();
+    return json({ lista: r.results });
+  }
+  if (put === "/api/raskidi" && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const telo = (await req.json().catch(() => ({}))) as { id?: unknown; blok?: unknown };
+    const id = typeof telo.id === "string" && telo.id.length <= 64 ? telo.id : "";
+    if (!id || id === ja.id) return greska("Pogrešan igrač.", 400);
+    const [a, b] = par(ja.id, id);
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO raskidi (ko, sa, blok, vreme) VALUES (?, ?, ?, ?)
+         ON CONFLICT (ko, sa) DO UPDATE SET blok = excluded.blok, vreme = excluded.vreme`,
+      ).bind(ja.id, id, telo.blok === true ? 1 : 0, Date.now()),
+      env.DB.prepare("DELETE FROM prijateljstva WHERE a = ? AND b = ?").bind(a, b),
+      env.DB.prepare("DELETE FROM pozivi WHERE (kome = ? AND od = ?) OR (kome = ? AND od = ?)").bind(ja.id, id, id, ja.id),
+    ]);
+    return json({ ok: true }, 201);
+  }
+  const raskid = put.match(/^\/api\/raskidi\/([\w-]{1,64})$/);
+  if (raskid && req.method === "DELETE") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    await env.DB.prepare("DELETE FROM raskidi WHERE ko = ? AND sa = ?").bind(ja.id, raskid[1]).run();
+    return json({ ok: true });
+  }
+
+  // Prijava igrača (uvredljivo ime, ponašanje); jedna po paru, nova zamenjuje staru.
+  const prijavaIgraca = put.match(/^\/api\/igraci\/([\w-]{1,64})\/prijava$/);
+  if (prijavaIgraca && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const telo = (await req.json().catch(() => ({}))) as { razlog?: unknown; napomena?: unknown };
+    const razlog = RAZLOZI_IGRACA.find((x) => x === telo.razlog);
+    if (!razlog) return greska("Izaberi razlog.", 400);
+    const napomena = typeof telo.napomena === "string" ? telo.napomena.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 300) : "";
+    const id = prijavaIgraca[1];
+    if (id === ja.id) return greska("Pogrešan igrač.", 400);
+    await env.DB.prepare(
+      `INSERT INTO prijave_igraca (igrac_id, prijavio, razlog, napomena, vreme) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (igrac_id, prijavio) DO UPDATE SET razlog = excluded.razlog, napomena = excluded.napomena, vreme = excluded.vreme`,
+    )
+      .bind(id, ja.id, razlog, napomena, Date.now())
+      .run();
+    // Automatska zaštita: ime koje su prijavila 3 različita igrača (posle poslednjeg sakrivanja) odmah
+    // postaje "Igrač", a igrač bira novo. Admin to vidi u jutarnjem izveštaju.
+    if (razlog === "ime") {
+      const n = await env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM prijave_igraca WHERE igrac_id = ?1 AND razlog = 'ime'
+         AND vreme > COALESCE((SELECT MAX(vreme) FROM preimenovanja WHERE igrac_id = ?1), 0)`,
       )
-        .bind(dan)
+        .bind(id)
         .first<{ n: number }>();
-      let moj: Record<string, unknown> | null = null;
-      let niz: { niz: number; danas: boolean } | null = null;
-      if (ja) {
-        const dani = await env.DB.prepare("SELECT dan FROM izazov WHERE igrac_id = ? ORDER BY dan DESC LIMIT 400")
-          .bind(ja.id)
-          .all<{ dan: string }>();
-        niz = nizDana(
-          dani.results.map((d) => d.dan),
-          dan,
-        );
-        const r = await env.DB.prepare("SELECT poeni, tacnih, kraj FROM izazov WHERE dan = ? AND igrac_id = ?")
-          .bind(dan, ja.id)
-          .first<{ poeni: number; tacnih: number; kraj: number }>();
-        if (r) {
-          const ispred = r.kraj
-            ? await env.DB.prepare(
-                `SELECT COUNT(*) AS n FROM izazov WHERE dan = ? AND kraj > 0 AND (poeni > ? OR (poeni = ? AND kraj < ?))
-                 AND igrac_id NOT IN (SELECT igrac_id FROM roboti)`,
-              )
-                .bind(dan, r.poeni, r.poeni, r.kraj)
-                .first<{ n: number }>()
-            : null;
-          moj = { ...r, zavrsen: r.kraj > 0, mesto: ispred ? ispred.n + 1 : null };
+      if ((n?.n ?? 0) >= PRIJAVA_ZA_IME) {
+        const staro = await env.DB.prepare("SELECT ime FROM igraci WHERE id = ?").bind(id).first<{ ime: string }>();
+        if (staro && staro.ime !== SKRIVENO_IME) {
+          await env.DB.batch([
+            env.DB.prepare("UPDATE igraci SET ime = ? WHERE id = ?").bind(SKRIVENO_IME, id),
+            env.DB.prepare("INSERT INTO preimenovanja (igrac_id, staro_ime, vreme, reseno) VALUES (?, ?, ?, 0)").bind(
+              id,
+              staro.ime,
+              Date.now(),
+            ),
+          ]);
         }
       }
-      return json({ dan, lista: lista.results, ja: moj, niz, svih: svih?.n ?? 0 });
     }
+    return json({ prijavljeno: true }, 201);
+  }
 
-    // Prijava lošeg pitanja (netačno, nejasno, zastarelo, drugo).
-    const prijava = put.match(/^\/api\/pitanja\/(\d{1,9})\/prijava$/);
-    if (prijava && req.method === "POST") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const telo = (await req.json().catch(() => ({}))) as { razlog?: unknown; napomena?: unknown };
-      const razlog = RAZLOZI_PRIJAVE.find((x) => x === telo.razlog);
-      if (!razlog) return greska("Izaberi razlog.", 400);
-      const napomena = typeof telo.napomena === "string" ? telo.napomena.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 300) : "";
-      const id = Number(prijava[1]);
-      if (!banka.poId.has(id)) return greska("Pitanje ne postoji.", 404);
-      await env.DB.prepare(
-        `INSERT INTO prijave (pitanje_id, igrac_id, razlog, napomena, vreme) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (pitanje_id, igrac_id) DO UPDATE SET razlog = excluded.razlog, napomena = excluded.napomena, vreme = excluded.vreme`,
-      )
-        .bind(id, ja.id, razlog, napomena, Date.now())
-        .run();
-      return json({ prijavljeno: true }, 201);
-    }
+  // Poziv prijateljima u moju sobu: vidi se na njihovom početnom ekranu 24 sata.
+  if (put === "/api/pozivi" && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const telo = (await req.json().catch(() => ({}))) as { kod?: unknown; kome?: unknown };
+    const kod = typeof telo.kod === "string" ? telo.kod.toUpperCase() : "";
+    if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
+    const kome = Array.isArray(telo.kome) ? [...new Set(telo.kome.filter((x): x is string => typeof x === "string"))].slice(0, 29) : [];
+    if (!kome.length) return greska("Izaberi koga zoveš.", 400);
+    const soba = await env.SOBA.get(env.SOBA.idFromName(kod)).fetch(`https://soba/pregled?id=${encodeURIComponent(ja.id)}`);
+    if (!soba.ok) return greska("Soba je istekla.", 404);
+    if (!((await soba.json()) as { ja: boolean }).ja) return greska("Nisi u toj sobi.", 403);
+    // Zvati se mogu samo prijatelji iz kruga.
+    const uKrugu = await env.DB.prepare(`SELECT id FROM (${KRUG}) WHERE id IN (${kome.map((_, i) => `?${i + 2}`).join(",")})`)
+      .bind(ja.id, ...kome)
+      .all<{ id: string }>();
+    const ok = uKrugu.results.map((r) => r.id).filter((id) => id !== ja.id);
+    if (!ok.length) return greska("Možeš da zoveš samo prijatelje iz svog kruga.", 400);
+    const sad = Date.now();
+    await env.DB.batch(
+      ok.map((id) =>
+        env.DB.prepare("INSERT OR REPLACE INTO pozivi (kome, kod, od, vreme) VALUES (?, ?, ?, ?)").bind(id, kod, ja.id, sad),
+      ),
+    );
+    ctx.waitUntil(
+      pushIgracima(env, ok, "pozivi", {
+        naslov: `${ja.avatar} ${ja.ime} te zove u Kviz`,
+        tekst: `Soba ${kod} te čeka. Dodirni da uđeš.`,
+        podaci: { tip: "poziv", kod, ime: ja.ime },
+        tag: `poziv-${kod}`,
+      }),
+    );
+    return json({ pozvano: ok.length }, 201);
+  }
 
-    // Teme izgleda: spisak za Podešavanja i cela tema za preuzimanje.
-    if (put === "/api/teme" && req.method === "GET") {
-      return json(await spisakTema());
-    }
-    const t = put.match(/^\/api\/teme\/([a-z0-9-]{1,40})$/);
-    if (t && req.method === "GET") {
-      const nadjena = await tema(t[1]);
-      return nadjena ? json(nadjena) : greska("Tema ne postoji.", 404);
-    }
+  // Moji pozivi (poslednja 24 sata).
+  if (put === "/api/pozivi" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const r = await env.DB.prepare(
+      `SELECT p.kod, p.vreme, i.id, i.ime, i.avatar FROM pozivi p JOIN igraci i ON i.id = p.od
+       WHERE p.kome = ? AND p.vreme > ? ORDER BY p.vreme DESC LIMIT 20`,
+    )
+      .bind(ja.id, Date.now() - ZIVOT_SOBE)
+      .all();
+    return json({ lista: r.results });
+  }
 
-    // Najmanja dozvoljena verzija: starija aplikacija traži ažuriranje pre igre.
-    if (put === "/api/verzija" && req.method === "GET") return json(minVerzija(env));
+  const poziv = put.match(/^\/api\/pozivi\/([A-Za-z0-9]{6})$/);
+  if (poziv && req.method === "DELETE") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    await env.DB.prepare("DELETE FROM pozivi WHERE kome = ? AND kod = ?").bind(ja.id, poziv[1].toUpperCase()).run();
+    return json({ obrisan: true });
+  }
 
-    if (put === "/api/oblasti" && req.method === "GET") {
-      return json(banka.oblasti);
-    }
+  // Dnevni izazov: jedan pokušaj dnevno, ista pitanja za sve.
+  if (put === "/api/izazov" && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const dan = danas();
+    const upis = await env.DB.prepare("INSERT OR IGNORE INTO izazov (igrac_id, dan, poeni, tacnih, kraj) VALUES (?, ?, 0, 0, 0)")
+      .bind(ja.id, dan)
+      .run();
+    if (!upis.meta.changes) return greska("Današnji izazov si već odigrao. Novi stiže u ponoć.", 409);
+    const kod = await novaSoba(env, { moderatorId: ja.id, izazov: dan });
+    if (kod) return json({ kod, dan }, 201);
+    await env.DB.prepare("DELETE FROM izazov WHERE igrac_id = ? AND dan = ?").bind(ja.id, dan).run();
+    return greska("Pokušaj ponovo.", 503);
+  }
 
-    // Nova soba: tvorac je moderator.
-    if (put === "/api/sobe" && req.method === "POST") {
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const kod = await novaSoba(env, { moderatorId: ja.id });
-      if (kod) return json({ kod, link: `https://kviz.dartchat.trade/i/${kod}` }, 201);
-      return greska("Pokušaj ponovo.", 503);
-    }
-
-    // Veza sa Dart Chatom je ukinuta (2026-11-28): stare putanje jasno kažu da je više nema.
-    if (put.startsWith("/api/dartchat/")) {
-      return new Response(JSON.stringify({ greska: "Veza sa Dart Chatom je ukinuta." }), {
-        status: 410,
-        headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" },
-      });
-    }
-
-    // Pregled sobe za "Moje sobe" u aplikaciji (povratak u sobu posle izlaska sa ekrana).
-    const pregled = put.match(/^\/api\/sobe\/([A-Za-z0-9]{6})$/);
-    if (pregled && req.method === "GET") {
-      const kod = pregled[1].toUpperCase();
-      if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const r = await env.SOBA.get(env.SOBA.idFromName(kod)).fetch(`https://soba/pregled?id=${encodeURIComponent(ja.id)}`);
-      if (!r.ok) return greska("Soba je istekla.", 404);
-      return json(await r.json());
-    }
-
-    // Top lista: ?period=dan|nedelja|sve&poredak=ukupno|prosek
-    // Sa nalogom: samo moj krug prijatelja i ja, plus moje mesto među svima (bez tuđih imena).
-    // Bez naloga (starije aplikacije ne šalju nalog): kao ranije, svi.
-    if (put === "/api/top" && req.method === "GET") {
-      const period = ["dan", "nedelja", "sve"].includes(url.searchParams.get("period") ?? "")
-        ? url.searchParams.get("period")!
-        : "nedelja";
-      const prosek = url.searchParams.get("poredak") === "prosek";
-      const od = pocetakPerioda(period);
-      const ja = await prijavljen(req, env);
-      const zbir = `SELECT igrac_id, COUNT(*) AS partija, SUM(poeni) AS ukupno, ROUND(AVG(poeni), 1) AS prosek
-        FROM rezultati WHERE kraj >= ?2 AND igrac_id NOT IN (SELECT igrac_id FROM roboti)
-        GROUP BY igrac_id ${prosek ? "HAVING COUNT(*) >= 3" : ""}`;
-      const kljuc = prosek ? "prosek" : "ukupno";
-      const upit = env.DB.prepare(
-        `WITH t AS (${zbir})
-         SELECT i.id, i.ime, i.avatar, t.partija, t.ukupno, t.prosek FROM t JOIN igraci i ON i.id = t.igrac_id
-         ${ja ? `WHERE t.igrac_id = ?1 OR t.igrac_id IN (${KRUG})` : "WHERE ?1 IS NULL"}
-         ORDER BY t.${kljuc} DESC, t.partija DESC LIMIT 50`,
-      ).bind(ja?.id ?? null, od);
-      let svi: { mesto: number | null; od: number } | null = null;
-      let r;
-      if (ja) {
-        const [lista, mesto] = await env.DB.batch([
-          upit,
-          env.DB.prepare(
-            `WITH t AS (${zbir})
-             SELECT (SELECT COUNT(*) FROM t) AS od,
-                    (SELECT COUNT(*) FROM t WHERE ${kljuc} > (SELECT ${kljuc} FROM t WHERE igrac_id = ?1)) + 1 AS mesto,
-                    EXISTS (SELECT 1 FROM t WHERE igrac_id = ?1) AS ima`,
-          ).bind(ja.id, od),
-        ]);
-        r = lista;
-        const m = mesto.results[0] as { od: number; mesto: number; ima: number } | undefined;
-        svi = { mesto: m?.ima ? m.mesto : null, od: m?.od ?? 0 };
-      } else {
-        r = await upit.all();
+  // Današnja top lista izazova (i moj rezultat, ako sam prijavljen).
+  if (put === "/api/izazov/top" && req.method === "GET") {
+    const dan = danas();
+    const ja = await prijavljen(req, env);
+    // Imena samo za moj krug prijatelja (i mene); bez naloga lista je prazna.
+    const lista = ja
+      ? await env.DB.prepare(
+          `SELECT i.id, i.ime, i.avatar, z.poeni, z.tacnih, z.kraj FROM izazov z JOIN igraci i ON i.id = z.igrac_id
+           WHERE z.dan = ?2 AND z.kraj > 0 AND (z.igrac_id = ?1 OR z.igrac_id IN (${KRUG}))
+           ORDER BY z.poeni DESC, z.kraj ASC LIMIT 50`,
+        )
+          .bind(ja.id, dan)
+          .all<{ id: string; poeni: number; kraj: number }>()
+      : { results: [] };
+    const svih = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM izazov WHERE dan = ? AND kraj > 0 AND igrac_id NOT IN (SELECT igrac_id FROM roboti)",
+    )
+      .bind(dan)
+      .first<{ n: number }>();
+    let moj: Record<string, unknown> | null = null;
+    let niz: { niz: number; danas: boolean } | null = null;
+    if (ja) {
+      const dani = await env.DB.prepare("SELECT dan FROM izazov WHERE igrac_id = ? ORDER BY dan DESC LIMIT 400")
+        .bind(ja.id)
+        .all<{ dan: string }>();
+      niz = nizDana(
+        dani.results.map((d) => d.dan),
+        dan,
+      );
+      const r = await env.DB.prepare("SELECT poeni, tacnih, kraj FROM izazov WHERE dan = ? AND igrac_id = ?")
+        .bind(dan, ja.id)
+        .first<{ poeni: number; tacnih: number; kraj: number }>();
+      if (r) {
+        const ispred = r.kraj
+          ? await env.DB.prepare(
+              `SELECT COUNT(*) AS n FROM izazov WHERE dan = ? AND kraj > 0 AND (poeni > ? OR (poeni = ? AND kraj < ?))
+               AND igrac_id NOT IN (SELECT igrac_id FROM roboti)`,
+            )
+              .bind(dan, r.poeni, r.poeni, r.kraj)
+              .first<{ n: number }>()
+          : null;
+        moj = { ...r, zavrsen: r.kraj > 0, mesto: ispred ? ispred.n + 1 : null };
       }
-      // Prosek se prikazuje tek posle 3 partije.
-      const lista = (r.results as { partija: number; prosek: number | null }[]).map((x) => ({
-        ...x,
-        prosek: x.partija >= 3 ? x.prosek : null,
-      }));
-      return json({ period, poredak: prosek ? "prosek" : "ukupno", od, lista, svi });
     }
+    return json({ dan, lista: lista.results, ja: moj, niz, svih: svih?.n ?? 0 });
+  }
 
-    // WebSocket: /ws/KOD?id=...&token=...
-    const ws = put.match(/^\/ws\/([A-Z0-9]{6})$/);
-    if (ws) {
-      const kod = ws[1];
-      if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
-      const ja = await prijavljen(req, env);
-      if (!ja) return greska("Nisi prijavljen.", 401);
-      const zaglavlja = new Headers(req.headers);
-      zaglavlja.set("X-Igrac-Id", ja.id);
-      zaglavlja.set("X-Igrac-Ime", encodeURIComponent(ja.ime));
-      zaglavlja.set("X-Igrac-Avatar", encodeURIComponent(ja.avatar));
-      const soba = env.SOBA.get(env.SOBA.idFromName(kod));
-      return soba.fetch(new Request("https://soba/ws", { headers: zaglavlja }));
+  // Prijava lošeg pitanja (netačno, nejasno, zastarelo, drugo).
+  const prijava = put.match(/^\/api\/pitanja\/(\d{1,9})\/prijava$/);
+  if (prijava && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const telo = (await req.json().catch(() => ({}))) as { razlog?: unknown; napomena?: unknown };
+    const razlog = RAZLOZI_PRIJAVE.find((x) => x === telo.razlog);
+    if (!razlog) return greska("Izaberi razlog.", 400);
+    const napomena = typeof telo.napomena === "string" ? telo.napomena.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 300) : "";
+    const id = Number(prijava[1]);
+    if (!banka.poId.has(id)) return greska("Pitanje ne postoji.", 404);
+    await env.DB.prepare(
+      `INSERT INTO prijave (pitanje_id, igrac_id, razlog, napomena, vreme) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (pitanje_id, igrac_id) DO UPDATE SET razlog = excluded.razlog, napomena = excluded.napomena, vreme = excluded.vreme`,
+    )
+      .bind(id, ja.id, razlog, napomena, Date.now())
+      .run();
+    return json({ prijavljeno: true }, 201);
+  }
+
+  // Teme izgleda: spisak za Podešavanja i cela tema za preuzimanje.
+  if (put === "/api/teme" && req.method === "GET") {
+    return json(await spisakTema());
+  }
+  const t = put.match(/^\/api\/teme\/([a-z0-9-]{1,40})$/);
+  if (t && req.method === "GET") {
+    const nadjena = await tema(t[1]);
+    return nadjena ? json(nadjena) : greska("Tema ne postoji.", 404);
+  }
+
+  // Najmanja dozvoljena verzija: starija aplikacija traži ažuriranje pre igre.
+  if (put === "/api/verzija" && req.method === "GET") return json(minVerzija(env));
+
+  if (put === "/api/oblasti" && req.method === "GET") {
+    return json(banka.oblasti);
+  }
+
+  // Nova soba: tvorac je moderator.
+  if (put === "/api/sobe" && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const kod = await novaSoba(env, { moderatorId: ja.id });
+    if (kod) return json({ kod, link: `https://kviz.dartchat.trade/i/${kod}` }, 201);
+    return greska("Pokušaj ponovo.", 503);
+  }
+
+  // Veza sa Dart Chatom je ukinuta (2026-11-28): stare putanje jasno kažu da je više nema.
+  if (put.startsWith("/api/dartchat/")) {
+    return new Response(JSON.stringify({ greska: "Veza sa Dart Chatom je ukinuta." }), {
+      status: 410,
+      headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" },
+    });
+  }
+
+  // Pregled sobe za "Moje sobe" u aplikaciji (povratak u sobu posle izlaska sa ekrana).
+  const pregled = put.match(/^\/api\/sobe\/([A-Za-z0-9]{6})$/);
+  if (pregled && req.method === "GET") {
+    const kod = pregled[1].toUpperCase();
+    if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const r = await env.SOBA.get(env.SOBA.idFromName(kod)).fetch(`https://soba/pregled?id=${encodeURIComponent(ja.id)}`);
+    if (!r.ok) return greska("Soba je istekla.", 404);
+    return json(await r.json());
+  }
+
+  // Top lista: ?period=dan|nedelja|sve&poredak=ukupno|prosek
+  // Sa nalogom: samo moj krug prijatelja i ja, plus moje mesto među svima (bez tuđih imena).
+  // Bez naloga (starije aplikacije ne šalju nalog): kao ranije, svi.
+  if (put === "/api/top" && req.method === "GET") {
+    const period = ["dan", "nedelja", "sve"].includes(url.searchParams.get("period") ?? "")
+      ? url.searchParams.get("period")!
+      : "nedelja";
+    const prosek = url.searchParams.get("poredak") === "prosek";
+    const od = pocetakPerioda(period);
+    const ja = await prijavljen(req, env);
+    const zbir = `SELECT igrac_id, COUNT(*) AS partija, SUM(poeni) AS ukupno, ROUND(AVG(poeni), 1) AS prosek
+      FROM rezultati WHERE kraj >= ?2 AND igrac_id NOT IN (SELECT igrac_id FROM roboti)
+      GROUP BY igrac_id ${prosek ? "HAVING COUNT(*) >= 3" : ""}`;
+    const kljuc = prosek ? "prosek" : "ukupno";
+    const upit = env.DB.prepare(
+      `WITH t AS (${zbir})
+       SELECT i.id, i.ime, i.avatar, t.partija, t.ukupno, t.prosek FROM t JOIN igraci i ON i.id = t.igrac_id
+       ${ja ? `WHERE t.igrac_id = ?1 OR t.igrac_id IN (${KRUG})` : "WHERE ?1 IS NULL"}
+       ORDER BY t.${kljuc} DESC, t.partija DESC LIMIT 50`,
+    ).bind(ja?.id ?? null, od);
+    let svi: { mesto: number | null; od: number } | null = null;
+    let r;
+    if (ja) {
+      const [lista, mesto] = await env.DB.batch([
+        upit,
+        env.DB.prepare(
+          `WITH t AS (${zbir})
+           SELECT (SELECT COUNT(*) FROM t) AS od,
+                  (SELECT COUNT(*) FROM t WHERE ${kljuc} > (SELECT ${kljuc} FROM t WHERE igrac_id = ?1)) + 1 AS mesto,
+                  EXISTS (SELECT 1 FROM t WHERE igrac_id = ?1) AS ima`,
+        ).bind(ja.id, od),
+      ]);
+      r = lista;
+      const m = mesto.results[0] as { od: number; mesto: number; ima: number } | undefined;
+      svi = { mesto: m?.ima ? m.mesto : null, od: m?.od ?? 0 };
+    } else {
+      r = await upit.all();
     }
+    // Prosek se prikazuje tek posle 3 partije.
+    const lista = (r.results as { partija: number; prosek: number | null }[]).map((x) => ({
+      ...x,
+      prosek: x.partija >= 3 ? x.prosek : null,
+    }));
+    return json({ period, poredak: prosek ? "prosek" : "ukupno", od, lista, svi });
+  }
 
-    return greska("Nije pronađeno.", 404);
+  // WebSocket: /ws/KOD?id=...&token=...
+  const ws = put.match(/^\/ws\/([A-Z0-9]{6})$/);
+  if (ws) {
+    const kod = ws[1];
+    if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const zaglavlja = new Headers(req.headers);
+    zaglavlja.set("X-Igrac-Id", ja.id);
+    zaglavlja.set("X-Igrac-Ime", encodeURIComponent(ja.ime));
+    zaglavlja.set("X-Igrac-Avatar", encodeURIComponent(ja.avatar));
+    const soba = env.SOBA.get(env.SOBA.idFromName(kod));
+    return soba.fetch(new Request("https://soba/ws", { headers: zaglavlja }));
+  }
+
+  return greska("Nije pronađeno.", 404);
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    try {
+      return await obradi(req, env, ctx);
+    } catch (e) {
+      if (e instanceof Zabranjen) return greska("Tvoj nalog je zabranjen zbog prijava drugih igrača.", 403);
+      throw e;
+    }
   },
 
   // Cron u 6:00 i 7:00 UTC: jedan od ta dva je 8:00 u Beogradu (zimsko i letnje vreme).
@@ -786,6 +870,7 @@ export default {
     ctx.waitUntil(
       (async () => {
         await jutarnjiPush(env);
+        await izvestajAdminu(env);
         // Ključevi telefona koji se dva meseca nisu javili.
         await env.DB.prepare("DELETE FROM push_kljucevi WHERE azuriran < ?").bind(Date.now() - 60 * 24 * 60 * 60 * 1000).run();
       })(),

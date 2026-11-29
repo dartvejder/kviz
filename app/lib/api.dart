@@ -87,11 +87,24 @@ class Api {
     await p.setStringList('prijave', n.prijave);
   }
 
+  /// Ime je sakriveno posle prijava drugih igrača; igrač treba da izabere novo.
+  bool promeniIme = false;
+
+  /// Poruka servera ako je nalog zabranjen (403), inače null.
+  String? zabrana;
+
   /// Osvežava ime, avatar i prijave sa servera (npr. posle prijave na drugom telefonu).
   Future<void> osveziNalog() async {
     final n = nalog;
     if (n == null) return;
-    final r = _json(await http.get(Uri.parse('$server/api/igraci/ja'), headers: _zaglavlja));
+    final odg = await http.get(Uri.parse('$server/api/igraci/ja'), headers: _zaglavlja);
+    zabrana = null;
+    if (odg.statusCode == 403) {
+      zabrana = (jsonDecode(odg.body) as Map)['greska'] as String? ?? 'Nalog je zabranjen.';
+      return;
+    }
+    final r = _json(odg);
+    promeniIme = r['promeniIme'] == true;
     n
       ..ime = r['ime'] as String? ?? n.ime
       ..avatar = r['avatar'] as String? ?? n.avatar
