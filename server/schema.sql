@@ -181,3 +181,18 @@ CREATE TABLE IF NOT EXISTS push_iskljuceno (
   vrsta TEXT NOT NULL,
   PRIMARY KEY (igrac_id, vrsta)
 ) WITHOUT ROWID;
+
+-- Brza igra sa nepoznatima: partije iz nasumičnih soba ne prave prijateljstvo (vidi KRUG u src/krug.ts).
+CREATE TABLE IF NOT EXISTS nasumicne_igre (
+  igra_id TEXT PRIMARY KEY
+) WITHOUT ROWID;
+
+-- Zahtevi za prijateljstvo (posle brze igre). Jedan po paru, zauvek: stanje 0 čeka, 1 prihvaćen, 2 odbijen.
+CREATE TABLE IF NOT EXISTS zahtevi (
+  od TEXT NOT NULL,
+  kome TEXT NOT NULL,
+  stanje INTEGER NOT NULL,
+  vreme INTEGER NOT NULL,
+  PRIMARY KEY (od, kome)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS zahtevi_kome ON zahtevi(kome, stanje);

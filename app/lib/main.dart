@@ -16,6 +16,7 @@ import 'ekrani/profil.dart';
 import 'ekrani/statistika.dart';
 import 'ekrani/top.dart';
 import 'moje_sobe.dart';
+import 'nepoznati.dart';
 import 'pozivnica.dart';
 import 'push.dart';
 import 'obavestenja.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
   await Zvuk.i.ucitaj();
   await Obavestenja.i.ucitaj();
   await Push.i.ucitaj();
+  await Nepoznati.i.ucitaj();
   runApp(const KvizApp());
 }
 
@@ -133,10 +135,44 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
 
   Future<void> _ucitajPozive() async {
     try {
-      final p = await Api.i.pozivi().timeout(const Duration(seconds: 6));
-      if (mounted) setState(() => _pozivi = p);
+      final r = await Future.wait([
+        Api.i.pozivi().timeout(const Duration(seconds: 6)),
+        Api.i.zahtevi().timeout(const Duration(seconds: 6)),
+      ]);
+      if (mounted) {
+        setState(() {
+          _pozivi = r[0];
+          _zahtevi = r[1];
+        });
+      }
     } catch (_) {
       // Bez interneta: ostaje prethodni spisak.
+    }
+  }
+
+  /// Zahtevi za prijateljstvo posle brze igre (samo avatar i prvo slovo imena).
+  List<Map<String, dynamic>> _zahtevi = [];
+
+  Future<void> _odgovori(Map<String, dynamic> z, bool prihvati) async {
+    final poruke = ScaffoldMessenger.of(context);
+    setState(() => _zahtevi = _zahtevi.where((x) => x['id'] != z['id']).toList());
+    try {
+      final p = await Api.i.odgovoriNaZahtev(z['id'] as String, prihvati: prihvati);
+      if (p != null) {
+        poruke.showSnackBar(SnackBar(content: Text('${p['avatar']} ${p['ime']} je sada u tvom krugu prijatelja.')));
+      }
+    } on Exception catch (e) {
+      poruke.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _brzaIgra() async {
+    setState(() => _radim = true);
+    try {
+      final kod = await nadjiProtivnike(context);
+      if (kod != null && mounted) await _uSobu(kod);
+    } finally {
+      if (mounted) setState(() => _radim = false);
     }
   }
 
@@ -294,12 +330,14 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _linkovi = pozivniceIzLinkova().listen(_otvoriPozivnicu);
     // Push "zove te" / "ušao je u tvoju sobu".
     _pushSobe = Push.i.sobe.listen(_pushSoba);
+    _pushZahtevi = Push.i.zahtevi.listen((_) => _ucitajPozive());
     Push.i.pocetno().then((p) {
       if (p != null && mounted) _pushSoba(p);
     });
   }
 
   StreamSubscription<PushSoba>? _pushSobe;
+  StreamSubscription<void>? _pushZahtevi;
 
   /// Dodir na obaveštenje vodi pravo u sobu. Stiglo dok je aplikacija otvorena: na početnom ekranu
   /// dijalog "X je u sobi, otvori?", a na drugom ekranu (npr. u drugoj igri) traka sa dugmetom.
@@ -377,6 +415,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   void dispose() {
     _linkovi?.cancel();
     _pushSobe?.cancel();
+    _pushZahtevi?.cancel();
     _osvezi?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -509,6 +548,23 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                       ),
                     const SizedBox(height: 12),
                   ],
+                  if (_zahtevi.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: 8),
+                      child: Text('Zahtevi za prijateljstvo', style: t.naslov(velicina: 15, tezina: FontWeight.w700)),
+                    ),
+                    for (final z in _zahtevi)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text('${z['avatar']} ${z['ime']} iz brze igre', overflow: TextOverflow.ellipsis),
+                          ),
+                          TextButton(onPressed: () => _odgovori(z, false), child: const Text('Odbij')),
+                          FilledButton(onPressed: () => _odgovori(z, true), child: const Text('Prihvati')),
+                        ],
+                      ),
+                    const SizedBox(height: 12),
+                  ],
                   if (_sobe.isNotEmpty) ...[
                     Padding(
                       padding: const EdgeInsets.only(left: 4, bottom: 8),
@@ -545,6 +601,22 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                       ),
                     ),
                   ),
+                  if (Nepoznati.i.ukljuceno) ...[
+                    const SizedBox(height: 12),
+                    Opacity(
+                      opacity: _radim ? .55 : 1,
+                      child: TemaDugme(
+                        onTap: _radim ? null : _brzaIgra,
+                        child: const Row(
+                          children: [
+                            Icon(Icons.shuffle),
+                            SizedBox(width: 14),
+                            Flexible(child: Text('Brza igra sa nepoznatima')),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   GridView.count(
                     crossAxisCount: 2,

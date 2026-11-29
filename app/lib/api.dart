@@ -317,6 +317,46 @@ class Api {
     );
   }
 
+  /// Brza igra sa nepoznatima: čeka u redu do 25 s; vraća kod sobe ili null (niko nije stigao).
+  Future<String?> brza() async {
+    final r = _json(
+      await http.post(Uri.parse('$server/api/brza'), headers: _zaglavlja).timeout(const Duration(seconds: 40)),
+    );
+    return r['kod'] as String?;
+  }
+
+  Future<void> odustaniBrza() async {
+    _json(await http.delete(Uri.parse('$server/api/brza'), headers: _zaglavlja));
+  }
+
+  /// Zahtev za prijateljstvo igraču [kome] iz sobe [kod] (brza igra). Vraća poruku za korisnika.
+  Future<String> posaljiZahtev(String kod, String kome) async {
+    final r = _json(
+      await http.post(
+        Uri.parse('$server/api/zahtevi'),
+        headers: _zaglavlja,
+        body: jsonEncode({'kod': kod, 'kome': kome}),
+      ),
+    );
+    if (r['prijatelji'] == true) return 'I on je tebi poslao zahtev: sada ste prijatelji!';
+    if (r['poslat'] == true) return 'Zahtev je poslat. Kad ga prihvati, bićete prijatelji.';
+    return r['poruka'] as String? ?? 'Zahtev je već poslat.';
+  }
+
+  /// Zahtevi za prijateljstvo koji čekaju mene: id, ime (samo prvo slovo), avatar.
+  Future<List<Map<String, dynamic>>> zahtevi() async {
+    final r = _json(await http.get(Uri.parse('$server/api/zahtevi'), headers: _zaglavlja));
+    return (r['lista'] as List).cast<Map<String, dynamic>>();
+  }
+
+  /// Prihvata ili odbija zahtev; kod prihvatanja vraća novog prijatelja (puno ime).
+  Future<Map<String, dynamic>?> odgovoriNaZahtev(String od, {required bool prihvati}) async {
+    final r = _json(
+      await http.post(Uri.parse('$server/api/zahtevi/$od/${prihvati ? 'prihvati' : 'odbij'}'), headers: _zaglavlja),
+    );
+    return r['prijatelj'] as Map<String, dynamic>?;
+  }
+
   Soba udji(String kod) => Soba(kod, nalog!);
 }
 

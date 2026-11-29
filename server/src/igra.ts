@@ -1,4 +1,5 @@
 // Čista logika igre, bez Cloudflare API-ja, da može da se testira.
+import { inicijal } from "./krug";
 
 export const BODOVI = { tacan: 3, najbrzi: 1, netacan: -1 } as const;
 
@@ -96,6 +97,8 @@ export interface Stanje {
   sledeca?: string;
   /** Dnevni izazov: dan "2026-11-20" (beogradsko vreme); samo tvorac igra. */
   izazov?: string;
+  /** Brza igra sa nepoznatima: vidi se samo avatar i prvo slovo imena, partija ne pravi prijateljstvo. */
+  nasumicna?: boolean;
 }
 
 export function novoStanje(kod: string, moderatorId: string, sad: number): Stanje {
@@ -236,8 +239,9 @@ export function pregledSobe(s: Stanje, igracId: string, zivotSobe: number) {
     kod: s.kod,
     faza: s.faza === "cekaonica" ? "cekaonica" : s.faza === "kraj" ? "kraj" : "igra",
     igraca: s.igraci.length,
-    moderator: moderator?.ime ?? null,
+    moderator: moderator ? (s.nasumicna ? inicijal(moderator.ime) : moderator.ime) : null,
     moderatorId: s.moderatorId || null,
+    nasumicna: !!s.nasumicna,
     ja: s.igraci.some((i) => i.id === igracId),
     istice: s.napravljena + zivotSobe,
   };

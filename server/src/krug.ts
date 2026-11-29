@@ -1,6 +1,7 @@
 // Krug prijatelja: ko sme da me zove u sobu i koga vidim na top listama.
 // Prijatelj je (1) neko sa kim sam odigrao partiju (iz tabele rezultati, bez upisa) ili
-// (2) neko ko je prihvatio moj link (soba ili lični link), ili ja njegov (tabela prijateljstva).
+// (2) neko ko je prihvatio moj link (soba ili lični link) ili zahtev posle brze igre, ili ja njegov
+// (tabela prijateljstva). Partije iz brze igre sa nepoznatima (nasumicne_igre) se ne računaju.
 // Raskid (ukloni/blokiraj) skriva par u oba smera, šta god da kažu (1) i (2).
 
 /**
@@ -10,7 +11,7 @@
 export const KRUG = `
   SELECT id FROM (
     SELECT o.igrac_id AS id FROM rezultati m JOIN rezultati o ON o.igra_id = m.igra_id AND o.igrac_id != m.igrac_id
-    WHERE m.igrac_id = ?1
+    WHERE m.igrac_id = ?1 AND m.igra_id NOT IN (SELECT igra_id FROM nasumicne_igre)
     UNION SELECT b FROM prijateljstva WHERE a = ?1
     UNION SELECT a FROM prijateljstva WHERE b = ?1
   )
@@ -66,4 +67,10 @@ export function tekstJutarnje(
     naslov: "Dnevni izazov",
     tekst: `Juče: ${krug.mesto}. mesto među prijateljima (${ukupno}), ${poeni}. Pobednik: ${krug.pobednik}. ${novi}`,
   };
+}
+
+/** U brzoj igri sa nepoznatima vidi se samo prvo slovo imena: "Marko" → "M.". */
+export function inicijal(ime: string): string {
+  const prvo = Array.from(ime.trim())[0] ?? "?";
+  return `${prvo.toLocaleUpperCase("sr")}.`;
 }

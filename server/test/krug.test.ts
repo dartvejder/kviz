@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KRUG, LICNI_REGEX, noviLicniKod, par, tekstJutarnje } from "../src/krug";
+import { KRUG, LICNI_REGEX, inicijal, noviLicniKod, par, tekstJutarnje } from "../src/krug";
 
 describe("krug prijatelja", () => {
   it("par je uvek poređan", () => {
@@ -32,5 +32,16 @@ describe("krug prijatelja", () => {
     expect(tekstJutarnje({ mesto: 9, od: 23 }, "20 poena", { mesto: 2, od: 4, pobednik: "Dart" }).tekst).toBe(
       `Juče: 2. mesto među prijateljima (9. od 23 ukupno), 20 poena. Pobednik: Dart. ${novi}`,
     );
+  });
+
+  it("prvo slovo imena", () => {
+    expect(inicijal("marko")).toBe("M.");
+    expect(inicijal("  Đorđe")).toBe("Đ.");
+    expect(inicijal("😀 Ana")).toBe("😀.");
+    expect(inicijal("")).toBe("?.");
+  });
+
+  it("partije iz brze igre ne prave prijateljstvo", () => {
+    expect(KRUG).toContain("nasumicne_igre");
   });
 });

@@ -31,6 +31,8 @@ import { banka } from "./pitanja";
 import type { Uspeh } from "./banka";
 import { nizDana } from "./period";
 import { pushIgracima } from "./push";
+import { inicijal } from "./krug";
+import { NAJVISE_NASUMICNA } from "./red";
 
 /** Pauza posle otkrivanja odgovora; starije sobe nemaju opciju pa važi 5 s. */
 const pauzaMs = (s: { opcije: { pauza?: number } }) => (s.opcije.pauza ?? 5) * 1000;
@@ -71,14 +73,16 @@ export class Soba extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/init" && req.method === "POST") {
-      const { kod, moderatorId, izazov, opcije } = (await req.json()) as {
+      const { kod, moderatorId, izazov, opcije, nasumicna } = (await req.json()) as {
         kod: string;
         moderatorId: string;
+        nasumicna?: boolean;
         izazov?: string;
         opcije?: Record<string, unknown> | null;
       };
       if (await this.ucitaj()) return new Response("postoji", { status: 409 });
       const s = novoStanje(kod, moderatorId, Date.now());
+      if (nasumicna) s.nasumicna = true;
       if (izazov) {
         s.izazov = izazov;
         s.opcije = { ...IZAZOV_OPCIJE };
@@ -106,7 +110,9 @@ export class Soba extends DurableObject<Env> {
       let igrac = s.igraci.find((i) => i.id === id);
       if (!igrac) {
         if (s.izazov && id !== s.moderatorId) return new Response("izazov se igra sam", { status: 403 });
-        if (s.igraci.length >= MAX_IGRACA) return new Response("soba je puna", { status: 403 });
+        if (s.igraci.length >= (s.nasumicna ? NAJVISE_NASUMICNA : MAX_IGRACA)) {
+          return new Response("soba je puna", { status: 403 });
+        }
         // Koga je moderator blokirao, ne ulazi u njegove sobe.
         if (s.moderatorId && id !== s.moderatorId) {
           const blok = await this.env.DB.prepare("SELECT 1 AS da FROM raskidi WHERE ko = ? AND sa = ? AND blok = 1")
@@ -141,7 +147,7 @@ export class Soba extends DurableObject<Env> {
    */
   private async javiModeratoru(s: Stanje, novi: Igrac) {
     const mod = s.moderatorId;
-    if (!mod || mod === novi.id || s.izazov || s.faza !== "cekaonica") return;
+    if (!mod || mod === novi.id || s.izazov || s.nasumicna || s.faza !== "cekaonica") return;
     if (this.ctx.getWebSockets(mod).length) return;
     const sad = Date.now();
     const poslednji = (await this.ctx.storage.get<number>("pushModeratoru")) ?? 0;
@@ -455,6 +461,8 @@ export class Soba extends DurableObject<Env> {
         ).bind(p.id, tacnih, igraju.length),
       );
     }
+    // Brza igra sa nepoznatima: partija se ne računa za krug prijatelja.
+    if (s.nasumicna) upiti.push(this.env.DB.prepare("INSERT OR IGNORE INTO nasumicne_igre (igra_id) VALUES (?)").bind(igraId));
     await this.env.DB.batch(upiti);
     try {
       await this.dodeliZnacke(s, igraju, kraj);
@@ -518,7 +526,7 @@ export class Soba extends DurableObject<Env> {
       const kod = noviKod();
       const r = await this.env.SOBA.get(this.env.SOBA.idFromName(kod)).fetch("https://soba/init", {
         method: "POST",
-        body: JSON.stringify({ kod, moderatorId: s.moderatorId, opcije: s.opcije }),
+        body: JSON.stringify({ kod, moderatorId: s.moderatorId, opcije: s.opcije, nasumicna: s.nasumicna }),
       });
       if (r.ok) return kod;
     }
@@ -539,6 +547,7 @@ export class Soba extends DurableObject<Env> {
       moderatorId: s.moderatorId,
       opcije: s.opcije,
       izazov: s.izazov ?? null,
+      nasumicna: !!s.nasumicna,
       sledeca: s.faza === "kraj" ? (s.sledeca ?? null) : null,
       timovi: s.opcije.timovi && !s.izazov ? rezultatTimova(s.igraci) : null,
       pregled: s.faza === "kraj" ? pregledPartije(s) : null,
@@ -546,6 +555,8 @@ export class Soba extends DurableObject<Env> {
       prozivkaDo: s.prozivkaDo,
       igraci: s.igraci.map((i: Igrac) => ({
         ...i,
+        // Nepoznati vide samo avatar i prvo slovo imena.
+        ...(s.nasumicna ? { ime: inicijal(i.ime) } : {}),
         povezan: povezani.has(i.id),
         odgovorio: i.id in s.odgovori,
       })),

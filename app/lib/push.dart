@@ -45,6 +45,10 @@ class Push {
   bool pozivi = true;
 
   final _sobe = StreamController<PushSoba>.broadcast();
+  final _zahtevi = StreamController<void>.broadcast();
+
+  /// Stigao je zahtev za prijateljstvo (početni ekran osvežava spisak).
+  Stream<void> get zahtevi => _zahtevi.stream;
 
   /// Push-evi koji vode u sobu; početni ekran pokazuje dijalog ili otvara sobu.
   Stream<PushSoba> get sobe => _sobe.stream;
@@ -61,6 +65,10 @@ class Push {
       // Poruka koja stigne dok je aplikacija otvorena: poziv u sobu ide u dijalog,
       // a rezultat izazova se prikaže kao i lokalni podsetnik.
       FirebaseMessaging.onMessage.listen((m) {
+        if (m.data['tip'] == 'zahtev') {
+          _zahtevi.add(null);
+          return;
+        }
         final s = PushSoba.iz(m, dodir: false);
         if (s != null) {
           _sobe.add(s);
@@ -70,6 +78,7 @@ class Push {
         if (n != null) Obavestenja.i.prikazi(n.title ?? 'Dnevni izazov', n.body ?? '');
       });
       FirebaseMessaging.onMessageOpenedApp.listen((m) {
+        if (m.data['tip'] == 'zahtev') _zahtevi.add(null);
         final s = PushSoba.iz(m, dodir: true);
         if (s != null) _sobe.add(s);
       });

@@ -297,29 +297,37 @@ class Cekaonica extends StatelessWidget {
                   style: t.naslov(velicina: 36, boja: t.istaknut, tezina: FontWeight.w800).copyWith(letterSpacing: 6),
                 ),
                 const SizedBox(height: 12),
-                Builder(
-                  builder: (c) => FilledButton.icon(
-                    onPressed: () => podeliPozivnicu(c, s['kod'], od: Api.i.nalog!.id),
-                    icon: const Icon(Icons.share),
-                    label: const Text('Pozovi prijatelje'),
+                if (s['nasumicna'] == true)
+                  const Text(
+                    'Brza igra sa nepoznatima: vidi se samo avatar i prvo slovo imena. '
+                    'Partiju pokreće moderator (ko je prvi čekao).',
+                    textAlign: TextAlign.center,
+                  )
+                else ...[
+                  Builder(
+                    builder: (c) => FilledButton.icon(
+                      onPressed: () => podeliPozivnicu(c, s['kod'], od: Api.i.nalog!.id),
+                      icon: const Icon(Icons.share),
+                      label: const Text('Pozovi prijatelje'),
+                    ),
                   ),
-                ),
-                Builder(
-                  builder: (c) => TextButton.icon(
-                    onPressed: () => pozoviUSobu(c, s['kod'], {for (final i in igraci) i['id'] as String}),
-                    icon: const Icon(Icons.group_add),
-                    label: const Text('Pozovi iz Kviza'),
+                  Builder(
+                    builder: (c) => TextButton.icon(
+                      onPressed: () => pozoviUSobu(c, s['kod'], {for (final i in igraci) i['id'] as String}),
+                      icon: const Icon(Icons.group_add),
+                      label: const Text('Pozovi iz Kviza'),
+                    ),
                   ),
-                ),
-                TextButton.icon(
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: linkPozivnice(s['kod'], od: Api.i.nalog!.id)));
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link je kopiran.')));
-                  },
-                  icon: const Icon(Icons.link),
-                  label: const Text('Kopiraj link'),
-                ),
-                const Text('Viber, WhatsApp, Signal... Soba čeka do 24 sata.', textAlign: TextAlign.center),
+                  TextButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: linkPozivnice(s['kod'], od: Api.i.nalog!.id)));
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link je kopiran.')));
+                    },
+                    icon: const Icon(Icons.link),
+                    label: const Text('Kopiraj link'),
+                  ),
+                  const Text('Viber, WhatsApp, Signal... Soba čeka do 24 sata.', textAlign: TextAlign.center),
+                ],
               ],
             ),
           ),
@@ -416,7 +424,11 @@ class Cekaonica extends StatelessWidget {
     final ja = i['id'] == Api.i.nalog!.id;
     return ListTile(
       // Dodir na drugog igrača: ukloni iz kruga, blokiraj, prijavi.
-      onTap: ja ? null : () => meniIgraca(context, i, prijatelj: true),
+      onTap: ja
+          ? null
+          : () => s['nasumicna'] == true
+                ? meniIgraca(context, i, zahtevIzSobe: s['kod'] as String)
+                : meniIgraca(context, i, prijatelj: true),
       leading: Text(i['avatar'], style: const TextStyle(fontSize: 28)),
       title: Text(i['ime'] + (i['id'] == s['moderatorId'] ? '  (moderator)' : '')),
       subtitle: Text(i['povezan'] == true ? 'u sobi' : 'nije tu'),
@@ -1379,6 +1391,25 @@ class _KrajState extends State<Kraj> {
                 ],
               ),
             ),
+        // Brza igra sa nepoznatima: zahtev za prijateljstvo (dodir na igrača).
+        if (widget.s['nasumicna'] == true && igraci.length > 1) ...[
+          const SizedBox(height: 12),
+          Text('Dopao ti se neko? Dodirni ga i pošalji zahtev za prijateljstvo.', textAlign: TextAlign.center),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final i in igraci.where((i) => i['id'] != Api.i.nalog?.id))
+                ActionChip(
+                  avatar: Text(i['avatar'] as String),
+                  label: Text(i['ime'] as String),
+                  onPressed: () => meniIgraca(context, i, zahtevIzSobe: widget.s['kod'] as String),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 20),
         if (widget.izazov)
           Text('Sledeći izazov stiže u ponoć.', textAlign: TextAlign.center, style: t.tekstStil(velicina: 14))

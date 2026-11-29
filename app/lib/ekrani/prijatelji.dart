@@ -252,7 +252,13 @@ Future<void> pozoviUSobu(BuildContext context, String kod, Set<String> vecTu) as
 
 /// Meni za drugog igrača: ukloni iz kruga, blokiraj, prijavi. Vraća true ako je nešto promenjeno
 /// (igrač više nije u krugu). [prijatelj]: nudi se i obično uklanjanje.
-Future<bool> meniIgraca(BuildContext context, Map<String, dynamic> igrac, {bool prijatelj = false}) async {
+/// [zahtevIzSobe]: kod sobe brze igre, pa se nudi "Pošalji zahtev za prijateljstvo".
+Future<bool> meniIgraca(
+  BuildContext context,
+  Map<String, dynamic> igrac, {
+  bool prijatelj = false,
+  String? zahtevIzSobe,
+}) async {
   final poruke = ScaffoldMessenger.of(context);
   final id = igrac['id'] as String;
   final ime = igrac['ime'] as String? ?? 'Igrač';
@@ -266,6 +272,13 @@ Future<bool> meniIgraca(BuildContext context, Map<String, dynamic> igrac, {bool 
             leading: Text(igrac['avatar'] as String? ?? '', style: const TextStyle(fontSize: 28)),
             title: Text(ime),
           ),
+          if (zahtevIzSobe != null)
+            ListTile(
+              leading: const Icon(Icons.person_add),
+              title: const Text('Pošalji zahtev za prijateljstvo'),
+              subtitle: const Text('Kad prihvati, videćete puna imena i bićete u istom krugu.'),
+              onTap: () => Navigator.pop(c, 'zahtev'),
+            ),
           if (prijatelj)
             ListTile(
               leading: const Icon(Icons.person_remove),
@@ -291,6 +304,11 @@ Future<bool> meniIgraca(BuildContext context, Map<String, dynamic> igrac, {bool 
   );
   if (izbor == null || !context.mounted) return false;
   try {
+    if (izbor == 'zahtev') {
+      final poruka = await Api.i.posaljiZahtev(zahtevIzSobe!, id);
+      poruke.showSnackBar(SnackBar(content: Text(poruka)));
+      return false;
+    }
     if (izbor == 'prijavi') {
       final razlog = await showDialog<String>(
         context: context,
