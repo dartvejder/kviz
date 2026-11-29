@@ -53,13 +53,22 @@ Future<String?> nadjiProtivnike(BuildContext context) async {
     ),
   );
   final kraj = DateTime.now().add(const Duration(seconds: 60));
-  try {
-    while (!odustao && kod == null && DateTime.now().isBefore(kraj)) {
+  // Prekid veze (mobilna mreža, promena Wi-Fi) ne prekida traženje: pokušava ponovo do isteka minuta.
+  // Ako nijedan pokušaj ne uspe, igrač dobija razumljivu poruku umesto tehničke greške.
+  var uspeo = false;
+  while (!odustao && kod == null && DateTime.now().isBefore(kraj)) {
+    try {
       kod = await Api.i.brza();
+      uspeo = true;
+    } on GreskaServera catch (e) {
+      greska = e;
+      break;
+    } catch (_) {
+      if (!uspeo) greska = 'Nema veze sa serverom. Proveri internet i probaj ponovo.';
+      await Future<void>.delayed(const Duration(seconds: 2));
     }
-  } catch (e) {
-    greska = e;
   }
+  if (uspeo && greska is String) greska = null;
   if (odustao) return null;
   if (context.mounted) Navigator.of(context).pop();
   await dijalog;

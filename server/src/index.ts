@@ -425,7 +425,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     return json({ dodat: true, prijatelj: on });
   }
 
-  // Brza igra sa nepoznatima: POST čeka u redu (do 25 s) i vraća kod sobe ili null; DELETE odustaje.
+  // Brza igra sa nepoznatima: POST čeka u redu (do 12 s) i vraća kod sobe ili null; DELETE odustaje.
   if (put === "/api/brza" && (req.method === "POST" || req.method === "DELETE")) {
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
