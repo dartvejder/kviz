@@ -99,6 +99,9 @@ const ZIVOT_SENKE = 30 * 24 * 60 * 60 * 1000;
 const NEDAVNO = 7 * 24 * 60 * 60 * 1000;
 /** Koliko različitih prijava za ime sakriva ime igrača. */
 const PRIJAVA_ZA_IME = 3;
+/** Prijava imena se broji samo od naloga starijih od dan, sa bar ovoliko odigranih partija. */
+const PRIJAVA_PARTIJA = 3;
+const DAN_MS = 24 * 3600_000;
 const SKRIVENO_IME = "Igrač";
 
 const AVATARI = [
@@ -711,13 +714,17 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       .run();
     javiAdminu(env, ctx, ja, `prijavio je igrača (${razlog})`);
     // Automatska zaštita: ime koje su prijavila 3 različita igrača (posle poslednjeg sakrivanja) odmah
-    // postaje "Igrač", a igrač bira novo. Admin to vidi u jutarnjem izveštaju.
+    // postaje "Igrač", a igrač bira novo. Admin to vidi u jutarnjem izveštaju. Broje se samo prijave
+    // od naloga starijih od dan i sa bar 3 odigrane partije, da novi nalozi ne mogu da skinu nečije ime.
     if (razlog === "ime") {
       const n = await env.DB.prepare(
-        `SELECT COUNT(*) AS n FROM prijave_igraca WHERE igrac_id = ?1 AND razlog = 'ime'
-         AND vreme > COALESCE((SELECT MAX(vreme) FROM preimenovanja WHERE igrac_id = ?1), 0)`,
+        `SELECT COUNT(*) AS n FROM prijave_igraca p JOIN igraci k ON k.id = p.prijavio
+         WHERE p.igrac_id = ?1 AND p.razlog = 'ime'
+         AND p.vreme > COALESCE((SELECT MAX(vreme) FROM preimenovanja WHERE igrac_id = ?1), 0)
+         AND k.napravljen < ?2
+         AND (SELECT COUNT(*) FROM rezultati r WHERE r.igrac_id = p.prijavio) >= ${PRIJAVA_PARTIJA}`,
       )
-        .bind(id)
+        .bind(id, Date.now() - DAN_MS)
         .first<{ n: number }>();
       if ((n?.n ?? 0) >= PRIJAVA_ZA_IME) await sakrijIme(env, id);
     }
