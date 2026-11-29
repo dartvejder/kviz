@@ -326,7 +326,7 @@ Future<bool> meniIgraca(
       );
       if (razlog == null) return false;
       await Api.i.prijaviIgraca(id, razlog, '');
-      poruke.showSnackBar(const SnackBar(content: Text('Hvala, prijava je poslata. Možeš i da ga blokiraš.')));
+      poruke.showSnackBar(const SnackBar(content: Text('Hvala, prijava je poslata (vidi Podešavanja → Moje prijave). Možeš i da ga blokiraš.')));
       return false;
     }
     final blok = izbor == 'blokiraj';

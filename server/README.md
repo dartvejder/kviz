@@ -16,6 +16,15 @@ Object (`Soba`) po sobi, D1 baza `kviz`.
 - Opcije sobe: i `tezina` (sve/lako/srednje/teško, iz tabele `pitanja_stat`) i `timovi` (Plavi/Crveni, rezultat = prosek)
 - Nalozi Google-ovih test uređaja (Firebase Test Lab) su u tabeli `roboti` i ne vide se na top listama.
   Prijave pitanja: `SELECT * FROM prijave ORDER BY vreme DESC` u D1 konzoli.
+- `GET /api/prijave/moje` – „Moje prijave” u Podešavanjima: prijavljena pitanja i igrači, stanje i komentar.
+- `GET /api/admin/prijave`, `POST /api/admin/prijave/odluka {vrsta, cilj, prijavio, stanje: prihvacena|odbijena,
+  komentar, mera?: sakrij_ime|zabrani}` – samo nalozi iz `ADMIN_IDS` (u aplikaciji: Podešavanja → Prijave igrača).
+  Odluka šalje push onome ko je prijavio; nova prijava šalje push adminu odmah.
+  Odluka se može upisati i ručno u `odluke_prijava` (bez push-a), npr.
+  `INSERT OR REPLACE INTO odluke_prijava (vrsta, cilj, prijavio, stanje, komentar, tekst, vreme)
+  VALUES ('pitanje', '2797', '<id igrača>', 1, 'Hvala, pitanje je ispravljeno.', '<staro pitanje>', <ms>)`
+  (stanje 1 prihvaćena, 2 odbijena; za igrača: vrsta 'igrac', cilj = id prijavljenog). Nova prijava istog
+  igrača za isto vraća stanje na „na čekanju”.
 - `schema.sql` – tabele u D1 (rezultati, igrači, statistika...). Pitanja NISU u bazi: `scripts/pitanja.mjs`
   pravi `build/pitanja.json` iz `questions.js` i ugrađuje ga u Worker (`src/banka.ts`, `src/pitanja.ts`).
   Id pitanja je trajan i čuva se u `pitanja-id.json` (otisak teksta → id). Posle dodavanja pitanja u

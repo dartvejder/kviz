@@ -195,7 +195,7 @@ Future<void> prijaviPitanje(BuildContext context, int id, String tekst) async {
   if (posalji != true) return;
   try {
     await Api.i.prijaviPitanje(id, razlog, napomena.text.trim());
-    poruke.showSnackBar(const SnackBar(content: Text('Hvala! Proverićemo ovo pitanje.')));
+    poruke.showSnackBar(const SnackBar(content: Text('Hvala! Odgovor ćeš videti u Podešavanja → Moje prijave.')));
   } on Exception catch (e) {
     poruke.showSnackBar(SnackBar(content: Text('Prijava nije poslata: $e')));
   }
