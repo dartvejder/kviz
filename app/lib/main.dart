@@ -636,8 +636,21 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                       ),
                     ),
                   ),
+                  const SizedBox(height: 4),
+                  SwitchListTile(
+                    key: const Key('nepoznati-prekidac'),
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    secondary: Icon(Icons.shuffle, color: t.tekst.withValues(alpha: .85)),
+                    title: Text('Igram i sa nepoznatima', style: t.tekstStil(velicina: 14)),
+                    value: Nepoznati.i.ukljuceno,
+                    onChanged: (v) async {
+                      await Nepoznati.i.postavi(v);
+                      if (mounted) setState(() {});
+                    },
+                  ),
                   if (Nepoznati.i.ukljuceno) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 4),
                     Opacity(
                       opacity: _radim ? .55 : 1,
                       child: TemaDugme(
