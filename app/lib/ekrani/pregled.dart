@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../tema.dart';
@@ -85,6 +86,13 @@ class _PitanjeKartica extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Pročitaj više',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.menu_book_outlined, size: 20, color: slabo),
+                  onPressed: () =>
+                      launchUrl(vikipedija(p['tekst'] as String, opcije[tacan]), mode: LaunchMode.externalApplication),
+                ),
+                IconButton(
                   tooltip: 'Prijavi loše pitanje',
                   visualDensity: VisualDensity.compact,
                   icon: Icon(Icons.flag_outlined, size: 20, color: slabo),
@@ -135,6 +143,13 @@ class _PitanjeKartica extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Pretraga na Vikipediji na srpskom: po tačnom odgovoru, a kad je odgovor
+/// samo broj ili godina (pa ne vodi nikud), po tekstu pitanja.
+Uri vikipedija(String pitanje, String odgovor) {
+  final recima = RegExp(r'\p{L}{3,}', unicode: true).hasMatch(odgovor);
+  return Uri.https('sr.wikipedia.org', '/w/index.php', {'search': recima ? odgovor : pitanje, 'variant': 'sr-el'});
 }
 
 const _razlozi = {

@@ -343,3 +343,188 @@ class RedTeme extends StatelessWidget {
     );
   }
 }
+
+/// Red poretka (tabela tokom kviza, kraj partije, top lista): značka mesta
+/// (zlato/srebro/bronza za prva tri), avatar u krugu, ime, traka koliko si
+/// blizu vođi i poeni koji se "odbroje" kad se promene.
+class RedPoretka extends StatelessWidget {
+  const RedPoretka({
+    super.key,
+    required this.mesto,
+    required this.avatar,
+    required this.ime,
+    required this.poeni,
+    this.tekstPoena,
+    this.deo,
+    this.ispod,
+    this.ja = false,
+    this.dodatak = const [],
+    this.bojaTima,
+  });
+  final int mesto;
+  final String avatar, ime;
+
+  /// Broj koji se animira; [tekstPoena] ga zamenjuje kad nije ceo broj (prosek).
+  final int poeni;
+  final String? tekstPoena;
+
+  /// 0–1: koliko poena imaš u odnosu na prvog (traka ispod imena).
+  final double? deo;
+
+  /// Mali tekst ispod imena (npr. "7 tačnih"), umesto ili pored trake.
+  final String? ispod;
+  final bool ja;
+
+  /// Ikonice između imena i poena (strelica, +poeni, ×2, kvačica).
+  final List<Widget> dodatak;
+  final Color? bojaTima;
+
+  static const visina = 58.0;
+  static const _medalje = [Color(0xFFF5C542), Color(0xFFC9D3DD), Color(0xFFD9955B)];
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    final r = max(0.0, t.zaobljenje - 4);
+    final medalja = mesto >= 1 && mesto <= 3 ? _medalje[mesto - 1] : null;
+    final slabo = t.tekst.withValues(alpha: .65);
+    return Container(
+      height: visina - 6,
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: ja ? Color.alphaBlend(t.istaknut.withValues(alpha: .14), t.povrsina2) : t.povrsina2,
+        borderRadius: BorderRadius.circular(r),
+        border: ja
+            ? Border.all(color: t.istaknut, width: 2)
+            : (t.ivica != null && t.debljinaIvice >= 1.5 ? Border.all(color: t.ivica!, width: 1) : null),
+        boxShadow: mesto == 1 ? [BoxShadow(color: _medalje[0].withValues(alpha: .28), blurRadius: 14)] : null,
+      ),
+      child: Row(
+        children: [
+          // Značka mesta.
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: medalja,
+              shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
+              border: medalja == null ? Border.all(color: slabo, width: 1.2) : null,
+            ),
+            child: Text(
+              '$mesto',
+              style: t.naslov(
+                velicina: 13,
+                tezina: FontWeight.w800,
+                boja: medalja != null ? const Color(0xFF3A2A00) : t.naPovrsini,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Avatar u krugu (u timskoj igri sa obrubom boje tima).
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: t.povrsina,
+              shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
+              border: bojaTima != null ? Border.all(color: bojaTima!, width: 2.5) : null,
+            ),
+            child: Text(avatar, style: const TextStyle(fontSize: 22)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ja ? 'Ti · $ime' : ime,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.tekstStil(velicina: 15, tezina: FontWeight.w800, boja: t.naPovrsini),
+                ),
+                if (deo != null || ispod != null) const SizedBox(height: 4),
+                if (deo != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: SizedBox(
+                      height: 5,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: deo, end: deo),
+                        duration: const Duration(milliseconds: 700),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, v, _) => LinearProgressIndicator(
+                          value: v.clamp(0, 1),
+                          backgroundColor: t.tekst.withValues(alpha: .1),
+                          color: medalja ?? (ja ? t.istaknut : t.primarna),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (ispod != null)
+                  Text(
+                    ispod!,
+                    maxLines: 1,
+                    style: t.tekstStil(velicina: 12, tezina: FontWeight.w600, boja: slabo),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          ...dodatak,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 40),
+            child: tekstPoena != null
+                ? Text(
+                    tekstPoena!,
+                    textAlign: TextAlign.right,
+                    style: t.naslov(velicina: 18, tezina: FontWeight.w800),
+                  )
+                : TweenAnimationBuilder<int>(
+                    tween: IntTween(begin: poeni, end: poeni),
+                    duration: const Duration(milliseconds: 700),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, v, _) => Text(
+                      '$v',
+                      textAlign: TextAlign.right,
+                      style: t.naslov(velicina: 18, tezina: FontWeight.w800),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lista redova koji se glatko premeste kad neko pretekne nekog (ključ je id igrača).
+class PomicniPoredak extends StatelessWidget {
+  const PomicniPoredak({super.key, required this.redovi});
+
+  /// (id, red) po redosledu prikaza.
+  final List<(String, Widget)> redovi;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: redovi.length * RedPoretka.visina,
+      child: Stack(
+        children: [
+          for (final (k, (id, red)) in redovi.indexed)
+            AnimatedPositioned(
+              key: ValueKey(id),
+              duration: const Duration(milliseconds: 650),
+              curve: Curves.easeInOutCubic,
+              left: 0,
+              right: 0,
+              top: k * RedPoretka.visina,
+              child: red,
+            ),
+        ],
+      ),
+    );
+  }
+}

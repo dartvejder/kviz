@@ -262,14 +262,31 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   /// Niz dana dnevnog izazova: {niz, danas}.
   Map<String, dynamic>? _niz;
 
+  /// Kod sobe prekinutog izazova u koju još može da se vrati (partija traje par minuta).
+  String? _izazovNastavak;
+
+  static const _kljucIzazova = 'izazov_soba';
+  static const _rokNastavka = Duration(minutes: 5);
+
+  /// Soba današnjeg izazova, ako je pokrenuta pre manje od [_rokNastavka].
+  Future<String?> _sobaIzazova() async {
+    final p = await SharedPreferences.getInstance();
+    final v = p.getString(_kljucIzazova)?.split('|');
+    if (v == null || v.length != 2) return null;
+    final kada = DateTime.fromMillisecondsSinceEpoch(int.tryParse(v[1]) ?? 0);
+    return DateTime.now().difference(kada) < _rokNastavka ? v[0] : null;
+  }
+
   /// Učitava moj današnji izazov sa servera; vraća ga (null ako danas nije igran).
   /// [samoStanje]: bez usklađivanja push ključa i podsetnika (povratak u aplikaciju, dodir dugmeta).
   Future<Map<String, dynamic>?> _ucitajIzazov({bool samoStanje = false}) async {
     final r = await Api.i.izazovTop();
     final ja = r['ja'] as Map<String, dynamic>?;
+    final nastavak = ja != null && ja['zavrsen'] != true ? await _sobaIzazova() : null;
     if (mounted) {
       setState(() {
         _izazov = ja;
+        _izazovNastavak = nastavak;
         _niz = r['niz'] as Map<String, dynamic>?;
       });
     }
@@ -346,6 +363,15 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
       danas = null;
     }
     if (!mounted) return;
+    // Prekinut pre par minuta (poziv, izlazak iz aplikacije): vraća se u istu partiju.
+    final nastavak = danas != null && danas['zavrsen'] != true ? await _sobaIzazova() : null;
+    if (!mounted) return;
+    if (nastavak != null) {
+      setState(() => _radim = false);
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: nastavak, izazov: true)));
+      await _ucitajIzazovTiho();
+      return;
+    }
     if (danas != null) {
       setState(() => _radim = false);
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopEkran(period: 'izazov')));
@@ -353,6 +379,8 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     }
     try {
       final kod = await Api.i.izazov();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kljucIzazova, '$kod|${DateTime.now().millisecondsSinceEpoch}');
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: kod, izazov: true)));
     } on Exception catch (e) {
@@ -418,9 +446,8 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
 
   /// Zvonce: lista obaveštenja; dodir na obaveštenje vodi u sobu ili na ekran o kom je reč.
   Future<void> _poruke() async {
-    final p = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(builder: (_) => const PorukeEkran()),
-    );
+    final p = await Navigator.of(context)
+        .push<Map<String, dynamic>>(MaterialPageRoute(builder: (_) => const PorukeEkran()));
     if (!mounted) return;
     final podaci = (p?['podaci'] as Map?)?.cast<String, dynamic>() ?? const {};
     final tip = podaci['tip'] as String?;
@@ -716,7 +743,12 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                     onTap: _radim ? null : () => _novaIgra(solo: true),
                   ),
                   const SizedBox(height: 16),
-                  IzazovKartica(izazov: _izazov, niz: _niz?['niz'] as int? ?? 0, onTap: _radim ? null : _dnevniIzazov),
+                  IzazovKartica(
+                    izazov: _izazov,
+                    niz: _niz?['niz'] as int? ?? 0,
+                    nastavi: _izazovNastavak != null,
+                    onTap: _radim ? null : _dnevniIzazov,
+                  ),
                   const SizedBox(height: 12),
                   GridView.count(
                     crossAxisCount: 2,
@@ -813,7 +845,10 @@ String dana(int n) => n % 10 == 1 && n % 100 != 11 ? '$n dan' : '$n dana';
 
 /// Velika kartica dnevnog izazova na početnom ekranu: niz dana, današnji rezultat, vreme do novog.
 class IzazovKartica extends StatefulWidget {
-  const IzazovKartica({super.key, required this.izazov, required this.niz, this.onTap});
+  const IzazovKartica({super.key, required this.izazov, required this.niz, this.onTap, this.nastavi = false});
+
+  /// Prekinut izazov u koji još može da se vrati.
+  final bool nastavi;
 
   /// Moj današnji izazov (null ako danas nije igran).
   final Map<String, dynamic>? izazov;
@@ -873,6 +908,9 @@ class _IzazovKarticaState extends State<IzazovKartica> {
     if (!odigran) {
       naslov = '10 pitanja, ista za sve';
       opis = 'Igra se jednom dnevno. Rezultat stiže ujutru.';
+    } else if (z['zavrsen'] != true && widget.nastavi) {
+      naslov = 'Izazov je prekinut';
+      opis = 'Vrati se odmah, partija još traje';
     } else if (z['zavrsen'] != true) {
       naslov = 'Današnji izazov je prekinut';
       opis = 'Novi stiže za ${_doNovog()}';
@@ -931,11 +969,17 @@ class _IzazovKarticaState extends State<IzazovKartica> {
           Opacity(
             opacity: widget.onTap == null ? .55 : 1,
             child: TemaDugme(
-              glavno: !odigran,
+              glavno: !odigran || widget.nastavi,
               visina: 46,
               poravnanje: MainAxisAlignment.center,
               onTap: widget.onTap,
-              child: Text(odigran ? 'Pogledaj listu izazova' : 'Igraj izazov'),
+              child: Text(
+                widget.nastavi
+                    ? 'Nastavi izazov'
+                    : odigran
+                    ? 'Pogledaj listu izazova'
+                    : 'Igraj izazov',
+              ),
             ),
           ),
         ],
