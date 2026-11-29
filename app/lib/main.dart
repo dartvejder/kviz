@@ -118,6 +118,37 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     try {
       await Api.i.osveziNalog().timeout(const Duration(seconds: 6));
     } catch (_) {}
+    if (!mounted) return;
+    if (Api.i.zabrana != null) {
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Nalog je zabranjen'),
+          content: Text(Api.i.zabrana!),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('U redu'))],
+        ),
+      );
+      return;
+    }
+    if (Api.i.promeniIme) {
+      final promeni = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Izaberi novo ime'),
+          content: const Text(
+            'Više igrača je prijavilo tvoje ime, pa je sakriveno. Izaberi novo ime da bi ga prijatelji opet videli.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Kasnije')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Promeni ime')),
+          ],
+        ),
+      );
+      if (promeni == true && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilEkran()));
+        if (mounted) setState(() {});
+      }
+    }
     final p = await SharedPreferences.getInstance();
     final sklonjeno = DateTime.fromMillisecondsSinceEpoch(p.getInt('sacuvaj_sklonjeno') ?? 0);
     final ponudi =

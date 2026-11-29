@@ -196,3 +196,20 @@ CREATE TABLE IF NOT EXISTS zahtevi (
   PRIMARY KEY (od, kome)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS zahtevi_kome ON zahtevi(kome, stanje);
+
+-- Zabranjeni nalozi (odluka admina posle prijava, upisuje se iz D1 konzole): ne mogu da igraju ni da prave sobe,
+-- ali mogu da obrišu nalog.
+CREATE TABLE IF NOT EXISTS zabrane (
+  igrac_id TEXT PRIMARY KEY,
+  razlog TEXT NOT NULL DEFAULT '',
+  vreme INTEGER NOT NULL
+) WITHOUT ROWID;
+
+-- Sakrivena imena (3 prijave za ime ili odluka admina): staro ime ostaje za pregled, reseno = 1 kad igrač izabere novo.
+CREATE TABLE IF NOT EXISTS preimenovanja (
+  igrac_id TEXT NOT NULL,
+  staro_ime TEXT NOT NULL,
+  vreme INTEGER NOT NULL,
+  reseno INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (igrac_id, vreme)
+) WITHOUT ROWID;

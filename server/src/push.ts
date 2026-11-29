@@ -174,7 +174,7 @@ async function posaljiSvima(
 export async function pushIgracima(
   env: PushEnv,
   ids: string[],
-  vrsta: "pozivi",
+  vrsta: "pozivi" | "admin",
   poruka: Poruka,
   f: typeof fetch = fetch,
 ): Promise<number> {
