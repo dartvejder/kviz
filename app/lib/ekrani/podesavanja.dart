@@ -7,6 +7,7 @@ import '../obavestenja.dart';
 import 'prijatelji.dart';
 import 'profil.dart';
 import 'sacuvaj.dart';
+import 'uvod.dart';
 import '../prijava.dart';
 import '../push.dart';
 import '../tema.dart';
@@ -109,6 +110,14 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
                     ),
                   )
                 : const SizedBox.shrink(),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.help_outline),
+            title: const Text('Kako se igra'),
+            subtitle: const Text('Pravila, bodovi i pozivanje prijatelja'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UvodEkran())),
           ),
           const SizedBox(height: 12),
           _Naslov('ZVUK'),

@@ -1,0 +1,233 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../tema.dart';
+
+/// Strana uvoda: velika sličica, naslov, kratak tekst i (po želji) bodovi kao obojene pločice.
+class StranaUvoda {
+  const StranaUvoda(this.slika, this.naslov, this.tekst, {this.bodovi = false});
+  final String slika;
+  final String naslov;
+  final String tekst;
+  final bool bodovi;
+}
+
+/// Tekst uvoda (doteran uz pomoć ChatGPT-a, 2026-11-29). Činjenice moraju da prate pravila igre.
+const straneUvoda = [
+  StranaUvoda(
+    '🎤',
+    'Da vidimo šta znaš!',
+    'Preko 9.000 pitanja iz 18 oblasti čeka na tebe. Okupi ekipu ili testiraj svoje znanje u dnevnom izazovu!',
+  ),
+  StranaUvoda(
+    '🎛️',
+    'Tvoja soba, tvoja pravila',
+    'Napravi sobu i preuzmi ulogu moderatora. Biraj oblasti, broj pitanja i vreme za odgovor. '
+        'Svi dobijaju isto pitanje u isto vreme!',
+  ),
+  StranaUvoda(
+    '⚡',
+    'Znanje, brzina i taktika',
+    'Džoker 50:50 uklanja dva netačna odgovora. Dupli poeni dupliraju i plus i minus. '
+        'Svaki džoker koristiš jednom u partiji.',
+    bodovi: true,
+  ),
+  StranaUvoda(
+    '📅',
+    'Dnevna doza mozganja',
+    'Svaki dan 10 istih pitanja za sve, po 15 sekundi za odgovor. Imaš samo jedan pokušaj, nema popravnog! '
+        'Ujutru u 8 stiže obaveštenje o jučerašnjem plasmanu.',
+  ),
+  StranaUvoda(
+    '👋',
+    'Okupi svoju ekipu!',
+    'Podeli link sobe preko Vibera ili WhatsAppa, i ko uđe postaje prijatelj. U aplikaciji možeš pozvati samo '
+        'prijatelje: one sa kojima već imaš zajedničku partiju ili koji su prihvatili tvoj link. '
+        'Na top listi prati ekipu i svoj plasman među svima.',
+  ),
+  StranaUvoda(
+    '🎲',
+    'Ekipa nije na vezi?',
+    'U podešavanjima možeš uključiti brzu igru sa nepoznatima. Oni vide samo tvoj avatar i prvo slovo imena, '
+        'a prijatelji postajete tek kad prihvatiš zahtev. Dodirom na ime igrača možeš da ga ukloniš, blokiraš ili prijaviš.',
+  ),
+];
+
+/// Uvod sa pravilima: sam se otvori pri prvom pokretanju, a kasnije iz podešavanja ili dugmetom "?".
+class UvodEkran extends StatefulWidget {
+  const UvodEkran({super.key});
+
+  static const _kljuc = 'uvod_vidjen';
+
+  /// Pokazuje uvod ako ga igrač još nije video na ovom telefonu.
+  static Future<void> prviPut(BuildContext context) async {
+    final p = await SharedPreferences.getInstance();
+    if (p.getBool(_kljuc) == true || !context.mounted) return;
+    await p.setBool(_kljuc, true);
+    if (!context.mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UvodEkran(), fullscreenDialog: true));
+  }
+
+  @override
+  State<UvodEkran> createState() => _UvodEkranState();
+}
+
+class _UvodEkranState extends State<UvodEkran> {
+  final _strane = PageController();
+  int _i = 0;
+
+  @override
+  void dispose() {
+    _strane.dispose();
+    super.dispose();
+  }
+
+  bool get _poslednja => _i == straneUvoda.length - 1;
+
+  void _dalje() {
+    if (_poslednja) {
+      Navigator.of(context).pop();
+    } else {
+      _strane.nextPage(duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return KvizEkran(
+      tema: t,
+      nazad: false,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(
+            children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: AnimatedOpacity(
+                  opacity: _poslednja ? 0 : 1,
+                  duration: const Duration(milliseconds: 200),
+                  child: TextButton(
+                    onPressed: _poslednja ? null : () => Navigator.of(context).pop(),
+                    child: Text('Preskoči', style: TextStyle(color: t.tekst.withValues(alpha: .8))),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: PageView.builder(
+                  controller: _strane,
+                  itemCount: straneUvoda.length,
+                  onPageChanged: (i) => setState(() => _i = i),
+                  itemBuilder: (_, i) => _Strana(strana: straneUvoda[i], tema: t),
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < straneUvoda.length; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      width: i == _i ? 22 : 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: i == _i ? t.primarna : t.tekst.withValues(alpha: .3),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    key: const Key('uvod-dalje'),
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                    onPressed: _dalje,
+                    child: Text(_poslednja ? 'Neka kviz počne!' : 'Dalje', style: const TextStyle(fontSize: 17)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Strana extends StatelessWidget {
+  const _Strana({required this.strana, required this.tema});
+  final StranaUvoda strana;
+  final KvizTema tema;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tema;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+      child: Column(
+        children: [
+          const SizedBox(height: 24),
+          Text(strana.slika, style: const TextStyle(fontSize: 72)),
+          const SizedBox(height: 24),
+          Text(strana.naslov, textAlign: TextAlign.center, style: t.naslov(velicina: 26)),
+          const SizedBox(height: 16),
+          if (strana.bodovi) ...[
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                _Bod('+3', 'tačno', t.tacno, t),
+                _Bod('+1', 'najbrži', t.istaknut, t),
+                _Bod('−1', 'greška', t.netacno, t),
+                _Bod('0', 'bez odgovora', t.tekst.withValues(alpha: .5), t),
+              ],
+            ),
+            const SizedBox(height: 20),
+          ],
+          Text(
+            strana.tekst,
+            textAlign: TextAlign.center,
+            style: t.tekstStil(velicina: 16, tezina: FontWeight.w500).copyWith(height: 1.45),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Bod extends StatelessWidget {
+  const _Bod(this.broj, this.opis, this.boja, this.t);
+  final String broj;
+  final String opis;
+  final Color boja;
+  final KvizTema t;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 74,
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        color: boja.withValues(alpha: .18),
+        border: Border.all(color: boja, width: 2),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          Text(broj, style: t.naslov(velicina: 26, boja: boja)),
+          const SizedBox(height: 2),
+          Text(
+            opis,
+            textAlign: TextAlign.center,
+            style: t.tekstStil(velicina: 11, tezina: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
