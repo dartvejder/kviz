@@ -18,9 +18,22 @@ import 'prijatelji.dart';
 
 /// Soba: čekaonica, pitanja, otkrivanje i kraj, sve iz stanja sa servera.
 class IgraEkran extends StatefulWidget {
-  const IgraEkran({super.key, required this.kod, this.solo = false, this.izazov = false, this.nova = false});
+  const IgraEkran({
+    super.key,
+    required this.kod,
+    this.solo = false,
+    this.izazov = false,
+    this.nova = false,
+    this.poLinku = false,
+    this.od,
+  });
   final String kod;
   final bool solo;
+
+  /// Ušao sam preko linka (Viber...): posle ulaska postajem prijatelj sa [od] (ko je podelio link;
+  /// bez njega moderator sobe).
+  final bool poLinku;
+  final String? od;
 
   /// Upravo napravljena soba: moderator odmah vidi opcije (oblasti, težina, timovi).
   final bool nova;
@@ -46,6 +59,19 @@ class _IgraEkranState extends State<IgraEkran> {
   int? _pitanje;
   bool _prelazim = false;
   bool _opcijePonudjene = false;
+  bool _linkPrihvacen = false;
+
+  /// Posle ulaska preko linka: onaj ko je podelio link ulazi u moj krug prijatelja.
+  Future<void> _prihvatiLink() async {
+    final poruke = ScaffoldMessenger.of(context);
+    try {
+      final p = await Api.i.prihvatiLink(kod: widget.kod, od: widget.od);
+      if (p == null) return;
+      poruke.showSnackBar(SnackBar(content: Text('${p['avatar']} ${p['ime']} je sada u tvom krugu prijatelja.')));
+    } catch (_) {
+      // Nije bitno za igru.
+    }
+  }
 
   /// "Igraj ponovo": moderator je napravio novu sobu, svi prelaze tamo.
   void _predjiU(String kod) {
@@ -90,6 +116,10 @@ class _IgraEkranState extends State<IgraEkran> {
           if (m['faza'] == 'kraj' || m['faza'] == 'cekaonica') _sakriveno.clear();
         });
         if (m['faza'] == 'kraj' && m['sledeca'] is String) _predjiU(m['sledeca'] as String);
+        if (widget.poLinku && !_linkPrihvacen && _igraci(m).any((i) => i['id'] == Api.i.nalog!.id)) {
+          _linkPrihvacen = true;
+          _prihvatiLink();
+        }
         if (widget.nova && !_opcijePonudjene && m['faza'] == 'cekaonica' && m['moderatorId'] == Api.i.nalog!.id) {
           _opcijePonudjene = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -209,7 +239,7 @@ class _IgraEkranState extends State<IgraEkran> {
             builder: (c) => IconButton(
               tooltip: 'Pozovi prijatelje',
               icon: const Icon(Icons.share),
-              onPressed: () => podeliPozivnicu(c, widget.kod),
+              onPressed: () => podeliPozivnicu(c, widget.kod, od: Api.i.nalog!.id),
             ),
           ),
       ],
@@ -269,7 +299,7 @@ class Cekaonica extends StatelessWidget {
                 const SizedBox(height: 12),
                 Builder(
                   builder: (c) => FilledButton.icon(
-                    onPressed: () => podeliPozivnicu(c, s['kod']),
+                    onPressed: () => podeliPozivnicu(c, s['kod'], od: Api.i.nalog!.id),
                     icon: const Icon(Icons.share),
                     label: const Text('Pozovi prijatelje'),
                   ),
@@ -283,7 +313,7 @@ class Cekaonica extends StatelessWidget {
                 ),
                 TextButton.icon(
                   onPressed: () {
-                    Clipboard.setData(ClipboardData(text: linkPozivnice(s['kod'])));
+                    Clipboard.setData(ClipboardData(text: linkPozivnice(s['kod'], od: Api.i.nalog!.id)));
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link je kopiran.')));
                   },
                   icon: const Icon(Icons.link),
@@ -383,7 +413,10 @@ class Cekaonica extends StatelessWidget {
   Widget _redIgraca(BuildContext context, Map<String, dynamic> i) {
     final t = temaOd(context);
     final spreman = i['spreman'] == true || i['id'] == s['moderatorId'];
+    final ja = i['id'] == Api.i.nalog!.id;
     return ListTile(
+      // Dodir na drugog igrača: ukloni iz kruga, blokiraj, prijavi.
+      onTap: ja ? null : () => meniIgraca(context, i, prijatelj: true),
       leading: Text(i['avatar'], style: const TextStyle(fontSize: 28)),
       title: Text(i['ime'] + (i['id'] == s['moderatorId'] ? '  (moderator)' : '')),
       subtitle: Text(i['povezan'] == true ? 'u sobi' : 'nije tu'),

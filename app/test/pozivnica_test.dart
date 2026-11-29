@@ -13,4 +13,16 @@ void main() {
     expect(pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/i/k7qx2m#dc=abc'))!.kod, 'K7QX2M');
     expect(pozivnicaIzLinka(Uri.parse('https://drugo.rs/i/K7QX2M')), isNull);
   });
+  test('link nosi onoga ko ga deli', () {
+    expect(linkPozivnice('K7QX2M', od: 'ab-12'), 'https://kviz.dartchat.trade/i/K7QX2M?od=ab-12');
+    final p = pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/i/K7QX2M?od=ab-12'))!;
+    expect(p.kod, 'K7QX2M');
+    expect(p.od, 'ab-12');
+    expect(pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/i/K7QX2M'))!.od, isNull);
+  });
+  test('lični link', () {
+    final p = pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/p/abcd2345'))!;
+    expect(p.licni, 'ABCD2345');
+    expect(pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/p/ABCD0000')), isNull);
+  });
 }

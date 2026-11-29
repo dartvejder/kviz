@@ -195,10 +195,9 @@ class Api {
     return (r['lista'] as List).cast<Map<String, dynamic>>();
   }
 
-  Future<List<Map<String, dynamic>>> top(String period, String poredak) async {
-    final r = _json(await http.get(Uri.parse('$server/api/top?period=$period&poredak=$poredak')));
-    return (r['lista'] as List).cast<Map<String, dynamic>>();
-  }
+  /// Top lista mog kruga prijatelja: "lista" i "svi" ({mesto, od}: moje mesto među svima, bez imena).
+  Future<Map<String, dynamic>> top(String period, String poredak) async =>
+      _json(await http.get(Uri.parse('$server/api/top?period=$period&poredak=$poredak'), headers: _zaglavlja));
 
   /// Novi pokušaj dnevnog izazova; vraća kod sobe. Ako je već odigran, baca GreskaServera.
   Future<String> izazov() async {
@@ -211,10 +210,15 @@ class Api {
       _json(await http.get(Uri.parse('$server/api/izazov/top'), headers: _zaglavlja));
 
   /// Prijavljuje (ili odjavljuje) push ključ ovog telefona za jutarnju poruku izazova.
-  Future<void> pushKljuc(String token, String platforma, {bool odjavi = false}) async {
-    final telo = jsonEncode({'token': token, 'platforma': platforma});
+  /// [izazov] i [pozivi]: koje vrste pusha igrač želi (jutarnji rezultat, pozivi i ulazak u sobu).
+  Future<void> pushKljuc(String token, String platforma, {bool odjavi = false, bool? izazov, bool? pozivi}) async {
+    final telo = jsonEncode({'token': token, 'platforma': platforma, 'izazov': ?izazov, 'pozivi': ?pozivi});
     final u = Uri.parse('$server/api/push');
-    _json(odjavi ? await http.delete(u, headers: _zaglavlja, body: telo) : await http.post(u, headers: _zaglavlja, body: telo));
+    _json(
+      odjavi
+          ? await http.delete(u, headers: _zaglavlja, body: telo)
+          : await http.post(u, headers: _zaglavlja, body: telo),
+    );
   }
 
   Future<Map<String, dynamic>> statistika() async =>
@@ -235,7 +239,7 @@ class Api {
   Future<Map<String, dynamic>> znacke() async =>
       _json(await http.get(Uri.parse('$server/api/igraci/ja/znacke'), headers: _zaglavlja));
 
-  /// Ljudi sa kojima sam igrao: id, ime, avatar, partija, poslednja.
+  /// Krug prijatelja (sa kim sam igrao i ko je prihvatio link): id, ime, avatar, partija, poslednja.
   Future<List<Map<String, dynamic>>> prijatelji() async {
     final r = _json(await http.get(Uri.parse('$server/api/prijatelji'), headers: _zaglavlja));
     return (r['lista'] as List).cast<Map<String, dynamic>>();
@@ -261,6 +265,56 @@ class Api {
 
   Future<void> skloniPoziv(String kod) async {
     _json(await http.delete(Uri.parse('$server/api/pozivi/$kod'), headers: _zaglavlja));
+  }
+
+  /// Prihvatanje linka: ušao sam u sobu [kod] preko linka koji je podelio [od] (bez njega: moderator),
+  /// ili sam otvorio lični link [licni]. Vraća novog prijatelja (id, ime, avatar) ili null.
+  Future<Map<String, dynamic>?> prihvatiLink({String? kod, String? od, String? licni}) async {
+    final r = _json(
+      await http.post(
+        Uri.parse('$server/api/prijatelji'),
+        headers: _zaglavlja,
+        body: jsonEncode({'kod': ?kod, 'od': ?od, 'licni': ?licni}),
+      ),
+    );
+    return r['dodat'] == true ? r['prijatelj'] as Map<String, dynamic>? : null;
+  }
+
+  /// Moj lični link "Dodaj me u Kviz".
+  Future<String> licniLink() async =>
+      _json(await http.post(Uri.parse('$server/api/licni-link'), headers: _zaglavlja))['link'] as String;
+
+  /// Ukloni iz kruga ([blok]: i ne može da uđe u moje sobe).
+  Future<void> raskini(String id, {bool blok = false}) async {
+    _json(
+      await http.post(
+        Uri.parse('$server/api/raskidi'),
+        headers: _zaglavlja,
+        body: jsonEncode({'id': id, 'blok': blok}),
+      ),
+    );
+  }
+
+  /// Uklonjeni i blokirani: id, ime, avatar, blok (0/1).
+  Future<List<Map<String, dynamic>>> raskidi() async {
+    final r = _json(await http.get(Uri.parse('$server/api/raskidi'), headers: _zaglavlja));
+    return (r['lista'] as List).cast<Map<String, dynamic>>();
+  }
+
+  /// Poništava uklanjanje ili blokadu.
+  Future<void> vratiRaskid(String id) async {
+    _json(await http.delete(Uri.parse('$server/api/raskidi/$id'), headers: _zaglavlja));
+  }
+
+  /// Prijava igrača: razlog je ime, ponasanje ili drugo.
+  Future<void> prijaviIgraca(String id, String razlog, String napomena) async {
+    _json(
+      await http.post(
+        Uri.parse('$server/api/igraci/$id/prijava'),
+        headers: _zaglavlja,
+        body: jsonEncode({'razlog': razlog, 'napomena': napomena}),
+      ),
+    );
   }
 
   Soba udji(String kod) => Soba(kod, nalog!);

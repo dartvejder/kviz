@@ -30,12 +30,15 @@ import type { Env } from "./index";
 import { banka } from "./pitanja";
 import type { Uspeh } from "./banka";
 import { nizDana } from "./period";
+import { pushIgracima } from "./push";
 
 /** Pauza posle otkrivanja odgovora; starije sobe nemaju opciju pa važi 5 s. */
 const pauzaMs = (s: { opcije: { pauza?: number } }) => (s.opcije.pauza ?? 5) * 1000;
 const ZIVOT_SOBE = 24 * 60 * 60 * 1000;
 const PROZIVKA = 60_000;
 const MAX_IGRACA = 30;
+/** Moderator dobija najviše jedan push "neko je u tvojoj sobi" na 2 minuta. */
+const PUSH_RAZMAK = 2 * 60_000;
 
 interface Prikljucak {
   igracId: string;
@@ -104,8 +107,16 @@ export class Soba extends DurableObject<Env> {
       if (!igrac) {
         if (s.izazov && id !== s.moderatorId) return new Response("izazov se igra sam", { status: 403 });
         if (s.igraci.length >= MAX_IGRACA) return new Response("soba je puna", { status: 403 });
+        // Koga je moderator blokirao, ne ulazi u njegove sobe.
+        if (s.moderatorId && id !== s.moderatorId) {
+          const blok = await this.env.DB.prepare("SELECT 1 AS da FROM raskidi WHERE ko = ? AND sa = ? AND blok = 1")
+            .bind(s.moderatorId, id)
+            .first();
+          if (blok) return new Response("ne možeš u ovu sobu", { status: 403 });
+        }
         igrac = { id, ime, avatar, spreman: false, uIgri: false, poeni: 0, tacnih: 0 };
         s.igraci.push(igrac);
+        await this.javiModeratoru(s, igrac);
       } else {
         igrac.ime = ime;
         igrac.avatar = avatar;
@@ -122,6 +133,29 @@ export class Soba extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: par[0] });
     }
     return new Response("nije pronađeno", { status: 404 });
+  }
+
+  /**
+   * Push moderatoru kad neko novi uđe, a on nije u sobi (aplikacija u pozadini ili na drugom ekranu;
+   * otvorena aplikacija tada pokaže dijalog "X je u sobi, otvori?"). Ko je u sobi, vidi to u čekaonici.
+   */
+  private async javiModeratoru(s: Stanje, novi: Igrac) {
+    const mod = s.moderatorId;
+    if (!mod || mod === novi.id || s.izazov || s.faza !== "cekaonica") return;
+    if (this.ctx.getWebSockets(mod).length) return;
+    const sad = Date.now();
+    const poslednji = (await this.ctx.storage.get<number>("pushModeratoru")) ?? 0;
+    if (sad - poslednji < PUSH_RAZMAK) return;
+    await this.ctx.storage.put("pushModeratoru", sad);
+    const ostali = s.igraci.filter((i) => i.id !== mod && i.id !== novi.id).length;
+    this.ctx.waitUntil(
+      pushIgracima(this.env, [mod], "pozivi", {
+        naslov: `${novi.avatar} ${novi.ime} je u tvojoj sobi`,
+        tekst: ostali ? `Soba ${s.kod}: čeka te još ${ostali + 1} igrača. Dodirni da uđeš.` : `Soba ${s.kod} te čeka. Dodirni da uđeš.`,
+        podaci: { tip: "soba", kod: s.kod, ime: novi.ime },
+        tag: `soba-${s.kod}`,
+      }),
+    );
   }
 
   async webSocketMessage(ws: WebSocket, poruka: string | ArrayBuffer) {

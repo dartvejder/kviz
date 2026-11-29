@@ -137,3 +137,47 @@ CREATE TABLE IF NOT EXISTS push_kljucevi (
   azuriran INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS push_kljucevi_igrac ON push_kljucevi(igrac_id);
+
+-- Krug prijatelja (2026-11-29). Ko je odigrao partiju sa mnom računa se iz tabele rezultati (bez upisa);
+-- ovde su samo prijateljstva preko linka (soba ili lični link). Uvek a < b, jedan red po paru.
+CREATE TABLE IF NOT EXISTS prijateljstva (
+  a TEXT NOT NULL,
+  b TEXT NOT NULL,
+  vreme INTEGER NOT NULL,
+  PRIMARY KEY (a, b)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS prijateljstva_b ON prijateljstva(b);
+
+-- Raskinuta vidljivost: "ko" je uklonio (ili blokirao, blok = 1) igrača "sa". Važi u oba smera
+-- (ne vide se ni jedan drugom), a zajednička partija je ne poništava; samo novi link.
+CREATE TABLE IF NOT EXISTS raskidi (
+  ko TEXT NOT NULL,
+  sa TEXT NOT NULL,
+  blok INTEGER NOT NULL,
+  vreme INTEGER NOT NULL,
+  PRIMARY KEY (ko, sa)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS raskidi_sa ON raskidi(sa);
+
+-- Lični link "Dodaj me u Kviz" (kviz.dartchat.trade/p/KOD). Kod je tajan, nije id igrača.
+CREATE TABLE IF NOT EXISTS licni_linkovi (
+  kod TEXT PRIMARY KEY,
+  igrac_id TEXT NOT NULL UNIQUE
+) WITHOUT ROWID;
+
+-- Prijave igrača (uvredljivo ime i sl.), jedna po paru; čitaju se iz D1 konzole.
+CREATE TABLE IF NOT EXISTS prijave_igraca (
+  igrac_id TEXT NOT NULL,
+  prijavio TEXT NOT NULL,
+  razlog TEXT NOT NULL,
+  napomena TEXT NOT NULL DEFAULT '',
+  vreme INTEGER NOT NULL,
+  PRIMARY KEY (igrac_id, prijavio)
+) WITHOUT ROWID;
+
+-- Push koji je igrač isključio (vrsta: izazov | pozivi). Nema reda = uključeno.
+CREATE TABLE IF NOT EXISTS push_iskljuceno (
+  igrac_id TEXT NOT NULL,
+  vrsta TEXT NOT NULL,
+  PRIMARY KEY (igrac_id, vrsta)
+) WITHOUT ROWID;
