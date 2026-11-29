@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api.dart';
+import '../prijava.dart';
 import '../tema.dart';
+import 'sacuvaj.dart';
 
 /// Strana uvoda: velika sličica, naslov, kratak tekst i (po želji) bodovi kao obojene pločice.
 class StranaUvoda {
-  const StranaUvoda(this.slika, this.naslov, this.tekst, {this.bodovi = false});
+  const StranaUvoda(this.slika, this.naslov, this.tekst, {this.bodovi = false, this.prenos = false});
   final String slika;
   final String naslov;
   final String tekst;
   final bool bodovi;
+
+  /// Umesto sličice animacija: telefon → oblak → novi telefon (ekran o prijavi).
+  final bool prenos;
 }
 
 /// Tekst uvoda (doteran uz pomoć ChatGPT-a, 2026-11-29). Činjenice moraju da prate pravila igre.
@@ -48,8 +54,15 @@ const straneUvoda = [
   StranaUvoda(
     '🎲',
     'Ekipa nije na vezi?',
-    'Uključi „Igram i sa nepoznatima“ na početnom ekranu i odigraj brzu partiju. Oni vide samo tvoj avatar i prvo slovo imena, '
+    'Uključi „Igram i sa nepoznatima“ na početnom ekranu i odigraj brzu partiju. Tamo igraš pod nadimkom (npr. Brzi Soko), pravo ime se ne vidi, '
         'a prijatelji postajete tek kad prihvatiš zahtev. Dodirom na ime igrača možeš da ga ukloniš, blokiraš ili prijaviš.',
+  ),
+  StranaUvoda(
+    '☁️',
+    'Ne kreći ispočetka',
+    'Prijavi se Google ili Apple nalogom i rezultati, značke, niz izazova i prijatelji ostaju i kad promeniš telefon. '
+        'Mejl ne čuvamo, a igra radi i bez prijave.',
+    prenos: true,
   ),
 ];
 
@@ -75,6 +88,21 @@ class UvodEkran extends StatefulWidget {
 class _UvodEkranState extends State<UvodEkran> {
   final _strane = PageController();
   int _i = 0;
+
+  /// Na poslednjem ekranu nudi prijavu, ako nalog još nije sačuvan i prijava radi na ovom telefonu.
+  bool _ponudiPrijavu = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if ((Api.i.nalog?.prijave ?? const []).isEmpty) {
+      Prijava.dostupna()
+          .then((d) {
+            if (mounted) setState(() => _ponudiPrijavu = d);
+          })
+          .catchError((_) {});
+    }
+  }
 
   @override
   void dispose() {
@@ -140,15 +168,39 @@ class _UvodEkranState extends State<UvodEkran> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    key: const Key('uvod-dalje'),
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                    onPressed: _dalje,
-                    child: Text(_poslednja ? 'Neka kviz počne!' : 'Dalje', style: const TextStyle(fontSize: 17)),
-                  ),
-                ),
+                child: _poslednja && _ponudiPrijavu
+                    ? Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              key: const Key('uvod-kasnije'),
+                              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                              onPressed: () => Navigator.of(context).pop(),
+                              child: const Text('Može kasnije', style: TextStyle(fontSize: 16)),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              key: const Key('uvod-prijava'),
+                              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                              onPressed: () =>
+                                  Navigator.of(context)
+                                      .pushReplacement(MaterialPageRoute(builder: (_) => const SacuvajEkran())),
+                              child: const Text('Prijavi se', style: TextStyle(fontSize: 16)),
+                            ),
+                          ),
+                        ],
+                      )
+                    : SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          key: const Key('uvod-dalje'),
+                          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                          onPressed: _dalje,
+                          child: Text(_poslednja ? 'Neka kviz počne!' : 'Dalje', style: const TextStyle(fontSize: 17)),
+                        ),
+                      ),
               ),
             ],
           ),
@@ -171,7 +223,7 @@ class _Strana extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: 24),
-          Text(strana.slika, style: const TextStyle(fontSize: 72)),
+          if (strana.prenos) Prenos(tema: t) else Text(strana.slika, style: const TextStyle(fontSize: 72)),
           const SizedBox(height: 24),
           Text(strana.naslov, textAlign: TextAlign.center, style: t.naslov(velicina: 26)),
           const SizedBox(height: 16),
@@ -227,6 +279,65 @@ class _Bod extends StatelessWidget {
             style: t.tekstStil(velicina: 11, tezina: FontWeight.w600),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Telefon → oblak → novi telefon: tačka napretka putuje iz starog telefona preko oblaka u novi.
+class Prenos extends StatefulWidget {
+  const Prenos({super.key, required this.tema});
+  final KvizTema tema;
+  @override
+  State<Prenos> createState() => _PrenosState();
+}
+
+class _PrenosState extends State<Prenos> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))..repeat();
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.tema;
+    Widget ikona(IconData i, Color boja, double v) => Icon(i, size: v, color: boja);
+    return SizedBox(
+      height: 96,
+      width: 260,
+      child: AnimatedBuilder(
+        animation: _a,
+        builder: (_, _) {
+          final x = _a.value; // 0..1: od starog telefona (0) preko oblaka (0.5) do novog (1)
+          final stigao = x > .9;
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned(left: 0, child: ikona(Icons.phone_android, t.tekst.withValues(alpha: .55), 52)),
+              ikona(Icons.cloud, t.primarna, 64),
+              Positioned(top: 38, child: Icon(Icons.check, size: 22, color: t.pozadinaBoja.withValues(alpha: .9))),
+              Positioned(
+                right: 0,
+                child: ikona(Icons.phone_iphone, stigao ? t.tacno : t.tekst.withValues(alpha: .55), 52),
+              ),
+              Positioned(
+                left: 40 + x * 164,
+                top: 22 + 20 * (2 * x - 1) * (2 * x - 1),
+                child: Opacity(
+                  opacity: x < .05 || x > .95 ? 0 : 1,
+                  child: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(color: t.istaknut, shape: BoxShape.circle),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

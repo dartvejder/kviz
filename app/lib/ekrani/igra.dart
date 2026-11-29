@@ -297,12 +297,22 @@ class Cekaonica extends StatelessWidget {
                   style: t.naslov(velicina: 36, boja: t.istaknut, tezina: FontWeight.w800).copyWith(letterSpacing: 6),
                 ),
                 const SizedBox(height: 12),
-                if (s['nasumicna'] == true)
+                if (s['nasumicna'] == true) ...[
+                  if (ja['ime'] != null) ...[
+                    const Text('Tvoj nadimak u ovoj igri'),
+                    Text(
+                      '${ja['avatar'] ?? ''} ${ja['ime']}',
+                      style: t.naslov(velicina: 22, boja: t.istaknut, tezina: FontWeight.w800),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   const Text(
-                    'Brza igra sa nepoznatima: vidi se samo avatar i prvo slovo imena. '
+                    'Brza igra sa nepoznatima: svi igraju pod nadimkom, prava imena se ne vide. '
                     'Partiju pokreće moderator (ko je prvi čekao).',
                     textAlign: TextAlign.center,
-                  )
+                  ),
+                ]
                 else ...[
                   Builder(
                     builder: (c) => FilledButton.icon(
@@ -1504,15 +1514,15 @@ class Postolje extends StatelessWidget {
       final i = igraci[r];
       final mesto = mesta[r];
       final zlatno = mesto == 1;
-      final visina = switch (mesto) {
-        1 => 150.0,
-        2 => 124.0,
-        _ => 108.0,
+      // Visina = sadržaj + stepenik, pa se broj ne preliva ni uz veća slova na telefonu.
+      final stepenik = switch (mesto) {
+        1 => 42.0,
+        2 => 16.0,
+        _ => 0.0,
       };
       return Flexible(
         child: Container(
           width: 104,
-          height: visina,
           margin: const EdgeInsets.symmetric(horizontal: 4),
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
           decoration: BoxDecoration(
@@ -1528,14 +1538,20 @@ class Postolje extends StatelessWidget {
             style: t.tekstStil(velicina: 13, boja: zlatno ? t.naPrimarnoj : t.naPovrsini, tezina: FontWeight.w800),
             textAlign: TextAlign.center,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(_medalje[mesto] ?? '$mesto.', style: const TextStyle(fontSize: 20)),
                 Text(i['avatar'], style: const TextStyle(fontSize: 26)),
                 Text(i['ime'], maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text(
-                  '${i[poeni] ?? ''}',
-                  style: t.naslov(velicina: 17, boja: zlatno ? t.naPrimarnoj : t.naPovrsini, tezina: FontWeight.w800),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${i[poeni] ?? ''}',
+                    maxLines: 1,
+                    style: t.naslov(velicina: 17, boja: zlatno ? t.naPrimarnoj : t.naPovrsini, tezina: FontWeight.w800),
+                  ),
                 ),
+                SizedBox(height: stepenik),
               ],
             ),
           ),

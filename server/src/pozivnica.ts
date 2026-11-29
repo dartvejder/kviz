@@ -13,6 +13,32 @@ const OTISCI = [
 ];
 
 const PLAY = `https://play.google.com/store/apps/details?id=${PAKET}`;
+// Dok je igra u testiranju: Play prijava za testere (samo za mejlove sa spiska) i javni TestFlight link.
+const PLAY_TESTERI = `https://play.google.com/apps/testing/${PAKET}`;
+const TESTFLIGHT = "https://testflight.apple.com/join/wsu5cUPK";
+
+/** Uputstvo za instalaciju dok je igra u testiranju; telefon vidi samo svoj deo. */
+function instalacija(posle: string): string {
+  return `<div class="android">
+<p>Igra je još u testiranju. Ako je nemaš, pošalji svoj Gmail onome ko te pozvao da te doda među testere, pa:</p>
+<a class="dugme sporedno" href="${PLAY_TESTERI}">Postani tester</a>
+<a class="dugme sporedno" href="${PLAY}">Preuzmi sa Google Play-a</a>
+<p>${posle}</p>
+</div>
+<div class="ios">
+<p>Igra je još u testiranju preko Apple-ove aplikacije TestFlight. Dodirni dugme, instaliraj TestFlight pa Kviz.</p>
+<a class="dugme" href="${TESTFLIGHT}">Instaliraj preko TestFlight-a</a>
+<p>${posle}</p>
+</div>
+<div class="racunar"><p>Kviz se igra na telefonu. Otvori ovaj link na Android telefonu ili iPhone-u.</p></div>`;
+}
+
+const STIL_INSTALACIJE = `.android,.ios,.racunar{display:none}
+body.a .android,body.i .ios,body.r .racunar{display:block}`;
+
+// Uključi deo stranice za ovaj telefon i sakrij "Otvori u aplikaciji" van Androida.
+const SKRIPTA = `<script>var u=navigator.userAgent,a=/Android/i.test(u),i=/iPhone|iPad|iPod/i.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1);
+document.body.className=a?'a':i?'i':'r';if(!a){document.getElementById('otvori').style.display='none'}</script>`;
 
 const jsonOdgovor = (data: unknown) =>
   new Response(JSON.stringify(data), {
@@ -59,15 +85,15 @@ main{max-width:420px;padding:24px}
 a.dugme{display:block;background:#FFD34D;color:#0F1E6E;font-weight:700;font-size:18px;padding:16px;border-radius:16px;text-decoration:none;margin:12px 0}
 a.sporedno{background:transparent;color:#fff;border:2px solid #FFD34D}
 p{opacity:.85}
+${STIL_INSTALACIJE}
 </style></head><body><main>
 <h1>Pozvan si u kviz!</h1>
 <p>Kod sobe</p>
 <div class="kod">${kod}</div>
 <a class="dugme" id="otvori" href="${intent}">Otvori u aplikaciji</a>
-<a class="dugme sporedno" href="${PLAY}">Preuzmi za Android</a>
-<p>Na iPhone-u: otvori aplikaciju Kviz, klikni „Uđi kodom” i upiši kod.</p>
+${instalacija("Kad instaliraš, ponovo dodirni ovaj link, ili otvori Kviz, klikni „Uđi kodom” i upiši kod.")}
 </main>
-<script>if(!/Android/i.test(navigator.userAgent)){document.getElementById('otvori').style.display='none'}</script>
+${SKRIPTA}
 </body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
 }
@@ -88,14 +114,14 @@ main{max-width:420px;padding:24px}
 a.dugme{display:block;background:#FFD34D;color:#0F1E6E;font-weight:700;font-size:18px;padding:16px;border-radius:16px;text-decoration:none;margin:12px 0}
 a.sporedno{background:transparent;color:#fff;border:2px solid #FFD34D}
 p{opacity:.85}
+${STIL_INSTALACIJE}
 </style></head><body><main>
 <h1>Postani mi prijatelj u Kvizu!</h1>
 <p>Otvori link u aplikaciji Kviz opšte kulture i bićemo u istom krugu: zovemo se u igru i takmičimo na top listi.</p>
 <a class="dugme" id="otvori" href="${intent}">Otvori u aplikaciji</a>
-<a class="dugme sporedno" href="${PLAY}">Preuzmi za Android</a>
-<p>Na iPhone-u: instaliraj Kviz, pa ponovo dodirni ovaj link.</p>
+${instalacija("Kad instaliraš, ponovo dodirni ovaj link.")}
 </main>
-<script>if(!/Android/i.test(navigator.userAgent)){document.getElementById('otvori').style.display='none'}</script>
+${SKRIPTA}
 </body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
 }

@@ -68,9 +68,3 @@ export function tekstJutarnje(
     tekst: `Juče: ${krug.mesto}. mesto među prijateljima (${ukupno}), ${poeni}. Pobednik: ${krug.pobednik}. ${novi}`,
   };
 }
-
-/** U brzoj igri sa nepoznatima vidi se samo prvo slovo imena: "Marko" → "M.". */
-export function inicijal(ime: string): string {
-  const prvo = Array.from(ime.trim())[0] ?? "?";
-  return `${prvo.toLocaleUpperCase("sr")}.`;
-}

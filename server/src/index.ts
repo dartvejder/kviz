@@ -8,7 +8,8 @@ import { spisakTema, tema } from "./teme";
 import { banka } from "./pitanja";
 import { ispravanPushToken, jutarnjiPush, PLATFORME, pushIgracima, satUBeogradu, type PushEnv } from "./push";
 import { jutarnjiIzvestaji, posaljiIzvestaj, type IzvestajEnv, type Vrsta } from "./izvestaj";
-import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, inicijal, noviLicniKod, par } from "./krug";
+import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, noviLicniKod, par } from "./krug";
+import { nadimak } from "./nadimci";
 
 export { Soba } from "./soba";
 export { Red } from "./red";
@@ -426,7 +427,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     return json({ dodat: true, prijatelj: on });
   }
 
-  // Brza igra sa nepoznatima: POST čeka u redu (do 25 s) i vraća kod sobe ili null; DELETE odustaje.
+  // Brza igra sa nepoznatima: POST čeka u redu (do 12 s) i vraća kod sobe ili null; DELETE odustaje.
   if (put === "/api/brza" && (req.method === "POST" || req.method === "DELETE")) {
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
@@ -436,7 +437,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
   }
 
   // Zahtevi za prijateljstvo (posle brze igre): jedan po paru, zauvek. Primalac vidi samo avatar i
-  // prvo slovo imena dok ne prihvati.
+  // nadimak iz brze igre dok ne prihvati.
   if (put === "/api/zahtevi" && req.method === "POST") {
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
@@ -475,7 +476,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       ctx.waitUntil(
         pushIgracima(env, [kome], "pozivi", {
           naslov: "Zahtev za prijateljstvo",
-          tekst: `${ja.avatar} ${inicijal(ja.ime)} iz brze igre želi da ti bude prijatelj.`,
+          tekst: `${ja.avatar} ${nadimak(ja.id)} iz brze igre želi da ti bude prijatelj.`,
           podaci: { tip: "zahtev" },
           tag: `zahtev-${ja.id}`,
         }),
@@ -493,7 +494,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     )
       .bind(ja.id, ja.id)
       .all<{ id: string; ime: string; avatar: string; vreme: number }>();
-    return json({ lista: r.results.map((x) => ({ ...x, ime: inicijal(x.ime) })) });
+    return json({ lista: r.results.map((x) => ({ ...x, ime: nadimak(x.id) })) });
   }
   const zahtev = put.match(/^\/api\/zahtevi\/([\w-]{1,64})\/(prihvati|odbij)$/);
   if (zahtev && req.method === "POST") {

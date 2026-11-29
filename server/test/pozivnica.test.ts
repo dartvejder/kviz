@@ -22,6 +22,13 @@ describe("pozivnice", () => {
     const r = stranicaPozivnice("/i/k7qx2m")!;
     expect(await r.text()).toContain("K7QX2M");
   });
+  it("nov igrač dobija TestFlight i prijavu za Play testere", async () => {
+    for (const put of ["/i/k7qx2m", "/p/abcd2345"]) {
+      const t = await stranicaPozivnice(put)!.text();
+      expect(t).toContain("https://testflight.apple.com/join/wsu5cUPK");
+      expect(t).toContain("https://play.google.com/apps/testing/rs.kviz.app");
+    }
+  });
   it("loš kod nije stranica", () => {
     expect(stranicaPozivnice("/i/<b>xx")).toBeNull();
     expect(stranicaPozivnice("/i/IIIIII")).toBeNull();
