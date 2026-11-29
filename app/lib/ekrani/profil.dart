@@ -1,13 +1,16 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../main.dart';
+import '../nepoznati.dart';
 import '../tema.dart';
 import '../prijava.dart';
 import 'sacuvaj.dart';
 import 'statistika.dart';
 
-/// Ime i avatar; prvi put pravi nalog. Ovde je i "Obriši nalog".
+/// Ime, avatar i nadimak za brzu igru; prvi put pravi nalog. Ovde je i "Obriši nalog".
 class ProfilEkran extends StatefulWidget {
   const ProfilEkran({super.key, this.prvi = false});
   final bool prvi;
@@ -19,6 +22,11 @@ class _ProfilEkranState extends State<ProfilEkran> {
   late final _ime = TextEditingController(text: Api.i.nalog?.ime ?? '');
   late String _avatar = Api.i.nalog?.avatar ?? avatari.first;
   bool _radim = false;
+
+  /// Nadimak za brzu igru (nepoznati vide samo njega); novi igrač dobija nasumičan predlog.
+  late String _nadimak = Api.i.nalog == null
+      ? '${pridevi[Random().nextInt(pridevi.length)]} ${zivotinje[Random().nextInt(zivotinje.length)]}'
+      : mojNadimak();
   late final Future<bool> _prijava = Prijava.dostupna();
 
   Future<void> _sacuvaj() async {
@@ -26,6 +34,7 @@ class _ProfilEkranState extends State<ProfilEkran> {
     setState(() => _radim = true);
     try {
       await Api.i.postaviIgraca(_ime.text.trim(), _avatar);
+      if (Api.i.nalog!.nadimak != _nadimak) await Api.i.postaviNadimak(_nadimak);
       if (!mounted) return;
       if (widget.prvi) {
         Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PocetnaEkran()));
@@ -123,6 +132,17 @@ class _ProfilEkranState extends State<ProfilEkran> {
                       ),
                     ),
                 ],
+              ),
+              const SizedBox(height: 24),
+              Text('Nadimak za igru sa nepoznatima', style: t.tekstStil(velicina: 16)),
+              const SizedBox(height: 4),
+              Text(objasnjenjeNadimka, style: t.tekstStil(velicina: 13, tezina: FontWeight.w500)),
+              const SizedBox(height: 12),
+              BiracNadimka(
+                key: const Key('profil-nadimak'),
+                pocetni: _nadimak,
+                avatar: _avatar,
+                promena: (n) => setState(() => _nadimak = n),
               ),
               const SizedBox(height: 24),
               FilledButton(onPressed: _radim ? null : _sacuvaj, child: Text(widget.prvi ? 'Kreni' : 'Sačuvaj')),

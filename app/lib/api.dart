@@ -53,6 +53,9 @@ class Nalog {
   String ime;
   String avatar;
 
+  /// Nadimak za brzu igru sa nepoznatima, izabran sa liste (null dok ga ne izabere).
+  String? nadimak;
+
   /// Google/Apple nalozi koji čuvaju ovaj Kviz nalog (prazno = nije sačuvan).
   List<String> prijave;
   String get auth => 'Bearer $id.$token';
@@ -74,7 +77,7 @@ class Api {
       ime: p.getString('ime') ?? '',
       avatar: p.getString('avatar') ?? avatari.first,
       prijave: p.getStringList('prijave'),
-    );
+    )..nadimak = p.getString('nadimak');
     return nalog;
   }
 
@@ -85,6 +88,8 @@ class Api {
     await p.setString('ime', n.ime);
     await p.setString('avatar', n.avatar);
     await p.setStringList('prijave', n.prijave);
+    final nad = n.nadimak;
+    if (nad != null) await p.setString('nadimak', nad);
   }
 
   /// Ime je sakriveno posle prijava drugih igrača; igrač treba da izabere novo.
@@ -112,7 +117,8 @@ class Api {
     n
       ..ime = r['ime'] as String? ?? n.ime
       ..avatar = r['avatar'] as String? ?? n.avatar
-      ..prijave = ((r['prijave'] as List?) ?? const []).cast<String>();
+      ..prijave = ((r['prijave'] as List?) ?? const []).cast<String>()
+      ..nadimak = r['nadimak'] as String? ?? n.nadimak;
     await _sacuvaj(n);
   }
 
@@ -186,6 +192,19 @@ class Api {
     }
     await _sacuvaj(nalog!);
     return nalog!;
+  }
+
+  /// Nadimak za brzu igru (samo sa liste); server ga pamti i prikazuje nepoznatima.
+  Future<void> postaviNadimak(String nadimak) async {
+    final r = _json(
+      await http.put(
+        Uri.parse('$server/api/igraci/ja/nadimak'),
+        headers: _zaglavlja,
+        body: jsonEncode({'nadimak': nadimak}),
+      ),
+    );
+    nalog!.nadimak = r['nadimak'] as String;
+    await _sacuvaj(nalog!);
   }
 
   Future<void> obrisiNalog() async {
