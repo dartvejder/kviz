@@ -11,6 +11,7 @@ routes = [
   { pattern = "kviz.dartchat.trade/api/*", zone_name = "dartchat.trade" },
   { pattern = "kviz.dartchat.trade/ws/*", zone_name = "dartchat.trade" },
   { pattern = "kviz.dartchat.trade/i/*", zone_name = "dartchat.trade" },
+  { pattern = "kviz.dartchat.trade/p/*", zone_name = "dartchat.trade" },
   { pattern = "kviz.dartchat.trade/.well-known/*", zone_name = "dartchat.trade" }
 ]
 
