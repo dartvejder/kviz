@@ -1,5 +1,5 @@
 // Čista logika igre, bez Cloudflare API-ja, da može da se testira.
-import { inicijal } from "./krug";
+import { nadimak } from "./nadimci";
 
 export const BODOVI = { tacan: 3, najbrzi: 1, netacan: -1 } as const;
 
@@ -31,6 +31,8 @@ export const PODRAZUMEVANE_OPCIJE: Opcije = {
 export interface Igrac {
   id: string;
   ime: string;
+  /** Brza igra sa nepoznatima: nadimak sa liste, jedinstven u sobi (pravo ime se ne prikazuje). */
+  nadimak?: string;
   avatar: string;
   spreman: boolean;
   uIgri: boolean; // igra trenutnu partiju (kasnilci čekaju revanš)
@@ -97,7 +99,7 @@ export interface Stanje {
   sledeca?: string;
   /** Dnevni izazov: dan "2026-11-20" (beogradsko vreme); samo tvorac igra. */
   izazov?: string;
-  /** Brza igra sa nepoznatima: vidi se samo avatar i prvo slovo imena, partija ne pravi prijateljstvo. */
+  /** Brza igra sa nepoznatima: vidi se samo avatar i nadimak sa liste, partija ne pravi prijateljstvo. */
   nasumicna?: boolean;
 }
 
@@ -239,7 +241,7 @@ export function pregledSobe(s: Stanje, igracId: string, zivotSobe: number) {
     kod: s.kod,
     faza: s.faza === "cekaonica" ? "cekaonica" : s.faza === "kraj" ? "kraj" : "igra",
     igraca: s.igraci.length,
-    moderator: moderator ? (s.nasumicna ? inicijal(moderator.ime) : moderator.ime) : null,
+    moderator: moderator ? (s.nasumicna ? (moderator.nadimak ?? nadimak(moderator.id)) : moderator.ime) : null,
     moderatorId: s.moderatorId || null,
     nasumicna: !!s.nasumicna,
     ja: s.igraci.some((i) => i.id === igracId),

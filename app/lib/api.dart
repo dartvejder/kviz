@@ -356,7 +356,7 @@ class Api {
     return r['poruka'] as String? ?? 'Zahtev je već poslat.';
   }
 
-  /// Zahtevi za prijateljstvo koji čekaju mene: id, ime (samo prvo slovo), avatar.
+  /// Zahtevi za prijateljstvo koji čekaju mene: id, ime (nadimak iz brze igre), avatar.
   Future<List<Map<String, dynamic>>> zahtevi() async {
     final r = _json(await http.get(Uri.parse('$server/api/zahtevi'), headers: _zaglavlja));
     return (r['lista'] as List).cast<Map<String, dynamic>>();

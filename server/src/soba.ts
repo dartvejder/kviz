@@ -31,7 +31,7 @@ import { banka } from "./pitanja";
 import type { Uspeh } from "./banka";
 import { nizDana } from "./period";
 import { pushIgracima } from "./push";
-import { inicijal } from "./krug";
+import { nadimak } from "./nadimci";
 import { NAJVISE_NASUMICNA } from "./red";
 
 /** Pauza posle otkrivanja odgovora; starije sobe nemaju opciju pa važi 5 s. */
@@ -121,6 +121,7 @@ export class Soba extends DurableObject<Env> {
           if (blok) return new Response("ne možeš u ovu sobu", { status: 403 });
         }
         igrac = { id, ime, avatar, spreman: false, uIgri: false, poeni: 0, tacnih: 0 };
+        if (s.nasumicna) igrac.nadimak = nadimak(id, s.igraci.map((i) => i.nadimak ?? ""));
         s.igraci.push(igrac);
         await this.javiModeratoru(s, igrac);
       } else {
@@ -555,8 +556,8 @@ export class Soba extends DurableObject<Env> {
       prozivkaDo: s.prozivkaDo,
       igraci: s.igraci.map((i: Igrac) => ({
         ...i,
-        // Nepoznati vide samo avatar i prvo slovo imena.
-        ...(s.nasumicna ? { ime: inicijal(i.ime) } : {}),
+        // Nepoznati vide samo avatar i nadimak sa liste, nikad pravo ime.
+        ...(s.nasumicna ? { ime: i.nadimak ?? nadimak(i.id) } : {}),
         povezan: povezani.has(i.id),
         odgovorio: i.id in s.odgovori,
       })),
