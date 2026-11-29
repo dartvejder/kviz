@@ -273,3 +273,9 @@ CREATE TABLE IF NOT EXISTS odlozeni (
   put TEXT NOT NULL,
   vreme INTEGER NOT NULL
 ) WITHOUT ROWID;
+
+-- Pitanja dnevnog izazova, upisana prvi put u danu (da ih prijava tokom dana ne promeni).
+CREATE TABLE IF NOT EXISTS izazov_pitanja (
+  dan TEXT PRIMARY KEY,
+  pitanja TEXT NOT NULL
+);
