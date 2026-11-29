@@ -214,7 +214,7 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Igram i sa nepoznatima'),
             subtitle: const Text(
-              'Isto kao prekidač na početnom ekranu. Vide se samo avatar i prvo slovo imena, '
+              'Isto kao prekidač na početnom ekranu. Igra se pod nadimkom (npr. Brzi Soko), pravo ime se ne vidi, '
               'a prijatelji postajete tek kad oboje prihvatite zahtev.',
             ),
             value: Nepoznati.i.ukljuceno,

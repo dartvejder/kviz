@@ -297,12 +297,22 @@ class Cekaonica extends StatelessWidget {
                   style: t.naslov(velicina: 36, boja: t.istaknut, tezina: FontWeight.w800).copyWith(letterSpacing: 6),
                 ),
                 const SizedBox(height: 12),
-                if (s['nasumicna'] == true)
+                if (s['nasumicna'] == true) ...[
+                  if (ja['ime'] != null) ...[
+                    const Text('Tvoj nadimak u ovoj igri'),
+                    Text(
+                      '${ja['avatar'] ?? ''} ${ja['ime']}',
+                      style: t.naslov(velicina: 22, boja: t.istaknut, tezina: FontWeight.w800),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   const Text(
-                    'Brza igra sa nepoznatima: vidi se samo avatar i prvo slovo imena. '
+                    'Brza igra sa nepoznatima: svi igraju pod nadimkom, prava imena se ne vide. '
                     'Partiju pokreće moderator (ko je prvi čekao).',
                     textAlign: TextAlign.center,
-                  )
+                  ),
+                ]
                 else ...[
                   Builder(
                     builder: (c) => FilledButton.icon(
