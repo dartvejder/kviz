@@ -130,9 +130,16 @@ describe("pregled sobe", () => {
       { id: "a", ime: "Ana", avatar: "🦊", spreman: false, uIgri: true, poeni: 0, tacnih: 0 },
       { id: "b", ime: "Bojan", avatar: "🐼", spreman: false, uIgri: true, poeni: 0, tacnih: 0 },
     ];
-    expect(pregledSobe(s, "b", 10)).toEqual({ kod: "K7QX2M", faza: "cekaonica", igraca: 2, moderator: "Ana", moderatorId: "a", ja: true, istice: 1010 });
+    expect(pregledSobe(s, "b", 10)).toEqual({ kod: "K7QX2M", faza: "cekaonica", igraca: 2, moderator: "Ana", moderatorId: "a", nasumicna: false, ja: true, istice: 1010 });
     s.faza = "otkriveno";
     expect(pregledSobe(s, "x", 10)).toMatchObject({ faza: "igra", ja: false });
+  });
+  it("u brzoj igri sa nepoznatima moderator se vidi samo po prvom slovu", async () => {
+    const { novoStanje, pregledSobe } = await import("../src/igra");
+    const s = novoStanje("K7QX2M", "a", 1000);
+    s.nasumicna = true;
+    s.igraci = [{ id: "a", ime: "šime", avatar: "🦊", spreman: false, uIgri: true, poeni: 0, tacnih: 0 }];
+    expect(pregledSobe(s, "a", 10)).toMatchObject({ moderator: "Š.", nasumicna: true });
   });
 });
 

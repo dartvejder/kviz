@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../api.dart';
+import '../nepoznati.dart';
 import '../obavestenja.dart';
 import 'prijatelji.dart';
 import 'profil.dart';
@@ -196,6 +197,19 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
             value: Push.i.pozivi,
             onChanged: (v) async {
               await Push.i.postaviPozive(v);
+              setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Igram i sa nepoznatima'),
+            subtitle: const Text(
+              'Na početnom ekranu dugme „Brza igra sa nepoznatima“. Vide se samo avatar i prvo slovo imena, '
+              'a prijatelji postajete tek kad oboje prihvatite zahtev.',
+            ),
+            value: Nepoznati.i.ukljuceno,
+            onChanged: (v) async {
+              await Nepoznati.i.postavi(v);
               setState(() {});
             },
           ),

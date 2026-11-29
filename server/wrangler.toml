@@ -19,9 +19,18 @@ routes = [
 name = "SOBA"
 class_name = "Soba"
 
+# Red čekanja za brzu igru sa nepoznatima (jedan objekat za sve).
+[[durable_objects.bindings]]
+name = "RED"
+class_name = "Red"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Soba"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Red"]
 
 [[d1_databases]]
 binding = "DB"
