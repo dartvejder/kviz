@@ -487,9 +487,27 @@ export class Soba extends DurableObject<Env> {
   }
 
   /** Ista pitanja za sve tog dana: redosled po otisku id-a i dana (bez baze). */
-  private pitanjaIzazova(dan: string, broj: number) {
+  /**
+   * Pitanja dnevnog izazova: ista za sve tog dana. Prvi put u danu se biraju bez sumnjivih
+   * pitanja i upisuju u izazov_pitanja, pa nova prijava tokom dana ne menja izazov.
+   */
+  private async pitanjaIzazova(dan: string, broj: number) {
     const k = Math.floor(seme(`pitanja-${dan}`)() * 1_000_000) + 1;
-    return banka.izazov(k, broj);
+    const db = this.env.DB;
+    const upisano = await db.prepare("SELECT pitanja FROM izazov_pitanja WHERE dan = ?").bind(dan).first<{ pitanja: string }>();
+    if (upisano) {
+      return (JSON.parse(upisano.pitanja) as number[]).map((id) => banka.poId.get(id)).filter((z) => !!z).map((z) => uRed(z!));
+    }
+    // Dan kad je ovo uvedeno: ko je već igrao, igrao je stari izbor; ostaje isti za sve.
+    const vecIgran = await db.prepare("SELECT 1 AS da FROM izazov WHERE dan = ? AND kraj > 0 LIMIT 1").bind(dan).first();
+    const pitanja = banka.izazov(k, broj, vecIgran ? new Set() : await sumnjivaPitanja(this.env));
+    await db
+      .prepare("INSERT OR IGNORE INTO izazov_pitanja (dan, pitanja) VALUES (?, ?)")
+      .bind(dan, JSON.stringify(pitanja.map((p) => p.id)))
+      .run();
+    const r = await db.prepare("SELECT pitanja FROM izazov_pitanja WHERE dan = ?").bind(dan).first<{ pitanja: string }>();
+    const ids = r ? (JSON.parse(r.pitanja) as number[]) : pitanja.map((p) => p.id);
+    return ids.map((id) => banka.poId.get(id)).filter((z) => !!z).map((z) => uRed(z!));
   }
 
   private async izaberiPitanja(igraci: string[], oblasti: string[], broj: number, tezina: Tezina) {
@@ -505,7 +523,7 @@ export class Soba extends DurableObject<Env> {
       for (const red of r.results) vidjeno.add(red.pitanje_id);
     }
     const uspeh = tezina === "sve" ? new Map() : await uspehPitanja(this.env);
-    return banka.izaberi(oblasti, broj, tezina, vidjeno, uspeh);
+    return banka.izaberi(oblasti, broj, tezina, vidjeno, uspeh, Math.random, await sumnjivaPitanja(this.env));
   }
 
   private async sledece(s: Stanje) {
@@ -790,6 +808,31 @@ export class Soba extends DurableObject<Env> {
 // Uspeh po pitanju (težina) se menja sporo: pamti se nekoliko minuta po izolatu,
 // da svaka partija sa izabranom težinom ne čita celu tabelu pitanja_stat.
 let uspehKes: { do: number; uspeh: Uspeh } | null = null;
+let sumnjivaKes: { do: number; ids: Set<number> } | null = null;
+
+/**
+ * Sumnjiva pitanja: na bar 8 odgovora tačno je manje od 8% (gore od nasumičnog, verovatno je
+ * tačan odgovor pogrešan), ili je otvorena prijava od igrača sa bar 3 partije. Keš 10 minuta.
+ */
+export async function sumnjivaPitanja(env: Env): Promise<Set<number>> {
+  if (sumnjivaKes && Date.now() < sumnjivaKes.do) return sumnjivaKes.ids;
+  try {
+    const [stat, prijave] = await env.DB.batch([
+      env.DB.prepare("SELECT pitanje_id AS id FROM pitanja_stat WHERE ukupno >= 8 AND tacnih * 100 < ukupno * 8"),
+      env.DB.prepare(
+        `SELECT DISTINCT p.pitanje_id AS id FROM prijave p
+         WHERE NOT EXISTS (SELECT 1 FROM odluke_prijava o WHERE o.vrsta = 'pitanje' AND o.cilj = CAST(p.pitanje_id AS TEXT) AND o.prijavio = p.igrac_id)
+           AND (SELECT COUNT(*) FROM rezultati r WHERE r.igrac_id = p.igrac_id) >= 3`,
+      ),
+    ]);
+    const ids = new Set([...stat.results, ...prijave.results].map((r) => (r as { id: number }).id));
+    sumnjivaKes = { do: Date.now() + 10 * 60 * 1000, ids };
+    return ids;
+  } catch {
+    return new Set();
+  }
+}
+
 async function uspehPitanja(env: Env): Promise<Uspeh> {
   if (uspehKes && Date.now() < uspehKes.do) return uspehKes.uspeh;
   const r = await env.DB.prepare("SELECT pitanje_id, tacnih, ukupno FROM pitanja_stat WHERE ukupno >= 5").all<{
