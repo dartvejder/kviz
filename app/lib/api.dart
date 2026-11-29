@@ -251,8 +251,21 @@ class Api {
 
   /// Prijavljuje (ili odjavljuje) push ključ ovog telefona za jutarnju poruku izazova.
   /// [izazov] i [pozivi]: koje vrste pusha igrač želi (jutarnji rezultat, pozivi i ulazak u sobu).
-  Future<void> pushKljuc(String token, String platforma, {bool odjavi = false, bool? izazov, bool? pozivi}) async {
-    final telo = jsonEncode({'token': token, 'platforma': platforma, 'izazov': ?izazov, 'pozivi': ?pozivi});
+  Future<void> pushKljuc(
+    String token,
+    String platforma, {
+    bool odjavi = false,
+    bool? izazov,
+    bool? pozivi,
+    bool? vece,
+  }) async {
+    final telo = jsonEncode({
+      'token': token,
+      'platforma': platforma,
+      'izazov': ?izazov,
+      'pozivi': ?pozivi,
+      'vece': ?vece,
+    });
     final u = Uri.parse('$server/api/push');
     _json(
       odjavi
@@ -425,17 +438,34 @@ class Api {
     return r['kod'] as String?;
   }
 
+  /// Igra protiv senke (snimljena partija drugog igrača): kod sobe i ko je senka ({ime, avatar}).
+  /// null ako još nema snimljenih partija.
+  Future<(String, Map<String, dynamic>)?> senka() async {
+    final r = await http.post(Uri.parse('$server/api/senka'), headers: _zaglavlja);
+    if (r.statusCode == 404) return null;
+    final m = _json(r);
+    return (m['kod'] as String, (m['senka'] as Map).cast<String, dynamic>());
+  }
+
+  /// Nedavni igrači iz brze igre (7 dana) koji mi nisu prijatelji: id, ime (nadimak), avatar,
+  /// poslednja, partija, zahtev (null = nije poslat, 0 čeka, 1 prihvaćen, 2 odbijen).
+  Future<List<Map<String, dynamic>>> nedavni() async {
+    final r = _json(await http.get(Uri.parse('$server/api/nedavni'), headers: _zaglavlja));
+    return (r['lista'] as List).cast<Map<String, dynamic>>();
+  }
+
   Future<void> odustaniBrza() async {
     _json(await http.delete(Uri.parse('$server/api/brza'), headers: _zaglavlja));
   }
 
-  /// Zahtev za prijateljstvo igraču [kome] iz sobe [kod] (brza igra). Vraća poruku za korisnika.
-  Future<String> posaljiZahtev(String kod, String kome) async {
+  /// Zahtev za prijateljstvo igraču [kome] iz sobe [kod] (brza igra), ili sa liste nedavnih
+  /// igrača (bez koda). Vraća poruku za korisnika.
+  Future<String> posaljiZahtev(String? kod, String kome) async {
     final r = _json(
       await http.post(
         Uri.parse('$server/api/zahtevi'),
         headers: _zaglavlja,
-        body: jsonEncode({'kod': kod, 'kome': kome}),
+        body: jsonEncode({'kod': ?kod, 'kome': kome}),
       ),
     );
     if (r['prijatelji'] == true) return 'I on je tebi poslao zahtev: sada ste prijatelji!';

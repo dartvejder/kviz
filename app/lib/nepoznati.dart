@@ -94,39 +94,40 @@ class _BiracNadimkaState extends State<BiracNadimka> {
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
         ),
+        const SizedBox(height: 16),
+        // Jedno ispod drugog, cela širina: duži pridevi ("Snalažljivi") staju bez skraćivanja.
+        DropdownButtonFormField<String>(
+          key: ValueKey('nadimak-pridev-$_kljuc'),
+          initialValue: _pridev,
+          isExpanded: true,
+          menuMaxHeight: 360,
+          decoration: const InputDecoration(
+            labelText: 'Kakav si',
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          ),
+          items: [for (final p in pridevi) DropdownMenuItem(value: p, child: Text(p))],
+          onChanged: (v) {
+            setState(() => _pridev = v!);
+            _javi();
+          },
+        ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                key: ValueKey('nadimak-pridev-$_kljuc'),
-                initialValue: _pridev,
-                isExpanded: true,
-                menuMaxHeight: 360,
-                decoration: const InputDecoration(labelText: 'Kakav', border: OutlineInputBorder()),
-                items: [for (final p in pridevi) DropdownMenuItem(value: p, child: Text(p))],
-                onChanged: (v) {
-                  setState(() => _pridev = v!);
-                  _javi();
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                key: ValueKey('nadimak-zivotinja-$_kljuc'),
-                initialValue: _zivotinja,
-                isExpanded: true,
-                menuMaxHeight: 360,
-                decoration: const InputDecoration(labelText: 'Ko', border: OutlineInputBorder()),
-                items: [for (final z in zivotinje) DropdownMenuItem(value: z, child: Text(z))],
-                onChanged: (v) {
-                  setState(() => _zivotinja = v!);
-                  _javi();
-                },
-              ),
-            ),
-          ],
+        DropdownButtonFormField<String>(
+          key: ValueKey('nadimak-zivotinja-$_kljuc'),
+          initialValue: _zivotinja,
+          isExpanded: true,
+          menuMaxHeight: 360,
+          decoration: const InputDecoration(
+            labelText: 'Ko si',
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          ),
+          items: [for (final z in zivotinje) DropdownMenuItem(value: z, child: Text(z))],
+          onChanged: (v) {
+            setState(() => _zivotinja = v!);
+            _javi();
+          },
         ),
         const SizedBox(height: 4),
         TextButton.icon(
@@ -158,7 +159,10 @@ Future<bool> izaberiNadimak(BuildContext context, {bool prviPut = false}) async 
     barrierDismissible: !prviPut,
     builder: (c) => AlertDialog(
       title: Text(prviPut ? 'Izaberi svoj nadimak' : 'Nadimak za brzu igru'),
-      content: SingleChildScrollView(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -171,6 +175,7 @@ Future<bool> izaberiNadimak(BuildContext context, {bool prviPut = false}) async 
               const Text('Možeš da ga promeniš kad god hoćeš u Podešavanjima.'),
             ],
           ],
+        ),
         ),
       ),
       actions: [
@@ -193,9 +198,78 @@ Future<bool> izaberiNadimak(BuildContext context, {bool prviPut = false}) async 
   }
 }
 
-/// Traži protivnike do oko minut (dijalog sa "Odustani"); vraća kod sobe ili null.
-Future<String?> nadjiProtivnike(BuildContext context) async {
+/// Prvi ulazak u brzu igru: objašnjenje, pristanak i izbor nadimka u jednom koraku.
+/// Vraća true ako je igrač pristao (opcija "Igram i sa nepoznatima" se tada uključuje).
+Future<bool> pristaniNaBrzu(BuildContext context) async {
+  if (Nepoznati.i.ukljuceno && Api.i.nalog?.nadimak != null) return true;
+  var izbor = mojNadimak();
+  if (Api.i.nalog?.nadimak == null) {
+    final r = Random();
+    izbor = '${pridevi[r.nextInt(pridevi.length)]} ${zivotinje[r.nextInt(zivotinje.length)]}';
+  }
+  final da = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Brza igra sa nepoznatima'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Spajamo te sa igračima koji upravo traže partiju (2 do 6 igrača, 10 pitanja). '
+                'Oni vide samo tvoj avatar i nadimak, nikad tvoje ime. Ako niko nije na mreži, '
+                'igraš protiv senke: snimljene partije pravog igrača na istim pitanjima.',
+              ),
+              const SizedBox(height: 16),
+              BiracNadimka(pocetni: izbor, avatar: Api.i.nalog?.avatar, promena: (n) => izbor = n),
+              const SizedBox(height: 4),
+              const Text('Nadimak i ovu opciju menjaš u Podešavanjima.', style: TextStyle(fontSize: 13)),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Ne sada')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Igraj')),
+      ],
+    ),
+  );
+  if (da != true) return false;
+  try {
+    if (Api.i.nalog?.nadimak != izbor) await Api.i.postaviNadimak(izbor);
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nadimak nije sačuvan. Proveri internet i probaj ponovo.')),
+      );
+    }
+    return false;
+  }
+  await Nepoznati.i.postavi(true);
+  return true;
+}
+
+/// Ishod traženja protivnika: kod sobe (sa ljudima ili protiv senke), ili predlog da igra sam.
+class IshodBrze {
+  const IshodBrze({this.kod, this.senka, this.sam = false});
+  final String? kod;
+
+  /// Igra protiv senke: {ime, avatar}.
+  final Map<String, dynamic>? senka;
+
+  /// Igrač je izabrao "Igraj sam".
+  final bool sam;
+}
+
+/// Traži protivnike do oko minut (dijalog sa "Ne čekaj" i "Odustani"). Ako niko ne stigne,
+/// nudi igru protiv senke ili igru sam. Vraća null kad igrač odustane.
+Future<IshodBrze?> nadjiProtivnike(BuildContext context) async {
   var odustao = false;
+  var nestrpljiv = false;
   String? kod;
   Object? greska;
   final dijalog = showDialog<void>(
@@ -224,6 +298,15 @@ Future<String?> nadjiProtivnike(BuildContext context) async {
           },
           child: const Text('Odustani'),
         ),
+        TextButton(
+          key: const Key('brza-ne-cekaj'),
+          onPressed: () {
+            nestrpljiv = true;
+            Api.i.odustaniBrza().ignore();
+            Navigator.pop(c);
+          },
+          child: const Text('Ne čekaj, igraj odmah'),
+        ),
       ],
     ),
   );
@@ -231,9 +314,11 @@ Future<String?> nadjiProtivnike(BuildContext context) async {
   // Prekid veze (mobilna mreža, promena Wi-Fi) ne prekida traženje: pokušava ponovo do isteka minuta.
   // Ako nijedan pokušaj ne uspe, igrač dobija razumljivu poruku umesto tehničke greške.
   var uspeo = false;
-  while (!odustao && kod == null && DateTime.now().isBefore(kraj)) {
+  while (!odustao && !nestrpljiv && kod == null && DateTime.now().isBefore(kraj)) {
     try {
-      kod = await Api.i.brza();
+      final k = await Api.i.brza();
+      if (odustao || nestrpljiv) break;
+      kod = k;
       uspeo = true;
     } on GreskaServera catch (e) {
       greska = e;
@@ -245,20 +330,41 @@ Future<String?> nadjiProtivnike(BuildContext context) async {
   }
   if (uspeo && greska is String) greska = null;
   if (odustao) return null;
-  if (context.mounted) Navigator.of(context).pop();
+  if (!nestrpljiv && context.mounted) Navigator.of(context).pop();
   await dijalog;
-  if (kod == null) {
-    // Bez protivnika: skloni se iz reda da te ne spoji kad već odeš.
-    Api.i.odustaniBrza().ignore();
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            greska != null ? '$greska' : 'Trenutno nema protivnika. Probaj ponovo malo kasnije ili vežbaj sam.',
-          ),
-        ),
-      );
-    }
+  if (kod != null) return IshodBrze(kod: kod);
+  // Bez protivnika: skloni se iz reda da te ne spoji kad već odeš.
+  Api.i.odustaniBrza().ignore();
+  if (greska != null) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$greska')));
+    return null;
   }
-  return kod;
+  if (!context.mounted) return null;
+  // Niko nije na mreži (ili igrač ne želi da čeka): senka ili igra sam.
+  final izbor = nestrpljiv
+      ? 'senka'
+      : await showDialog<String>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Trenutno nema nikog na mreži'),
+            content: const Text(
+              'Igraj protiv senke: to je snimljena partija pravog igrača na istim pitanjima. '
+              'Vidiš kad je odgovorio i ko je bio brži, kao da je tu.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, 'sam'), child: const Text('Igraj sam')),
+              FilledButton(onPressed: () => Navigator.pop(c, 'senka'), child: const Text('Igraj protiv senke')),
+            ],
+          ),
+        );
+  if (izbor == 'sam') return const IshodBrze(sam: true);
+  if (izbor != 'senka') return null;
+  try {
+    final s = await Api.i.senka();
+    if (s == null) return const IshodBrze(sam: true);
+    return IshodBrze(kod: s.$1, senka: s.$2);
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    return null;
+  }
 }

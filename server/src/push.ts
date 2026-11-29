@@ -270,3 +270,36 @@ export async function jutarnjiPush(env: PushEnv, sad = Date.now(), f: typeof fet
   console.log(`Jutarnji push za ${dan}: poslato ${ishod.poslato}, nevažećih ključeva ${ishod.nevazecih}.`);
   return ishod;
 }
+
+/**
+ * "Kviz veče" u 20:00: poziv u brzu igru da se igrači nađu u isto vreme dok ih je malo.
+ * Ide onima koji su igrali u poslednje dve nedelje i nisu isključili ovu vrstu (vrsta 'vece').
+ */
+export async function vecernjiPush(env: PushEnv, sad = Date.now(), f: typeof fetch = fetch): Promise<{ poslato: number; nevazecih: number }> {
+  if (!env.FCM_SERVIS) return { poslato: 0, nevazecih: 0 };
+  const sv = JSON.parse(env.FCM_SERVIS) as Servis;
+  const r = await env.DB.prepare(
+    `SELECT token, igrac_id FROM push_kljucevi
+     WHERE igrac_id IN (SELECT igrac_id FROM rezultati WHERE kraj > ?)
+       AND igrac_id NOT IN (SELECT igrac_id FROM push_iskljuceno WHERE vrsta = 'vece')
+       AND igrac_id NOT IN (SELECT igrac_id FROM zabrane)`,
+  )
+    .bind(sad - 14 * 24 * 60 * 60 * 1000)
+    .all<{ token: string; igrac_id: string }>();
+  if (!r.results.length) return { poslato: 0, nevazecih: 0 };
+  const ishod = await posaljiSvima(
+    env,
+    sv,
+    r.results,
+    () => ({
+      naslov: "Kviz veče počinje 🎯",
+      tekst: "Sad su svi na brzoj igri. Uđi i odmeri znanje sa drugima!",
+      podaci: { tip: "vece" },
+      kanal: "izazov",
+      tag: "vece",
+    }),
+    f,
+  );
+  console.log(`Kviz veče: poslato ${ishod.poslato}, nevažećih ključeva ${ishod.nevazecih}.`);
+  return ishod;
+}

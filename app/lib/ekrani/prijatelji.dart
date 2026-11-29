@@ -72,6 +72,12 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
               label: const Text('Dodaj prijatelja (pošalji link)'),
             ),
           );
+          final nedavni = TextButton.icon(
+            key: const Key('nedavni-igraci'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NedavniEkran())),
+            icon: const Icon(Icons.history),
+            label: const Text('Nedavni igrači iz brze igre'),
+          );
           if (lista.isEmpty) {
             return Center(
               child: Padding(
@@ -87,6 +93,7 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
                     ),
                     const SizedBox(height: 12),
                     dodaj,
+                    nedavni,
                   ],
                 ),
               ),
@@ -102,7 +109,7 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
                   style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w500),
                 ),
               ),
-              dodaj,
+              Wrap(alignment: WrapAlignment.center, children: [dodaj, nedavni]),
               Expanded(
                 child: ListaPrijatelja(
                   lista: lista,
@@ -417,6 +424,108 @@ class _RaskidiEkranState extends State<RaskidiEkran> {
                   ),
                 ),
             ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Nedavni igrači iz brze igre (poslednjih 7 dana) koji ti još nisu prijatelji: avatar i nadimak,
+/// i dugme "Pošalji zahtev". Prijatelji postajete kad on prihvati.
+class NedavniEkran extends StatefulWidget {
+  const NedavniEkran({super.key});
+  @override
+  State<NedavniEkran> createState() => _NedavniEkranState();
+}
+
+class _NedavniEkranState extends State<NedavniEkran> {
+  late Future<List<Map<String, dynamic>>> _lista = Api.i.nedavni();
+  final Set<String> _poslato = {};
+
+  Future<void> _posalji(Map<String, dynamic> p) async {
+    final poruke = ScaffoldMessenger.of(context);
+    try {
+      final poruka = await Api.i.posaljiZahtev(null, p['id'] as String);
+      setState(() => _poslato.add(p['id'] as String));
+      poruke.showSnackBar(SnackBar(content: Text(poruka)));
+    } on Exception catch (e) {
+      poruke.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  String _kada(int ms) {
+    final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(ms));
+    if (d.inHours < 1) return 'malopre';
+    if (d.inHours < 24) return 'pre ${d.inHours} h';
+    return d.inDays == 1 ? 'juče' : 'pre ${d.inDays} dana';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return KvizEkran(
+      tema: t,
+      naslov: 'Nedavni igrači',
+      body: FutureBuilder(
+        future: _lista,
+        builder: (context, snap) {
+          if (snap.hasError) return Center(child: Text('${snap.error}'));
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          final lista = snap.data!;
+          if (lista.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Ovde su igrači iz brze igre sa kojima si igrao u poslednjih 7 dana, a još vam nisu prijatelji. '
+                  'Za sada ih nema.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
+          return RefreshIndicator(
+            onRefresh: () async {
+              setState(() => _lista = Api.i.nedavni());
+              await _lista;
+            },
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  'Igrači iz brze igre u poslednjih 7 dana. Vidiš samo nadimak; pravo ime vidiš kad prihvati zahtev.',
+                  textAlign: TextAlign.center,
+                  style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w500),
+                ),
+                const SizedBox(height: 12),
+                for (final p in lista)
+                  RedTeme(
+                    child: Row(
+                      children: [
+                        Text(p['avatar'] as String, style: const TextStyle(fontSize: 26)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(p['ime'] as String, style: t.naslov(velicina: 16, tezina: FontWeight.w700)),
+                              Text(
+                                '${p['partija']} ${(p['partija'] as int) == 1 ? 'partija' : 'partije'} · ${_kada(p['poslednja'] as int)}',
+                                style: t.tekstStil(velicina: 12.5, tezina: FontWeight.w500),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (p['zahtev'] != null || _poslato.contains(p['id']))
+                          Text('Zahtev poslat', style: t.tekstStil(velicina: 13))
+                        else
+                          FilledButton(onPressed: () => _posalji(p), child: const Text('Pošalji zahtev')),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           );
         },
       ),

@@ -44,6 +44,9 @@ class Push {
   /// Pozivi u sobu i ulazak u moju sobu (podrazumevano uključeno).
   bool pozivi = true;
 
+  /// "Kviz veče" u 20 h: poziv u brzu igru (podrazumevano uključeno).
+  bool vece = true;
+
   final _sobe = StreamController<PushSoba>.broadcast();
   final _zahtevi = StreamController<void>.broadcast();
   final _ekrani = StreamController<String>.broadcast();
@@ -62,7 +65,7 @@ class Push {
 
   bool _ekran(RemoteMessage m) {
     final tip = m.data['tip'];
-    if (tip != 'prijava' && tip != 'admin' && tip != 'prijatelj') return false;
+    if (tip != 'prijava' && tip != 'admin' && tip != 'prijatelj' && tip != 'vece') return false;
     _ekrani.add(tip as String);
     return true;
   }
@@ -76,6 +79,7 @@ class Push {
   Future<void> ucitaj() async {
     final p = await SharedPreferences.getInstance();
     pozivi = p.getBool('push_pozivi') ?? true;
+    vece = p.getBool('push_vece') ?? true;
     final opcije = PushOpcije.trenutne;
     if (opcije == null || kIsWeb) return;
     try {
@@ -126,6 +130,13 @@ class Push {
     }
   }
 
+  /// Uključuje ili isključuje "Kviz veče" (poziv u brzu igru u 20 h).
+  Future<void> postaviVece(bool da) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('push_vece', vece = da);
+    await uskladi();
+  }
+
   /// Uključuje ili isključuje obaveštenja o pozivima.
   Future<void> postaviPozive(bool da) async {
     final p = await SharedPreferences.getInstance();
@@ -154,7 +165,7 @@ class Push {
     if (Api.i.nalog == null || (!Obavestenja.i.ukljuceno && !pozivi)) return;
     final p = await SharedPreferences.getInstance();
     final sad = DateTime.now().millisecondsSinceEpoch;
-    final izbor = '${Obavestenja.i.ukljuceno ? 1 : 0}${pozivi ? 1 : 0}';
+    final izbor = '${Obavestenja.i.ukljuceno ? 1 : 0}${pozivi ? 1 : 0}${vece ? 1 : 0}';
     final kljuc = '${Api.i.nalog!.id}|$token';
     final staro = p.getInt('push_poslat') ?? 0;
     if (!uvek &&
@@ -164,7 +175,7 @@ class Push {
       return;
     }
     final platforma = defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
-    await Api.i.pushKljuc(token, platforma, izazov: Obavestenja.i.ukljuceno, pozivi: pozivi);
+    await Api.i.pushKljuc(token, platforma, izazov: Obavestenja.i.ukljuceno, pozivi: pozivi, vece: vece);
     await p.setString('push_token', kljuc);
     await p.setString('push_izbor', izbor);
     await p.setInt('push_poslat', sad);
