@@ -1,12 +1,13 @@
 // Brza igra sa nepoznatima: red čekanja (jedan Durable Object za sve). Ko pritisne "Brza igra",
-// čeka do 25 s po zahtevu (aplikacija ponavlja do oko minut). Dvoje koji čekaju dobijaju novu
+// čeka do 12 s po zahtevu (aplikacija ponavlja do oko minut). Dvoje koji čekaju dobijaju novu
 // nasumičnu sobu, a ko stigne u narednih 20 s ulazi u nju dok ih nema 6. Spisak ljudi na mreži
 // se nigde ne prikazuje, a red je samo u memoriji (bez upisa u bazu).
 import { DurableObject } from "cloudflare:workers";
 import { noviKod } from "./igra";
 import type { Env } from "./index";
 
-const CEKANJE = 25_000;
+// Kraće od tipičnog gašenja neaktivne veze na mobilnoj mreži; aplikacija ponavlja zahtev do oko minut.
+const CEKANJE = 12_000;
 const OTVORENA = 20_000;
 export const NAJVISE_NASUMICNA = 6;
 

@@ -330,10 +330,10 @@ class Api {
     );
   }
 
-  /// Brza igra sa nepoznatima: čeka u redu do 25 s; vraća kod sobe ili null (niko nije stigao).
+  /// Brza igra sa nepoznatima: čeka u redu do 12 s; vraća kod sobe ili null (niko nije stigao).
   Future<String?> brza() async {
     final r = _json(
-      await http.post(Uri.parse('$server/api/brza'), headers: _zaglavlja).timeout(const Duration(seconds: 40)),
+      await http.post(Uri.parse('$server/api/brza'), headers: _zaglavlja).timeout(const Duration(seconds: 25)),
     );
     return r['kod'] as String?;
   }
