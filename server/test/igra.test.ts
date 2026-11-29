@@ -134,12 +134,16 @@ describe("pregled sobe", () => {
     s.faza = "otkriveno";
     expect(pregledSobe(s, "x", 10)).toMatchObject({ faza: "igra", ja: false });
   });
-  it("u brzoj igri sa nepoznatima moderator se vidi samo po prvom slovu", async () => {
+  it("u brzoj igri sa nepoznatima moderator se vidi samo po nadimku", async () => {
     const { novoStanje, pregledSobe } = await import("../src/igra");
     const s = novoStanje("K7QX2M", "a", 1000);
     s.nasumicna = true;
     s.igraci = [{ id: "a", ime: "šime", avatar: "🦊", spreman: false, uIgri: true, poeni: 0, tacnih: 0 }];
-    expect(pregledSobe(s, "a", 10)).toMatchObject({ moderator: "Š.", nasumicna: true });
+    const m = pregledSobe(s, "a", 10).moderator as string;
+    expect(m).not.toContain("šime");
+    expect(m).toMatch(/^\S+ \S+$/);
+    s.igraci[0].nadimak = "Brzi Soko";
+    expect(pregledSobe(s, "a", 10)).toMatchObject({ moderator: "Brzi Soko", nasumicna: true });
   });
 });
 

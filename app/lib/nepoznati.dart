@@ -5,7 +5,7 @@ import 'api.dart';
 
 /// Brza igra sa nepoznatima: uključuje se u Podešavanjima (podrazumevano isključeno).
 /// Nema spiska ljudi na mreži: igrač ulazi u red, a server spoji 2 do 6 igrača u novu sobu,
-/// gde se vidi samo avatar i prvo slovo imena. Takva partija ne pravi prijateljstvo.
+/// gde se vidi samo avatar i nadimak sa liste (server ga dodeljuje). Takva partija ne pravi prijateljstvo.
 class Nepoznati {
   Nepoznati._();
   static final Nepoznati i = Nepoznati._();

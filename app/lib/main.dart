@@ -182,7 +182,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     }
   }
 
-  /// Zahtevi za prijateljstvo posle brze igre (samo avatar i prvo slovo imena).
+  /// Zahtevi za prijateljstvo posle brze igre (samo avatar i nadimak).
   List<Map<String, dynamic>> _zahtevi = [];
 
   Future<void> _odgovori(Map<String, dynamic> z, bool prihvati) async {

@@ -54,7 +54,7 @@ const straneUvoda = [
   StranaUvoda(
     '🎲',
     'Ekipa nije na vezi?',
-    'Uključi „Igram i sa nepoznatima“ na početnom ekranu i odigraj brzu partiju. Oni vide samo tvoj avatar i prvo slovo imena, '
+    'Uključi „Igram i sa nepoznatima“ na početnom ekranu i odigraj brzu partiju. Tamo igraš pod nadimkom (npr. Brzi Soko), pravo ime se ne vidi, '
         'a prijatelji postajete tek kad prihvatiš zahtev. Dodirom na ime igrača možeš da ga ukloniš, blokiraš ili prijaviš.',
   ),
   StranaUvoda(
