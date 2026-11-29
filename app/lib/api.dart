@@ -358,7 +358,7 @@ class Api {
       await http.post(
         Uri.parse('$server/api/poruke/procitano'),
         headers: _zaglavlja,
-        body: jsonEncode({if (tag != null) 'tag': tag}),
+        body: jsonEncode({'tag': ?tag}),
       ),
     );
   }
