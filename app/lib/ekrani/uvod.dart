@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../api.dart';
+import '../prijava.dart';
 import '../tema.dart';
+import 'sacuvaj.dart';
 
 /// Strana uvoda: velika sličica, naslov, kratak tekst i (po želji) bodovi kao obojene pločice.
 class StranaUvoda {
@@ -51,6 +54,12 @@ const straneUvoda = [
     'Uključi „Igram i sa nepoznatima“ na početnom ekranu i odigraj brzu partiju. Oni vide samo tvoj avatar i prvo slovo imena, '
         'a prijatelji postajete tek kad prihvatiš zahtev. Dodirom na ime igrača možeš da ga ukloniš, blokiraš ili prijaviš.',
   ),
+  StranaUvoda(
+    '☁️',
+    'Ne kreći ispočetka',
+    'Prijavi se Google ili Apple nalogom i rezultati, značke, niz izazova i prijatelji ostaju i kad promeniš telefon. '
+        'Mejl ne čuvamo, a igra radi i bez prijave.',
+  ),
 ];
 
 /// Uvod sa pravilima: sam se otvori pri prvom pokretanju, a kasnije iz podešavanja ili dugmetom "?".
@@ -75,6 +84,21 @@ class UvodEkran extends StatefulWidget {
 class _UvodEkranState extends State<UvodEkran> {
   final _strane = PageController();
   int _i = 0;
+
+  /// Na poslednjem ekranu nudi prijavu, ako nalog još nije sačuvan i prijava radi na ovom telefonu.
+  bool _ponudiPrijavu = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if ((Api.i.nalog?.prijave ?? const []).isEmpty) {
+      Prijava.dostupna()
+          .then((d) {
+            if (mounted) setState(() => _ponudiPrijavu = d);
+          })
+          .catchError((_) {});
+    }
+  }
 
   @override
   void dispose() {
@@ -140,15 +164,39 @@ class _UvodEkranState extends State<UvodEkran> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    key: const Key('uvod-dalje'),
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                    onPressed: _dalje,
-                    child: Text(_poslednja ? 'Neka kviz počne!' : 'Dalje', style: const TextStyle(fontSize: 17)),
-                  ),
-                ),
+                child: _poslednja && _ponudiPrijavu
+                    ? Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              key: const Key('uvod-kasnije'),
+                              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                              onPressed: () => Navigator.of(context).pop(),
+                              child: const Text('Može kasnije', style: TextStyle(fontSize: 16)),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              key: const Key('uvod-prijava'),
+                              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                              onPressed: () =>
+                                  Navigator.of(context)
+                                      .pushReplacement(MaterialPageRoute(builder: (_) => const SacuvajEkran())),
+                              child: const Text('Prijavi se', style: TextStyle(fontSize: 16)),
+                            ),
+                          ),
+                        ],
+                      )
+                    : SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          key: const Key('uvod-dalje'),
+                          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                          onPressed: _dalje,
+                          child: Text(_poslednja ? 'Neka kviz počne!' : 'Dalje', style: const TextStyle(fontSize: 17)),
+                        ),
+                      ),
               ),
             ],
           ),
