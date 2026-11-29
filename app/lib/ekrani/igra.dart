@@ -14,6 +14,7 @@ import '../zvuk.dart';
 import '../konfete.dart';
 import '../znacke.dart';
 import '../oblasti.dart';
+import '../ponavljanje.dart';
 import 'pregled.dart';
 import 'prijatelji.dart';
 
@@ -281,8 +282,10 @@ extension on _IgraEkranState {
     final igra = (s?['faza'] == 'pitanje' || s?['faza'] == 'otkriveno') && p != null;
     final broj = igra ? '${(p['n'] as int) + 1} / ${p['ukupno']}' : null;
     if (widget.izazov) return broj == null ? 'Dnevni izazov' : 'Izazov · $broj';
+    if (s?['ponovi'] == true) return broj == null ? 'Ponavljanje' : 'Ponavljanje · $broj';
     if (widget.solo) return broj == null ? 'Igraj sam' : 'Sam · $broj';
     if (s?['faza'] == 'kraj') return 'Kraj partije';
+    if ((s?['senka'] as Map?)?['duel'] == true) return broj == null ? 'Duel' : 'Duel · $broj';
     if (s?['senka'] != null) return broj == null ? 'Protiv senke' : 'Senka · $broj';
     if (s?['nasumicna'] == true) return broj == null ? 'Brza igra' : 'Brza · $broj';
     return broj == null ? 'Soba ${widget.kod}' : 'Pitanje $broj';
@@ -1417,6 +1420,10 @@ class _KrajState extends State<Kraj> {
     Future.delayed(const Duration(milliseconds: 4500), () {
       if (mounted) setState(() => _konfeteGotove = true);
     });
+    // Pitanja koja nisam znao idu na spisak "Ponovi šta nisi znao" (samo na ovom telefonu).
+    final pregled = widget.s['pregled'];
+    final ja = Api.i.nalog?.id;
+    if (pregled is List && ja != null) Greske.zapamti(pregled.cast<Map<String, dynamic>>(), ja).ignore();
     if (widget.izazov) {
       // Mesto na današnjoj listi; rezultat se upisuje na kraju partije.
       _izazov = Future.delayed(const Duration(milliseconds: 600), Api.i.izazovTop).then((r) {
@@ -1450,6 +1457,29 @@ class _KrajState extends State<Kraj> {
   }
 
   bool _konfeteGotove = false;
+
+  /// Moj snimak ove partije (id), za duel; samo igra sam i brza igra.
+  int? get _mojSnimak => (widget.s['snimci'] as Map?)?[Api.i.nalog?.id] as int?;
+
+  Future<void> _podeliIzazov(BuildContext context, Map<String, dynamic> mene) async {
+    String? link;
+    try {
+      link = await Api.i.licniLink().timeout(const Duration(seconds: 4));
+    } catch (_) {
+      // Deli se i bez linka.
+    }
+    if (!context.mounted) return;
+    await podeliTekst(
+      context,
+      tekstIzazova(
+        (widget.s['pregled'] as List).cast<Map<String, dynamic>>(),
+        Api.i.nalog!.id,
+        mene['poeni'] as int,
+        DateTime.now(),
+        link: link,
+      ),
+    );
+  }
 
   Widget _listaKraja(
     BuildContext context,
@@ -1617,6 +1647,31 @@ class _KrajState extends State<Kraj> {
           ),
         ],
         const SizedBox(height: 20),
+        // Dnevni izazov: rezultat kao kvadratići (ne otkriva pitanja), uz moj lični link.
+        if (widget.izazov && mene != null && widget.s['pregled'] is List) ...[
+          TemaDugme(
+            glavno: true,
+            poravnanje: MainAxisAlignment.center,
+            onTap: () => _podeliIzazov(context, mene),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [Icon(Icons.share), SizedBox(width: 8), Text('Podeli rezultat')],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        // Duel "Pobedi moj rezultat": prijatelj igra ista pitanja protiv mog snimka.
+        if (_mojSnimak != null && mene != null) ...[
+          TemaDugme(
+            poravnanje: MainAxisAlignment.center,
+            onTap: () => podeliDuel(context, _mojSnimak!, mene['poeni'] as int),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [Text('⚔️'), SizedBox(width: 8), Text('Izazovi prijatelja na duel')],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         if (widget.izazov)
           Text('Sledeći izazov stiže u ponoć.', textAlign: TextAlign.center, style: t.tekstStil(velicina: 14))
         else if (widget.s['senka'] != null)

@@ -6,6 +6,7 @@ import 'api.dart';
 import 'azuriranje.dart';
 import 'ekrani/igra.dart';
 import 'ekrani/podesavanja.dart';
+import 'ekrani/pozvan.dart';
 import 'ekrani/poruke.dart';
 import 'ekrani/prijave.dart';
 import 'ekrani/prijatelji.dart';
@@ -20,6 +21,7 @@ import 'ekrani/statistika.dart';
 import 'ekrani/top.dart';
 import 'moje_sobe.dart';
 import 'nepoznati.dart';
+import 'ponavljanje.dart';
 import 'pozivnica.dart';
 import 'push.dart';
 import 'obavestenja.dart';
@@ -262,6 +264,57 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   /// Niz dana dnevnog izazova: {niz, danas}.
   Map<String, dynamic>? _niz;
 
+  /// Tema nedelje (oblast) i broj pitanja koja nisam znao, za pločice na početnom ekranu.
+  String? _tema;
+  int _greske = 0;
+
+  Future<void> _ucitajTemuIGreske() async {
+    try {
+      final greske = (await Greske.lista()).length;
+      final tema = _tema ?? temaNedelje(
+        (await Api.i.oblasti()).map((o) => o['oblast'] as String).toList(),
+        DateTime.now(),
+      );
+      if (mounted) {
+        setState(() {
+          _tema = tema;
+          _greske = greske;
+        });
+      }
+    } catch (_) {
+      // Pločice ostaju bez podatka do sledećeg pokušaja.
+    }
+  }
+
+  /// "Ponovi šta nisi znao": do 10 poslednjih grešaka, igra sam.
+  Future<void> _ponovi() async {
+    final ids = (await Greske.lista()).take(Greske.uPartiji).toList();
+    if (ids.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Još nema pitanja za ponavljanje. Ovde stižu ona koja nisi znao.')),
+        );
+      }
+      return;
+    }
+    await _igrajSam(ponovi: ids);
+  }
+
+  /// Igra sam sa posebnim pitanjima (tema nedelje, ponavljanje).
+  Future<void> _igrajSam({Map<String, dynamic>? opcije, List<int>? ponovi}) async {
+    setState(() => _radim = true);
+    try {
+      final kod = await Api.i.novaSoba(opcije: opcije, ponovi: ponovi);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: kod, solo: true)));
+    } on Exception catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _radim = false);
+      await _ucitajTemuIGreske();
+    }
+  }
+
   /// Kod sobe prekinutog izazova u koju još može da se vrati (partija traje par minuta).
   String? _izazovNastavak;
 
@@ -303,6 +356,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   List<(MojaSoba, Map<String, dynamic>?)> _sobe = [];
 
   Future<void> _ucitajSobe() async {
+    _ucitajTemuIGreske();
     final lista = await MojeSobe.lista();
     final sobe = <(MojaSoba, Map<String, dynamic>?)>[];
     await Future.wait([
@@ -407,7 +461,14 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _proveriPrijavu();
     // Kratak uvod pri prvom pokretanju, osim ako je aplikacija otvorena linkom pozivnice:
     // tada igrač ide pravo u sobu, a uvod vidi sledeći put.
-    Future.delayed(const Duration(milliseconds: 900), () {
+    // Pre uvoda: da li je ovaj telefon upravo instaliran preko nečije pozivnice.
+    _odlozeniPoziv().then((p) async {
+      if (!mounted) return;
+      if (p != null && !_poLinku) {
+        await _otvoriPozivnicu(p);
+        return;
+      }
+      await Future.delayed(const Duration(milliseconds: 900));
       if (mounted && !_poLinku) UvodEkran.prviPut(context);
     });
     WidgetsBinding.instance.addObserver(this);
@@ -519,27 +580,98 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   Future<void> _otvoriPozivnicu(Pozivnica p) async {
     _poLinku = true;
     Navigator.of(context).popUntil((r) => r.isFirst);
-    final licni = p.licni;
-    if (licni != null) {
-      // Lični link "Dodaj me u Kviz": otvaranje linka je prihvatanje.
-      final poruke = ScaffoldMessenger.of(context);
+    final poruke = ScaffoldMessenger.of(context);
+    final duel = p.duel;
+    if (duel != null) {
+      // Duel "Pobedi moj rezultat": prvo prijateljstvo (ako link nosi lični kod), pa partija protiv snimka.
+      if (p.licniOd != null) {
+        try {
+          await Api.i.prihvatiLink(licni: p.licniOd);
+        } catch (_) {
+          // Duel se igra i bez toga.
+        }
+      }
       try {
-        final n = await Api.i.prihvatiLink(licni: licni);
-        poruke.showSnackBar(
-          SnackBar(
-            content: Text(
-              n == null
-                  ? 'Ovaj link je tvoj ili ste već prijatelji.'
-                  : '${n['avatar']} ${n['ime']} je sada u tvom krugu prijatelja.',
-            ),
-          ),
-        );
+        final r = await Api.i.senka(duel: duel);
+        if (r == null || !mounted) return;
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: r.$1)));
       } on Exception catch (e) {
         poruke.showSnackBar(SnackBar(content: Text('$e')));
       }
       return;
     }
+    final licni = p.licni;
+    if (licni != null) {
+      // Lični link "Dodaj me u Kviz": otvaranje linka je prihvatanje.
+      try {
+        final n = await Api.i.prihvatiLink(licni: licni);
+        if (n == null) {
+          poruke.showSnackBar(const SnackBar(content: Text('Ovaj link je tvoj ili ga ta osoba više ne deli.')));
+        } else {
+          await _pozvan(n);
+        }
+      } on Exception catch (e) {
+        poruke.showSnackBar(SnackBar(content: Text('$e')));
+      }
+      return;
+    }
+    // Poziv u sobu: novi igrač često stigne tek posle instalacije, kad je partija gotova.
+    Map<String, dynamic>? soba;
+    var poznato = true;
+    try {
+      soba = await Api.i.pregledSobe(p.kod).timeout(const Duration(seconds: 6));
+    } catch (_) {
+      poznato = false;
+    }
+    final gotova = poznato && (soba == null || (soba['faza'] == 'kraj' && soba['ja'] != true));
+    if (gotova) {
+      if (p.licniOd != null) {
+        try {
+          final n = await Api.i.prihvatiLink(licni: p.licniOd);
+          if (n != null) {
+            await _pozvan(n, zavrsena: true);
+            return;
+          }
+        } on Exception {
+          // Pada na poruku ispod.
+        }
+      }
+      poruke.showSnackBar(
+        const SnackBar(content: Text('Ta partija je već završena. Pokreni novu igru ili pozovi prijatelje.')),
+      );
+      return;
+    }
     await _uSobu(p.kod, poLinku: true, od: p.od);
+  }
+
+  /// "Marko te je pozvao": novi prijatelj, pa poziv u novu sobu ili igra odmah.
+  Future<void> _pozvan(Map<String, dynamic> prijatelj, {bool zavrsena = false}) async {
+    final izbor = await Navigator.of(context).push<IzborPozvanog>(
+      MaterialPageRoute(builder: (_) => PozvanEkran(prijatelj: prijatelj, zavrsena: zavrsena)),
+    );
+    if (!mounted) return;
+    switch (izbor) {
+      case IzborPozvanog.brza:
+        await _brzaIgra();
+      case IzborPozvanog.sam:
+        await _novaIgra(solo: true);
+      case null:
+        break;
+    }
+    await _ucitajSobe();
+  }
+
+  /// Prvo pokretanje posle instalacije: poziv otvoren u pregledaču pre instalacije (ista mreža, do 2 sata).
+  Future<Pozivnica?> _odlozeniPoziv() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('odlozeni_proveren') == true) return null;
+      await prefs.setBool('odlozeni_proveren', true);
+      final link = await Api.i.odlozeniPoziv().timeout(const Duration(seconds: 5));
+      return link == null ? null : pozivnicaIzLinka(Uri.parse(link));
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -581,8 +713,8 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
           controller: kontroler,
           autofocus: true,
           textCapitalization: TextCapitalization.characters,
-          maxLength: 6,
-          decoration: const InputDecoration(hintText: 'Kod sobe, npr. K7QX2M'),
+          maxLength: 8,
+          decoration: const InputDecoration(hintText: 'Kod sobe ili kod prijatelja'),
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
@@ -591,8 +723,11 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
         ],
       ),
     );
-    final k = kod?.trim().toUpperCase() ?? '';
-    if (k.length != 6 || !mounted) return;
+    final k = kod?.trim().toUpperCase().replaceAll(' ', '') ?? '';
+    if (!mounted) return;
+    // 8 znakova: lični kod prijatelja ("Dodaj me u Kviz"), 6: kod sobe.
+    if (k.length == 8) return _otvoriPozivnicu(Pozivnica.licni(k));
+    if (k.length != 6) return;
     await _uSobu(k);
   }
 
@@ -775,6 +910,27 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                             : '${_pozivi.length} poziva čeka',
                         onTap: () =>
                             Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrijateljiEkran())),
+                      ),
+                      Plocica(
+                        key: const Key('tema-nedelje'),
+                        ikona: Icons.auto_awesome,
+                        tekst: 'Tema nedelje',
+                        ispod: _tema,
+                        onTap: _radim || _tema == null
+                            ? null
+                            : () => _igrajSam(
+                                opcije: {
+                                  'oblasti': [_tema],
+                                  'brojPitanja': 10,
+                                },
+                              ),
+                      ),
+                      Plocica(
+                        key: const Key('ponovi-greske'),
+                        ikona: Icons.replay,
+                        tekst: 'Ponovi šta nisi znao',
+                        ispod: _greske == 0 ? 'zasad ništa' : '$_greske ${_greske % 10 == 1 && _greske % 100 != 11 ? 'pitanje' : 'pitanja'}',
+                        onTap: _radim ? null : _ponovi,
                       ),
                       Plocica(
                         ikona: Icons.emoji_events,

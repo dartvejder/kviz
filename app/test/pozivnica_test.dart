@@ -25,4 +25,20 @@ void main() {
     expect(p.licni, 'ABCD2345');
     expect(pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/p/ABCD0000')), isNull);
   });
+  test('link nosi i lični kod za kasnije prijateljstvo', () {
+    expect(
+      linkPozivnice('K7QX2M', od: 'ab-12', licni: 'ABCD2345'),
+      'https://kviz.dartchat.trade/i/K7QX2M?od=ab-12&l=ABCD2345',
+    );
+    final p = pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/i/K7QX2M?od=ab-12&l=abcd2345'))!;
+    expect(p.licniOd, 'ABCD2345');
+    expect(pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/i/K7QX2M?l=xx'))!.licniOd, isNull);
+  });
+  test('duel link', () {
+    expect(linkDuela(42, od: 'ab', licni: 'ABCD2345'), 'https://kviz.dartchat.trade/d/42?od=ab&l=ABCD2345');
+    final p = pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/d/42?l=abcd2345'))!;
+    expect(p.duel, 42);
+    expect(p.licniOd, 'ABCD2345');
+    expect(pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/d/x')), isNull);
+  });
 }
