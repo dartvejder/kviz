@@ -7,6 +7,7 @@ import { PrijavaGreska, proveriIdToken, type PrijavaEnv, type Provajder } from "
 import { spisakTema, tema } from "./teme";
 import { banka } from "./pitanja";
 import { ispravanPushToken, jutarnjiPush, PLATFORME, pushIgracima, satUBeogradu, type PushEnv } from "./push";
+import { mojePrijave, type RedPrijave } from "./prijave";
 import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, inicijal, noviLicniKod, par } from "./krug";
 
 export { Soba } from "./soba";
@@ -220,6 +221,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         env.DB.prepare("DELETE FROM raskidi WHERE ko = ? OR sa = ?").bind(ja.id, ja.id),
         env.DB.prepare("DELETE FROM licni_linkovi WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM prijave_igraca WHERE prijavio = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM odluke_prijava WHERE prijavio = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM zahtevi WHERE od = ? OR kome = ?").bind(ja.id, ja.id),
         env.DB.prepare("DELETE FROM preimenovanja WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM zabrane WHERE igrac_id = ?").bind(ja.id),
@@ -742,6 +744,66 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       .bind(id, ja.id, razlog, napomena, Date.now())
       .run();
     return json({ prijavljeno: true }, 201);
+  }
+
+  // Moje prijave (pitanja i igrači) sa stanjem i komentarom moderatora.
+  if (put === "/api/prijave/moje" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const [pitanja, igraci] = await env.DB.batch([
+      env.DB.prepare(
+        `SELECT p.pitanje_id, p.razlog, p.napomena, p.vreme, o.stanje, o.komentar, o.tekst, o.vreme AS odluka_vreme
+         FROM prijave p LEFT JOIN odluke_prijava o
+           ON o.vrsta = 'pitanje' AND o.cilj = CAST(p.pitanje_id AS TEXT) AND o.prijavio = p.igrac_id
+         WHERE p.igrac_id = ? ORDER BY p.vreme DESC LIMIT 100`,
+      ).bind(ja.id),
+      env.DB.prepare(
+        `SELECT p.igrac_id, i.ime, i.avatar, p.razlog, p.napomena, p.vreme, o.stanje, o.komentar, o.tekst, o.vreme AS odluka_vreme
+         FROM prijave_igraca p LEFT JOIN igraci i ON i.id = p.igrac_id LEFT JOIN odluke_prijava o
+           ON o.vrsta = 'igrac' AND o.cilj = p.igrac_id AND o.prijavio = p.prijavio
+         WHERE p.prijavio = ? ORDER BY p.vreme DESC LIMIT 100`,
+      ).bind(ja.id),
+    ]);
+    type Odluka = { stanje: number | null; komentar: string | null; tekst: string | null; odluka_vreme: number | null };
+    const redovi: RedPrijave[] = [
+      ...(pitanja.results as ({ pitanje_id: number; razlog: string; napomena: string; vreme: number } & Odluka)[]).map(
+        (r) => ({
+          vrsta: "pitanje" as const,
+          cilj: String(r.pitanje_id),
+          razlog: r.razlog,
+          napomena: r.napomena,
+          vreme: r.vreme,
+          naslov: banka.poId.get(r.pitanje_id)?.[2] ?? null,
+          stanje: r.stanje,
+          komentar: r.komentar,
+          tekst: r.tekst,
+          odluka_vreme: r.odluka_vreme,
+        }),
+      ),
+      ...(
+        igraci.results as ({
+          igrac_id: string;
+          ime: string | null;
+          avatar: string | null;
+          razlog: string;
+          napomena: string;
+          vreme: number;
+        } & Odluka)[]
+      ).map((r) => ({
+        vrsta: "igrac" as const,
+        cilj: r.igrac_id,
+        razlog: r.razlog,
+        napomena: r.napomena,
+        vreme: r.vreme,
+        naslov: r.ime,
+        avatar: r.avatar,
+        stanje: r.stanje,
+        komentar: r.komentar,
+        tekst: r.tekst,
+        odluka_vreme: r.odluka_vreme,
+      })),
+    ];
+    return json({ lista: mojePrijave(redovi) });
   }
 
   // Teme izgleda: spisak za Podešavanja i cela tema za preuzimanje.

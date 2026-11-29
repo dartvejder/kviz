@@ -213,3 +213,20 @@ CREATE TABLE IF NOT EXISTS preimenovanja (
   reseno INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (igrac_id, vreme)
 ) WITHOUT ROWID;
+
+-- Odluka moderatora o prijavi (pitanja ili igrača), vidi je igrač u "Moje prijave".
+-- vrsta: pitanje | igrac; cilj: id pitanja (kao tekst) ili id prijavljenog igrača; prijavio: ko je prijavio.
+-- stanje: 1 prihvaćena, 2 odbijena. tekst: staro pitanje, ako je ispravljeno (novi tekst dobija novi id).
+-- Odluka važi dok igrač ne pošalje noviju prijavu za isto (tada je opet na čekanju).
+CREATE TABLE IF NOT EXISTS odluke_prijava (
+  vrsta TEXT NOT NULL,
+  cilj TEXT NOT NULL,
+  prijavio TEXT NOT NULL,
+  stanje INTEGER NOT NULL,
+  komentar TEXT NOT NULL DEFAULT '',
+  tekst TEXT NOT NULL DEFAULT '',
+  vreme INTEGER NOT NULL,
+  PRIMARY KEY (vrsta, cilj, prijavio)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS prijave_po_igracu ON prijave(igrac_id);
+CREATE INDEX IF NOT EXISTS prijave_igraca_prijavio ON prijave_igraca(prijavio);

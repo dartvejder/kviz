@@ -175,7 +175,7 @@ Koja je najsevernija tačka Srbije?|Kod Hajdukova (Subotica)|Kod Kikinde|Kod Som
 Koja zemlja nije sused Srbije?|Slovenija|Mađarska|Rumunija|Bugarska
 Koja ulica je glavna pešačka ulica u Beogradu?|Knez Mihailova|Skadarlija|Terazije|Bulevar kralja Aleksandra
 Kako se zove boemska ulica u Beogradu sa kafanama?|Skadarlija|Knez Mihailova|Kosančićev venac|Strahinjića bana
-Kako se zove poznata kafana u Skadarliji sa imenom tri šešira?|Tri šešira|Dva jelena|Zlatni bokal|Ima dana
+Po čemu je skadarlijska kafana „Tri šešira” dobila ime?|Po šeširdžijskoj radnji koja je bila u toj zgradi|Po trojici braće osnivača|Po pesmi Đure Jakšića|Po tri glumca Narodnog pozorišta
 Koja je najstarija kafana u Beogradu?|„?” (Znak pitanja)|Tri šešira|Dva jelena|Kalemegdanska terasa
 Zašto se kafana „Znak pitanja” tako zove?|Crkva se bunila protiv imena „Kod Saborne crkve”|Vlasnik nije znao ime|Zbog zagonetki|Zbog pevača
 Kako se zove trg ispred Narodnog pozorišta i Narodnog muzeja u Beogradu?|Trg republike|Terazije|Slavija|Studentski trg

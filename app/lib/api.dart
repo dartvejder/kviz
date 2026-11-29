@@ -248,6 +248,13 @@ class Api {
     );
   }
 
+  /// Moje prijave: vrsta (pitanje/igrac), naslov, avatar, razlog, napomena, vreme,
+  /// stanje (ceka/prihvacena/odbijena), komentar moderatora i odluka_vreme.
+  Future<List<Map<String, dynamic>>> mojePrijave() async {
+    final r = _json(await http.get(Uri.parse('$server/api/prijave/moje'), headers: _zaglavlja));
+    return (r['lista'] as List).cast<Map<String, dynamic>>();
+  }
+
   /// Sve značke ("sve": id, ikona, naziv, opis) i moje osvojene ("moje": znacka, vreme).
   Future<Map<String, dynamic>> znacke() async =>
       _json(await http.get(Uri.parse('$server/api/igraci/ja/znacke'), headers: _zaglavlja));

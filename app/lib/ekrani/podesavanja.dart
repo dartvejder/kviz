@@ -5,6 +5,7 @@ import '../api.dart';
 import '../nepoznati.dart';
 import '../obavestenja.dart';
 import 'prijatelji.dart';
+import 'prijave.dart';
 import 'profil.dart';
 import 'sacuvaj.dart';
 import 'uvod.dart';
@@ -228,6 +229,14 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
             title: const Text('Uklonjeni i blokirani'),
             subtitle: const Text('Vrati nekog u krug prijatelja ili ga odblokiraj'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RaskidiEkran())),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.flag_outlined),
+            title: const Text('Moje prijave'),
+            subtitle: const Text('Šta si prijavio i šta je odlučeno'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MojePrijaveEkran())),
           ),
           const SizedBox(height: 20),
           Text('TEMA', style: t.naslov(velicina: 13, tezina: FontWeight.w800).copyWith(letterSpacing: 1.5)),
