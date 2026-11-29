@@ -213,7 +213,7 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Kviz veče u 20 h'),
-            subtitle: const Text('Podsetnik da su svi na brzoj igri, da lakše nađeš protivnike'),
+            subtitle: const Text('Podsetnik da su svi na brzoj igri; ponedeljkom i ishod lige prijatelja'),
             value: Push.i.vece,
             onChanged: (v) async {
               await Push.i.postaviVece(v);

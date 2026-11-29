@@ -266,3 +266,10 @@ CREATE TABLE IF NOT EXISTS senke (
   kraj INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS senke_kraj ON senke(kraj);
+
+-- Pozivnica otvorena u pregledaču (pre instalacije): otisak IP adrese -> link, važi 2 sata.
+CREATE TABLE IF NOT EXISTS odlozeni (
+  ip TEXT PRIMARY KEY,
+  put TEXT NOT NULL,
+  vreme INTEGER NOT NULL
+) WITHOUT ROWID;

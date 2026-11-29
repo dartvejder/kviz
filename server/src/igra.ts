@@ -99,6 +99,10 @@ export interface Stanje {
   istorija?: Record<string, (number | null)[]>;
   /** Vreme odgovora (ms) po igraču i pitanju, za snimak senke. */
   vremena?: Record<string, number[]>;
+  /** "Ponovi šta nisi znao": tačno ova pitanja (id), igra sam. */
+  ponovi?: number[];
+  /** Id snimka (senke) svakog igrača posle partije, za "Izazovi prijatelja na duel". */
+  snimci?: Record<string, number>;
   /** "Igraj ponovo": kod nove sobe u koju prelaze svi iz ove. */
   sledeca?: string;
   /** Dnevni izazov: dan "2026-11-20" (beogradsko vreme); samo tvorac igra. */
@@ -119,6 +123,8 @@ export interface Senka {
   pitanja: number[];
   odgovori: [number, number][];
   vreme: number;
+  /** Duel: snimak je poslao prijatelj (pravo ime), on dobija push sa ishodom. */
+  duel?: { igracId: string; ime: string; poeni: number };
 }
 
 export const SENKA_ID = "senka";

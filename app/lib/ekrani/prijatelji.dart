@@ -278,6 +278,19 @@ Future<bool> meniIgraca(
           ListTile(
             leading: Text(igrac['avatar'] as String? ?? '', style: const TextStyle(fontSize: 28)),
             title: Text(ime),
+            // Međusobni skor: partije u kojima ste oboje igrali.
+            subtitle: prijatelj
+                ? FutureBuilder(
+                    future: Api.i.medjusobno(id),
+                    builder: (_, snap) {
+                      final m = snap.data;
+                      if (m == null) return const Text(' ');
+                      final n = m['partija'] as int? ?? 0;
+                      if (n == 0) return const Text('Još niste igrali zajedno.');
+                      return Text('Zajedno ${partija(n)} · pobede: ti ${m['ja']}, $ime ${m['on']}');
+                    },
+                  )
+                : null,
           ),
           if (zahtevIzSobe != null)
             ListTile(

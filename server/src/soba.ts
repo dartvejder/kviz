@@ -147,10 +147,11 @@ export class Soba extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/init" && req.method === "POST") {
-      const { kod, moderatorId, izazov, opcije, nasumicna, senka } = (await req.json()) as {
+      const { kod, moderatorId, izazov, opcije, nasumicna, senka, ponovi } = (await req.json()) as {
         kod: string;
         moderatorId: string;
         nasumicna?: boolean;
+        ponovi?: number[];
         senka?: Senka;
         izazov?: string;
         opcije?: Record<string, unknown> | null;
@@ -182,10 +183,14 @@ export class Soba extends DurableObject<Env> {
         s.izazov = izazov;
         s.opcije = { ...IZAZOV_OPCIJE };
       }
+      if (ponovi?.length) {
+        s.ponovi = ponovi.filter((id) => banka.poId.has(id)).slice(0, 15);
+        s.opcije = { ...PODRAZUMEVANE_OPCIJE, brojPitanja: s.ponovi.length, dzokeri: false };
+      }
       const sveOblasti = banka.nazivi();
       await this.ctx.storage.put("oblasti", sveOblasti);
       // Opcije prethodne sobe ("Igraj ponovo"); moderator ih menja u čekaonici.
-      if (opcije && !izazov && !nasumicna && !senka) s.opcije = ispravneOpcije({ ...PODRAZUMEVANE_OPCIJE, ...opcije } as never, sveOblasti);
+      if (opcije && !izazov && !nasumicna && !senka && !ponovi?.length) s.opcije = ispravneOpcije({ ...PODRAZUMEVANE_OPCIJE, ...opcije } as never, sveOblasti);
       await this.sacuvaj(s);
       return new Response("ok");
     }
@@ -449,12 +454,13 @@ export class Soba extends DurableObject<Env> {
     const igraju = s.igraci.filter((i) => i.spreman || i.id === s.moderatorId);
     if (!igraju.length) return false;
     const { brojPitanja, oblasti } = s.opcije;
-    const pitanja = s.senka
-      ? s.senka.pitanja.map((id) => banka.poId.get(id)).filter((z) => !!z).map((z) => uRed(z!))
+    const zadata = s.senka?.pitanja ?? s.ponovi;
+    const pitanja = zadata
+      ? zadata.map((id) => banka.poId.get(id)).filter((z) => !!z).map((z) => uRed(z!))
       : s.izazov
       ? await this.pitanjaIzazova(s.izazov, brojPitanja)
       : await this.izaberiPitanja(igraju.map((i) => i.id), oblasti, brojPitanja, s.opcije.tezina ?? "sve");
-    if (pitanja.length < Math.min(5, brojPitanja)) return false;
+    if (pitanja.length < Math.min(s.ponovi ? 1 : 5, brojPitanja)) return false;
     delete s.sledeca;
     for (const i of s.igraci) {
       i.uIgri = igraju.includes(i);
@@ -599,6 +605,7 @@ export class Soba extends DurableObject<Env> {
     if (s.nasumicna) upiti.push(this.env.DB.prepare("INSERT OR IGNORE INTO nasumicne_igre (igra_id) VALUES (?)").bind(igraId));
     // Snimak za igru protiv senke: brza igra i igra sam (ne partije sa društvom, ne izazov, ne senka).
     const snimaj = !s.izazov && !s.senka && (s.nasumicna || igraju.length === 1) && s.pitanja.length <= 15;
+    const prviSnimak = upiti.length;
     if (snimaj) {
       for (const i of igraju) {
         const odgovori = s.pitanja.map((p, k) => {
@@ -622,7 +629,28 @@ export class Soba extends DurableObject<Env> {
         );
       }
     }
-    await this.env.DB.batch(upiti);
+    const rezultati = await this.env.DB.batch(upiti);
+    if (snimaj) {
+      s.snimci = Object.fromEntries(
+        igraju.map((i, k) => [i.id, Number(rezultati[prviSnimak + k]?.meta.last_row_id ?? 0)]).filter(([, id]) => id),
+      );
+    }
+    // Duel: onaj ko je poslao izazov saznaje ishod.
+    const duel = s.senka?.duel;
+    const ja = igraju[0];
+    if (duel && ja) {
+      const ishod = ja.poeni > duel.poeni ? "pobedio te je" : ja.poeni < duel.poeni ? "pobedio si" : "nerešeno je";
+      try {
+        await pushIgracima(this.env, [duel.igracId], "pozivi", {
+          naslov: "Duel je odigran ⚔️",
+          tekst: `${ja.avatar} ${ja.ime}: ${ja.poeni} : ${duel.poeni} (ti), ${ishod}.`,
+          podaci: { tip: "duel" },
+          tag: `duel-${s.kod}`,
+        });
+      } catch {
+        // Push nije presudan.
+      }
+    }
     try {
       await this.dodeliZnacke(s, igraju, kraj);
     } catch {
@@ -713,11 +741,14 @@ export class Soba extends DurableObject<Env> {
       dupli: Object.keys(s.dupli ?? {}),
       prozivkaDo: s.prozivkaDo,
       startU: s.startU ?? 0,
-      senka: s.senka ? { ime: s.senka.nadimak, avatar: s.senka.avatar } : null,
+      senka: s.senka ? { ime: s.senka.nadimak, avatar: s.senka.avatar, duel: !!s.senka.duel } : null,
+      snimci: s.snimci ?? null,
+      ponovi: !!s.ponovi,
       igraci: s.igraci.map((i: Igrac) => ({
         ...i,
         // Nepoznati vide samo avatar i nadimak sa liste, nikad pravo ime.
-        ...(s.nasumicna ? { ime: i.nadimak ?? nadimak(i.id) } : {}),
+        // U duelu su prijatelji: prava imena.
+        ...(s.nasumicna && !s.senka?.duel ? { ime: i.nadimak ?? nadimak(i.id) } : {}),
         povezan: i.senka ? true : povezani.has(i.id),
         odgovorio: i.id in s.odgovori,
       })),

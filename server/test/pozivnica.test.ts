@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stranicaPozivnice, wellKnown } from "../src/pozivnica";
+import { stranicaPozivnice, upitPoziva, wellKnown } from "../src/pozivnica";
 
 describe("pozivnice", () => {
   it("assetlinks navodi paket i oba otiska", async () => {
@@ -11,7 +11,7 @@ describe("pozivnice", () => {
   it("AASA otvara /i/*", async () => {
     const j = (await wellKnown("/.well-known/apple-app-site-association")!.json()) as any;
     expect(j.applinks.details[0].appIDs[0]).toBe("R3UC6PN8CF.rs.kviz.app");
-    expect(j.applinks.details[0].components).toEqual([{ "/": "/i/*" }, { "/": "/p/*" }]);
+    expect(j.applinks.details[0].components).toEqual([{ "/": "/i/*" }, { "/": "/p/*" }, { "/": "/d/*" }]);
   });
   it("lični link ima svoju stranicu", async () => {
     const r = stranicaPozivnice("/p/abcd2345")!;
@@ -32,5 +32,17 @@ describe("pozivnice", () => {
   it("loš kod nije stranica", () => {
     expect(stranicaPozivnice("/i/<b>xx")).toBeNull();
     expect(stranicaPozivnice("/i/IIIIII")).toBeNull();
+  });
+});
+
+describe("parametri poziva", () => {
+  it("prenosi samo od i ispravan lični kod", () => {
+    expect(upitPoziva("?od=ab-12&l=abcd2345&x=<script>")).toBe("?od=ab-12&l=ABCD2345");
+    expect(upitPoziva("?od=<b>&l=ABCD0000")).toBe("");
+    expect(upitPoziva("")).toBe("");
+  });
+  it("intent na stranici sobe nosi od i l", async () => {
+    const r = stranicaPozivnice("/i/K7QX2M", "?od=ab-12&l=ABCD2345")!;
+    expect(await r.text()).toContain("intent://kviz.dartchat.trade/i/K7QX2M?od=ab-12&l=ABCD2345#Intent");
   });
 });
