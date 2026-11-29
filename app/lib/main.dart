@@ -6,6 +6,7 @@ import 'api.dart';
 import 'azuriranje.dart';
 import 'ekrani/igra.dart';
 import 'ekrani/podesavanja.dart';
+import 'ekrani/prijave.dart';
 import 'ekrani/prijatelji.dart';
 import 'ekrani/sacuvaj.dart';
 import 'prijava.dart';
@@ -366,6 +367,12 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     // Push "zove te" / "ušao je u tvoju sobu".
     _pushSobe = Push.i.sobe.listen(_pushSoba);
     _pushZahtevi = Push.i.zahtevi.listen((_) => _ucitajPozive());
+    _pushEkrani = Push.i.ekrani.listen((tip) {
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => tip == 'admin' ? const AdminPrijaveEkran() : const MojePrijaveEkran()),
+      );
+    });
     Push.i.pocetno().then((p) {
       if (p != null && mounted) _pushSoba(p);
     });
@@ -373,6 +380,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
 
   StreamSubscription<PushSoba>? _pushSobe;
   StreamSubscription<void>? _pushZahtevi;
+  StreamSubscription<String>? _pushEkrani;
 
   /// Dodir na obaveštenje vodi pravo u sobu. Stiglo dok je aplikacija otvorena: na početnom ekranu
   /// dijalog "X je u sobi, otvori?", a na drugom ekranu (npr. u drugoj igri) traka sa dugmetom.
@@ -451,6 +459,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _linkovi?.cancel();
     _pushSobe?.cancel();
     _pushZahtevi?.cancel();
+    _pushEkrani?.cancel();
     _osvezi?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

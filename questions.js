@@ -8793,7 +8793,7 @@ const BANK = [
 ["Lokalna pitanja", "Koja zemlja nije sused Srbije?", "Slovenija", "Mađarska", "Rumunija", "Bugarska"],
 ["Lokalna pitanja", "Koja ulica je glavna pešačka ulica u Beogradu?", "Knez Mihailova", "Skadarlija", "Terazije", "Bulevar kralja Aleksandra"],
 ["Lokalna pitanja", "Kako se zove boemska ulica u Beogradu sa kafanama?", "Skadarlija", "Knez Mihailova", "Kosančićev venac", "Strahinjića bana"],
-["Lokalna pitanja", "Kako se zove poznata kafana u Skadarliji sa imenom tri šešira?", "Tri šešira", "Dva jelena", "Zlatni bokal", "Ima dana"],
+["Lokalna pitanja", "Po čemu je skadarlijska kafana „Tri šešira” dobila ime?", "Po šeširdžijskoj radnji koja je bila u toj zgradi", "Po trojici braće osnivača", "Po pesmi Đure Jakšića", "Po tri glumca Narodnog pozorišta"],
 ["Lokalna pitanja", "Koja je najstarija kafana u Beogradu?", "„?” (Znak pitanja)", "Tri šešira", "Dva jelena", "Kalemegdanska terasa"],
 ["Lokalna pitanja", "Zašto se kafana „Znak pitanja” tako zove?", "Crkva se bunila protiv imena „Kod Saborne crkve”", "Vlasnik nije znao ime", "Zbog zagonetki", "Zbog pevača"],
 ["Lokalna pitanja", "Kako se zove trg ispred Narodnog pozorišta i Narodnog muzeja u Beogradu?", "Trg republike", "Terazije", "Slavija", "Studentski trg"],
