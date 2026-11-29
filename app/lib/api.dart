@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -66,6 +67,9 @@ class Api {
   static final Api i = Api._();
 
   Nalog? nalog;
+
+  /// Broj nepročitanih obaveštenja (zvonce na početnom ekranu); stiže uz pozive na 3 min.
+  final neprocitano = ValueNotifier<int>(0);
 
   Future<Nalog?> ucitajNalog() async {
     final p = await SharedPreferences.getInstance();
@@ -335,7 +339,28 @@ class Api {
   /// Pozivi za mene: kod, vreme, id, ime, avatar (ko zove).
   Future<List<Map<String, dynamic>>> pozivi() async {
     final r = _json(await http.get(Uri.parse('$server/api/pozivi'), headers: _zaglavlja));
+    final n = r['poruke'];
+    if (n is int) neprocitano.value = n;
     return (r['lista'] as List).cast<Map<String, dynamic>>();
+  }
+
+  /// Obaveštenja u aplikaciji (najnovija prva): tag, naslov, tekst, podaci {tip, kod...}, vreme, novo.
+  Future<List<Map<String, dynamic>>> poruke() async {
+    final r = _json(await http.get(Uri.parse('$server/api/poruke'), headers: _zaglavlja));
+    final lista = (r['lista'] as List).cast<Map<String, dynamic>>();
+    neprocitano.value = lista.where((p) => p['novo'] == true).length;
+    return lista;
+  }
+
+  /// Označava pročitanim jedno obaveštenje ([tag]) ili sva (bez taga).
+  Future<void> procitano([String? tag]) async {
+    _json(
+      await http.post(
+        Uri.parse('$server/api/poruke/procitano'),
+        headers: _zaglavlja,
+        body: jsonEncode({'tag': ?tag}),
+      ),
+    );
   }
 
   Future<void> skloniPoziv(String kod) async {

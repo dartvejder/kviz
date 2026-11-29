@@ -236,3 +236,17 @@ CREATE TABLE IF NOT EXISTS nadimci (
   igrac_id TEXT PRIMARY KEY,
   nadimak TEXT NOT NULL
 ) WITHOUT ROWID;
+
+-- Obaveštenja u aplikaciji (zvonce): kopija push-eva o događajima (vidi server/src/poruke.ts).
+-- Isti tag zamenjuje staru poruku (i opet je nepročitana); brišu se posle 30 dana (jutarnji cron).
+-- procitano = 1 kad igrač dodirne poruku u listi ili push, ili "Označi sve kao pročitano".
+CREATE TABLE IF NOT EXISTS poruke (
+  igrac_id TEXT NOT NULL,
+  tag TEXT NOT NULL,
+  naslov TEXT NOT NULL,
+  tekst TEXT NOT NULL,
+  podaci TEXT NOT NULL DEFAULT '{}',
+  vreme INTEGER NOT NULL,
+  procitano INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (igrac_id, tag)
+) WITHOUT ROWID;
