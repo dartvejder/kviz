@@ -17,7 +17,10 @@ class MojaSoba {
 List<MojaSoba> srediSobe(List<MojaSoba> sobe, DateTime sad) {
   final vidjeno = <String>{};
   final lista = [...sobe]..sort((a, b) => b.usao.compareTo(a.usao));
-  return lista.where((s) => sad.difference(s.usao) < zivotSobe && vidjeno.add(s.kod)).take(_najvise).toList();
+  return lista
+      .where((s) => sad.difference(s.usao) < zivotSobe && vidjeno.add(s.kod))
+      .take(_najvise)
+      .toList();
 }
 
 class MojeSobe {
