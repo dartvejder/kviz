@@ -18,6 +18,13 @@ import {
   svePrimljeno,
   zapamtiOdgovore,
   azurirajNizove,
+  BRZA_OPCIJE,
+  ODBROJAVANJE_BRZE,
+  ODBROJAVANJE_SENKE,
+  SENKA_ID,
+  originalniOdgovor,
+  odgovorSenke,
+  type Senka,
   izmesajTimove,
   rasporediUTimove,
   rezultatTimova,
@@ -28,7 +35,7 @@ import {
 } from "./igra";
 import type { Env } from "./index";
 import { banka } from "./pitanja";
-import type { Uspeh } from "./banka";
+import { uRed, type Uspeh } from "./banka";
 import { nizDana } from "./period";
 import { pushIgracima } from "./push";
 import { nadimak } from "./nadimci";
@@ -41,6 +48,8 @@ const PROZIVKA = 60_000;
 const MAX_IGRACA = 30;
 /** Moderator dobija najviše jedan push "neko je u tvojoj sobi" na 2 minuta. */
 const PUSH_RAZMAK = 2 * 60_000;
+/** Moderator bez veze toliko dugo predaje ulogu prvom povezanom igraču (sobe sa društvom). */
+const PREDAJA_MODERATORA = 2 * 60_000;
 
 interface Prikljucak {
   igracId: string;
@@ -67,22 +76,108 @@ export class Soba extends DurableObject<Env> {
     if (s.faza === "pitanje") rokovi.push(s.krajPitanja);
     if (s.faza === "otkriveno") rokovi.push(s.krajPitanja + pauzaMs(s));
     if (s.prozivkaDo) rokovi.push(s.prozivkaDo);
+    if (s.startU && (s.faza === "cekaonica" || s.faza === "kraj")) rokovi.push(s.startU);
+    const senka = this.sledeciOdgovorSenke(s);
+    if (senka) rokovi.push(senka);
+    if (s.faza === "cekaonica" && !s.nasumicna && !s.izazov && !s.senka) {
+      const predaja = await this.rokPredaje(s);
+      if (predaja) rokovi.push(predaja);
+    }
     await this.ctx.storage.setAlarm(Math.min(...rokovi));
+  }
+
+  /** Kad senka odgovara na trenutno pitanje (epoch ms), ako još nije. */
+  private sledeciOdgovorSenke(s: Stanje): number | null {
+    if (!s.senka || s.faza !== "pitanje" || SENKA_ID in s.odgovori) return null;
+    const [original, ms] = s.senka.odgovori[s.trenutno] ?? [-1, 0];
+    if (original < 0) return null;
+    const kada = s.pocetakPitanja + ms;
+    return kada < s.krajPitanja ? kada : null;
+  }
+
+  /** Senka odgovara kad dođe njeno vreme (isti tekst odgovora kao u snimljenoj partiji). */
+  private odgovoriZaSenku(s: Stanje, sad: number) {
+    const kada = this.sledeciOdgovorSenke(s);
+    if (!kada || sad < kada || !s.senka) return;
+    const p = s.pitanja[s.trenutno];
+    const red = this.redOdgovora(p.id);
+    const izbor = red ? odgovorSenke(p, s.senka.odgovori[s.trenutno][0], red) : null;
+    if (izbor == null) return;
+    s.odgovori[SENKA_ID] = { izbor, vreme: kada - s.pocetakPitanja };
+    if (svePrimljeno(s)) this.otkrij(s);
+  }
+
+  /** Odgovori pitanja redom iz banke: [tačan, netačan1, netačan2, netačan3]. */
+  private redOdgovora(id: number): string[] | null {
+    const z = banka.poId.get(id);
+    return z ? [z[3], z[4], z[5], z[6]] : null;
+  }
+
+  /**
+   * Moderator koji je otišao (zatvorio aplikaciju) ne drži sobu zarobljenu: posle 2 minuta bez veze
+   * uloga prelazi na prvog povezanog igrača. Vraća kada treba proveriti, ili null.
+   */
+  private async rokPredaje(s: Stanje): Promise<number | null> {
+    if (!s.moderatorId || this.ctx.getWebSockets(s.moderatorId).length) {
+      await this.ctx.storage.delete("modOtisao");
+      return null;
+    }
+    const drugi = s.igraci.some((i) => i.id !== s.moderatorId && this.ctx.getWebSockets(i.id).length);
+    if (!drugi) return null;
+    let od = await this.ctx.storage.get<number>("modOtisao");
+    if (!od) {
+      od = Date.now();
+      await this.ctx.storage.put("modOtisao", od);
+    }
+    return od + PREDAJA_MODERATORA;
+  }
+
+  /** Predaja uloge moderatora ako je rok prošao (vidi rokPredaje). */
+  private async predajModeratora(s: Stanje, sad: number) {
+    if (s.faza !== "cekaonica" || s.nasumicna || s.izazov || s.senka) return;
+    const od = await this.ctx.storage.get<number>("modOtisao");
+    if (!od || sad < od + PREDAJA_MODERATORA) return;
+    if (this.ctx.getWebSockets(s.moderatorId).length) return;
+    const novi = s.igraci.find((i) => i.id !== s.moderatorId && this.ctx.getWebSockets(i.id).length);
+    if (!novi) return;
+    s.moderatorId = novi.id;
+    await this.ctx.storage.delete("modOtisao");
   }
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/init" && req.method === "POST") {
-      const { kod, moderatorId, izazov, opcije, nasumicna } = (await req.json()) as {
+      const { kod, moderatorId, izazov, opcije, nasumicna, senka } = (await req.json()) as {
         kod: string;
         moderatorId: string;
         nasumicna?: boolean;
+        senka?: Senka;
         izazov?: string;
         opcije?: Record<string, unknown> | null;
       };
       if (await this.ucitaj()) return new Response("postoji", { status: 409 });
       const s = novoStanje(kod, moderatorId, Date.now());
-      if (nasumicna) s.nasumicna = true;
+      if (nasumicna) {
+        s.nasumicna = true;
+        s.opcije = { ...BRZA_OPCIJE };
+      }
+      if (senka) {
+        // Igra protiv senke: ista pitanja i isto vreme po pitanju kao u snimljenoj partiji.
+        s.nasumicna = true;
+        s.senka = senka;
+        s.opcije = { ...BRZA_OPCIJE, vreme: senka.vreme, brojPitanja: senka.pitanja.length };
+        s.igraci.push({
+          id: SENKA_ID,
+          senka: true,
+          ime: senka.nadimak,
+          nadimak: senka.nadimak,
+          avatar: senka.avatar,
+          spreman: true,
+          uIgri: false,
+          poeni: 0,
+          tacnih: 0,
+        });
+      }
       if (izazov) {
         s.izazov = izazov;
         s.opcije = { ...IZAZOV_OPCIJE };
@@ -90,7 +185,7 @@ export class Soba extends DurableObject<Env> {
       const sveOblasti = banka.nazivi();
       await this.ctx.storage.put("oblasti", sveOblasti);
       // Opcije prethodne sobe ("Igraj ponovo"); moderator ih menja u čekaonici.
-      if (opcije && !izazov) s.opcije = ispravneOpcije({ ...PODRAZUMEVANE_OPCIJE, ...opcije } as never, sveOblasti);
+      if (opcije && !izazov && !nasumicna && !senka) s.opcije = ispravneOpcije({ ...PODRAZUMEVANE_OPCIJE, ...opcije } as never, sveOblasti);
       await this.sacuvaj(s);
       return new Response("ok");
     }
@@ -107,9 +202,10 @@ export class Soba extends DurableObject<Env> {
       const id = req.headers.get("X-Igrac-Id")!;
       const ime = decodeURIComponent(req.headers.get("X-Igrac-Ime") ?? "Igrač");
       const avatar = decodeURIComponent(req.headers.get("X-Igrac-Avatar") ?? "🦊");
+      const izabran = decodeURIComponent(req.headers.get("X-Igrac-Nadimak") ?? "");
       let igrac = s.igraci.find((i) => i.id === id);
       if (!igrac) {
-        if (s.izazov && id !== s.moderatorId) return new Response("izazov se igra sam", { status: 403 });
+        if ((s.izazov || s.senka) && id !== s.moderatorId) return new Response("ova partija se igra sam", { status: 403 });
         if (s.igraci.length >= (s.nasumicna ? NAJVISE_NASUMICNA : MAX_IGRACA)) {
           return new Response("soba je puna", { status: 403 });
         }
@@ -121,7 +217,8 @@ export class Soba extends DurableObject<Env> {
           if (blok) return new Response("ne možeš u ovu sobu", { status: 403 });
         }
         igrac = { id, ime, avatar, spreman: false, uIgri: false, poeni: 0, tacnih: 0 };
-        if (s.nasumicna) igrac.nadimak = nadimak(id, s.igraci.map((i) => i.nadimak ?? ""));
+        // Nadimak se pamti i van brze igre (senka iz solo partije se prikazuje pod nadimkom).
+        igrac.nadimak = nadimak(id, s.nasumicna ? s.igraci.map((i) => i.nadimak ?? "") : [], izabran);
         s.igraci.push(igrac);
         await this.javiModeratoru(s, igrac);
       } else {
@@ -130,6 +227,7 @@ export class Soba extends DurableObject<Env> {
       }
       if (!s.moderatorId) s.moderatorId = id;
       if (s.opcije.timovi) rasporediUTimove(s.igraci);
+      this.zakaziStart(s);
       const par = new WebSocketPair();
       // Stari priključak istog igrača (npr. drugi tab) se zatvara.
       for (const ws of this.ctx.getWebSockets(id)) ws.close(4000, "novi priključak");
@@ -206,6 +304,8 @@ export class Soba extends DurableObject<Env> {
         break;
       case "pokreni":
         if (!jeModerator || (s.faza !== "cekaonica" && s.faza !== "kraj")) return;
+        // Brza igra kreće sama (odbrojavanje), bez moderatora.
+        if (s.nasumicna && !s.senka) return;
         // Dnevni izazov se igra jednom.
         if (s.izazov && s.pitanja.length) return;
         if (s.opcije.timovi && !s.izazov) {
@@ -264,7 +364,8 @@ export class Soba extends DurableObject<Env> {
       }
       case "ponovo": {
         // Ista ekipa, nova soba (novih 24 sata), iste opcije; svi iz ove sobe prelaze tamo.
-        if (!jeModerator || s.faza !== "kraj" || s.izazov) return;
+        // U brzoj igri revanš može da pokrene bilo ko (nema moderatora).
+        if ((!jeModerator && !s.nasumicna) || s.faza !== "kraj" || s.izazov || s.senka) return;
         if (!s.sledeca) {
           const kod = await this.novaSoba(s);
           if (!kod) {
@@ -286,7 +387,8 @@ export class Soba extends DurableObject<Env> {
       case "izadji":
         s.igraci = s.igraci.filter((i) => i.id !== igracId);
         ws.close(1000, "izašao");
-        if (jeModerator && s.igraci.length) s.moderatorId = s.igraci[0].id;
+        if (jeModerator && s.igraci.length) s.moderatorId = s.igraci.find((i) => !i.senka)?.id ?? "";
+        this.zakaziStart(s);
         break;
       default:
         return;
@@ -297,7 +399,25 @@ export class Soba extends DurableObject<Env> {
 
   async webSocketClose(ws: WebSocket) {
     const s = await this.ucitaj();
-    if (s) this.posaljiSvima(s);
+    if (!s) return;
+    // Moderator je možda otišao: proveri predaju uloge za 2 minuta.
+    await this.zakaziAlarm(s);
+    this.posaljiSvima(s);
+  }
+
+  /**
+   * Brza igra: odbrojavanje kreće čim su bar dvojica u čekaonici (i staje ako ostane jedan).
+   * Igra protiv senke: kreće odmah posle kratkog odbrojavanja.
+   */
+  private zakaziStart(s: Stanje) {
+    if (!s.nasumicna || s.faza !== "cekaonica") return;
+    const ljudi = s.igraci.filter((i) => !i.senka).length;
+    if (s.senka) {
+      if (ljudi && !s.startU) s.startU = Date.now() + ODBROJAVANJE_SENKE;
+      return;
+    }
+    if (ljudi >= 2 && !s.startU) s.startU = Date.now() + ODBROJAVANJE_BRZE;
+    if (ljudi < 2) s.startU = 0;
   }
 
   async alarm() {
@@ -311,6 +431,14 @@ export class Soba extends DurableObject<Env> {
       return;
     }
     if (s.prozivkaDo && sad >= s.prozivkaDo) s.prozivkaDo = 0;
+    await this.predajModeratora(s, sad);
+    if (s.startU && sad >= s.startU && s.faza === "cekaonica") {
+      s.startU = 0;
+      // Svi u brzoj sobi igraju (i senka).
+      for (const i of s.igraci) i.spreman = true;
+      if (!(await this.pokreni(s))) s.faza = "cekaonica";
+    }
+    this.odgovoriZaSenku(s, sad);
     if (s.faza === "pitanje" && sad >= s.krajPitanja) this.otkrij(s);
     else if (s.faza === "otkriveno" && sad >= s.krajPitanja + pauzaMs(s)) await this.sledece(s);
     await this.sacuvaj(s);
@@ -321,7 +449,9 @@ export class Soba extends DurableObject<Env> {
     const igraju = s.igraci.filter((i) => i.spreman || i.id === s.moderatorId);
     if (!igraju.length) return false;
     const { brojPitanja, oblasti } = s.opcije;
-    const pitanja = s.izazov
+    const pitanja = s.senka
+      ? s.senka.pitanja.map((id) => banka.poId.get(id)).filter((z) => !!z).map((z) => uRed(z!))
+      : s.izazov
       ? await this.pitanjaIzazova(s.izazov, brojPitanja)
       : await this.izaberiPitanja(igraju.map((i) => i.id), oblasti, brojPitanja, s.opcije.tezina ?? "sve");
     if (pitanja.length < Math.min(5, brojPitanja)) return false;
@@ -341,9 +471,11 @@ export class Soba extends DurableObject<Env> {
     const rnd = s.izazov ? seme(`odgovori-${s.izazov}`) : Math.random;
     s.pitanja = pitanja.map((r) => napraviPitanje(r, rnd));
     s.istorija = {};
+    s.vremena = {};
     s.trenutno = -1;
     s.pocetakIgre = Date.now();
     s.prozivkaDo = 0;
+    s.startU = 0;
     await this.sledece(s);
     return true;
   }
@@ -409,7 +541,8 @@ export class Soba extends DurableObject<Env> {
     s.faza = "kraj";
     const kraj = Date.now();
     const igraId = crypto.randomUUID();
-    const igraju = s.igraci.filter((i) => i.uIgri);
+    // Senka nije pravi igrač: ne upisuje se u rezultate, statistiku ni značke.
+    const igraju = s.igraci.filter((i) => i.uIgri && !i.senka);
     const upiti = [
       this.env.DB.prepare("INSERT INTO igre (id, soba, pocetak, kraj, broj_pitanja) VALUES (?, ?, ?, ?, ?)").bind(
         igraId,
@@ -464,6 +597,31 @@ export class Soba extends DurableObject<Env> {
     }
     // Brza igra sa nepoznatima: partija se ne računa za krug prijatelja.
     if (s.nasumicna) upiti.push(this.env.DB.prepare("INSERT OR IGNORE INTO nasumicne_igre (igra_id) VALUES (?)").bind(igraId));
+    // Snimak za igru protiv senke: brza igra i igra sam (ne partije sa društvom, ne izazov, ne senka).
+    const snimaj = !s.izazov && !s.senka && (s.nasumicna || igraju.length === 1) && s.pitanja.length <= 15;
+    if (snimaj) {
+      for (const i of igraju) {
+        const odgovori = s.pitanja.map((p, k) => {
+          const red = this.redOdgovora(p.id) ?? [];
+          const izbor = s.istorija?.[i.id]?.[k] ?? null;
+          return [originalniOdgovor(p, izbor, red), s.vremena?.[i.id]?.[k] ?? 0];
+        });
+        upiti.push(
+          this.env.DB.prepare(
+            "INSERT INTO senke (igrac_id, nadimak, avatar, pitanja, odgovori, vreme, poeni, kraj) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          ).bind(
+            i.id,
+            i.nadimak ?? nadimak(i.id),
+            i.avatar,
+            JSON.stringify(s.pitanja.map((p) => p.id)),
+            JSON.stringify(odgovori),
+            s.opcije.vreme,
+            i.poeni,
+            kraj,
+          ),
+        );
+      }
+    }
     await this.env.DB.batch(upiti);
     try {
       await this.dodeliZnacke(s, igraju, kraj);
@@ -554,11 +712,13 @@ export class Soba extends DurableObject<Env> {
       pregled: s.faza === "kraj" ? pregledPartije(s) : null,
       dupli: Object.keys(s.dupli ?? {}),
       prozivkaDo: s.prozivkaDo,
+      startU: s.startU ?? 0,
+      senka: s.senka ? { ime: s.senka.nadimak, avatar: s.senka.avatar } : null,
       igraci: s.igraci.map((i: Igrac) => ({
         ...i,
         // Nepoznati vide samo avatar i nadimak sa liste, nikad pravo ime.
         ...(s.nasumicna ? { ime: i.nadimak ?? nadimak(i.id) } : {}),
-        povezan: povezani.has(i.id),
+        povezan: i.senka ? true : povezani.has(i.id),
         odgovorio: i.id in s.odgovori,
       })),
       pitanje:

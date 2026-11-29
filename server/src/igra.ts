@@ -30,6 +30,8 @@ export const PODRAZUMEVANE_OPCIJE: Opcije = {
 
 export interface Igrac {
   id: string;
+  /** Senka: snimljena partija pravog igrača (nema WebSocket, odgovara po snimku). */
+  senka?: boolean;
   ime: string;
   /** Brza igra sa nepoznatima: nadimak sa liste, jedinstven u sobi (pravo ime se ne prikazuje). */
   nadimak?: string;
@@ -95,12 +97,61 @@ export interface Stanje {
   dupli?: Record<string, true>;
   /** Izbor svakog igrača po pitanju u ovoj partiji (null = nije odgovorio), za pregled posle partije. */
   istorija?: Record<string, (number | null)[]>;
+  /** Vreme odgovora (ms) po igraču i pitanju, za snimak senke. */
+  vremena?: Record<string, number[]>;
   /** "Igraj ponovo": kod nove sobe u koju prelaze svi iz ove. */
   sledeca?: string;
   /** Dnevni izazov: dan "2026-11-20" (beogradsko vreme); samo tvorac igra. */
   izazov?: string;
   /** Brza igra sa nepoznatima: vidi se samo avatar i nadimak sa liste, partija ne pravi prijateljstvo. */
   nasumicna?: boolean;
+  /** Brza igra i igra protiv senke kreću same: vreme početka (epoch ms), 0 = nije zakazano. */
+  startU?: number;
+  /** Igra protiv senke: snimak partije drugog igrača (ista pitanja, njegovi odgovori i vremena). */
+  senka?: Senka;
+}
+
+/** Snimak jedne partije za igru protiv senke. odgovori[k] = [originalni odgovor 0-3 ili -1, ms]. */
+export interface Senka {
+  id: number;
+  nadimak: string;
+  avatar: string;
+  pitanja: number[];
+  odgovori: [number, number][];
+  vreme: number;
+}
+
+export const SENKA_ID = "senka";
+
+/** Brza igra sa nepoznatima: stalne opcije (bez podešavanja), kreće sama posle odbrojavanja. */
+export const BRZA_OPCIJE: Opcije = {
+  vreme: 15,
+  pauza: 4,
+  brojPitanja: 10,
+  oblasti: [],
+  dzokeri: true,
+  tezina: "sve",
+  timovi: false,
+};
+/** Odbrojavanje pre brze igre: čim su bar dvojica u sobi (ko stigne u tom roku, igra). */
+export const ODBROJAVANJE_BRZE = 10_000;
+/** Igra protiv senke kreće skoro odmah. */
+export const ODBROJAVANJE_SENKE = 3_000;
+
+/**
+ * Originalni redni broj izabranog odgovora (0 = tačan, 1-3 = netačni redom iz banke), da senka
+ * u novoj partiji (drugačije izmešani odgovori) izabere isti tekst. -1 = bez odgovora.
+ */
+export function originalniOdgovor(p: Pitanje, izbor: number | null | undefined, red: string[]): number {
+  if (izbor == null || izbor < 0) return -1;
+  return red.indexOf(p.opcije[izbor]);
+}
+
+/** Šta senka odgovara na pitanje (indeks u izmešanim opcijama), ili null. */
+export function odgovorSenke(p: Pitanje, original: number, red: string[]): number | null {
+  if (original < 0 || original > 3) return null;
+  const k = p.opcije.indexOf(red[original]);
+  return k < 0 ? null : k;
 }
 
 export function novoStanje(kod: string, moderatorId: string, sad: number): Stanje {
@@ -269,6 +320,8 @@ export function zapamtiOdgovore(s: Stanje) {
     if (!i.uIgri) continue;
     const niz = (s.istorija[i.id] ??= []);
     niz[s.trenutno] = s.odgovori[i.id]?.izbor ?? null;
+    s.vremena ??= {};
+    (s.vremena[i.id] ??= [])[s.trenutno] = s.odgovori[i.id]?.vreme ?? 0;
   }
 }
 

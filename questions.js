@@ -2797,7 +2797,7 @@ const BANK = [
 ["Nauka", "Od čega nas štiti ozonski omotač?", "Ultraljubičastog zračenja", "Meteora", "Hladnoće", "Radio-talasa"],
 ["Nauka", "Koji gas je najzaslužniji za efekat staklene bašte koji izaziva čovek?", "Ugljen-dioksid", "Kiseonik", "Azot", "Helijum"],
 ["Nauka", "Kako se zove unutrašnji deo Zemlje?", "Jezgro", "Kora", "Omotač", "Litosfera"],
-["Nauka", "Kako se zove pomeranje kontinenata?", "Tektonika ploča", "Erozija", "Vulkanizam", "Sedimentacija"],
+["Nauka", "Koja teorija objašnjava pomeranje kontinenata?", "Tektonika ploča", "Erozija", "Vulkanizam", "Sedimentacija"],
 ["Nauka", "Kako se zvao drevni superkontinent?", "Pangea", "Atlantida", "Lemurija", "Atlas"],
 ["Nauka", "Kako se zove vrsta stene nastala hlađenjem lave?", "Magmatska", "Sedimentna", "Metamorfna", "Organska"],
 ["Nauka", "U koju vrstu stena spada mermer?", "Metamorfnu", "Magmatsku", "Sedimentnu", "Vulkansku"],

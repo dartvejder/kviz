@@ -3,6 +3,7 @@
 // tajna FCM_SERVIS u Cloudflare-u; bez nje se ništa ne šalje.
 import { danas } from "./period";
 import { KRUG, tekstJutarnje } from "./krug";
+import { tagPoruke, upisiPoruke, zaListu } from "./poruke";
 
 export interface PushEnv {
   DB: D1Database;
@@ -170,6 +171,8 @@ async function posaljiSvima(
 /**
  * Push određenim igračima (poziv u sobu, neko je ušao u moju sobu). Preskače one koji su
  * isključili tu vrstu obaveštenja. Greška se samo zapiše: push nije bitan za igru.
+ * Poruka sa tipom događaja (poziv, soba, zahtev, prijatelj, prijava, admin) ide i u listu
+ * obaveštenja u aplikaciji (vidi poruke.ts).
  */
 export async function pushIgracima(
   env: PushEnv,
@@ -179,7 +182,14 @@ export async function pushIgracima(
   f: typeof fetch = fetch,
 ): Promise<number> {
   ids = [...new Set(ids)].slice(0, 50);
-  if (!env.FCM_SERVIS || !ids.length) return 0;
+  if (!ids.length) return 0;
+  // Lista obaveštenja u aplikaciji: čuva se i kad push nije podešen ili ga je igrač isključio.
+  // Push nosi tag poruke, pa dodir na njega označi poruku pročitanom.
+  if (zaListu(poruka)) {
+    poruka = { ...poruka, podaci: { ...poruka.podaci, poruka: tagPoruke(poruka) } };
+    await env.DB.batch(upisiPoruke(env.DB, ids, poruka, Date.now())).catch((e) => console.log("Poruke:", e));
+  }
+  if (!env.FCM_SERVIS) return 0;
   try {
     const sv = JSON.parse(env.FCM_SERVIS) as Servis;
     const r = await env.DB.prepare(
@@ -258,5 +268,38 @@ export async function jutarnjiPush(env: PushEnv, sad = Date.now(), f: typeof fet
     f,
   );
   console.log(`Jutarnji push za ${dan}: poslato ${ishod.poslato}, nevažećih ključeva ${ishod.nevazecih}.`);
+  return ishod;
+}
+
+/**
+ * "Kviz veče" u 20:00: poziv u brzu igru da se igrači nađu u isto vreme dok ih je malo.
+ * Ide onima koji su igrali u poslednje dve nedelje i nisu isključili ovu vrstu (vrsta 'vece').
+ */
+export async function vecernjiPush(env: PushEnv, sad = Date.now(), f: typeof fetch = fetch): Promise<{ poslato: number; nevazecih: number }> {
+  if (!env.FCM_SERVIS) return { poslato: 0, nevazecih: 0 };
+  const sv = JSON.parse(env.FCM_SERVIS) as Servis;
+  const r = await env.DB.prepare(
+    `SELECT token, igrac_id FROM push_kljucevi
+     WHERE igrac_id IN (SELECT igrac_id FROM rezultati WHERE kraj > ?)
+       AND igrac_id NOT IN (SELECT igrac_id FROM push_iskljuceno WHERE vrsta = 'vece')
+       AND igrac_id NOT IN (SELECT igrac_id FROM zabrane)`,
+  )
+    .bind(sad - 14 * 24 * 60 * 60 * 1000)
+    .all<{ token: string; igrac_id: string }>();
+  if (!r.results.length) return { poslato: 0, nevazecih: 0 };
+  const ishod = await posaljiSvima(
+    env,
+    sv,
+    r.results,
+    () => ({
+      naslov: "Kviz veče počinje 🎯",
+      tekst: "Sad su svi na brzoj igri. Uđi i odmeri znanje sa drugima!",
+      podaci: { tip: "vece" },
+      kanal: "izazov",
+      tag: "vece",
+    }),
+    f,
+  );
+  console.log(`Kviz veče: poslato ${ishod.poslato}, nevažećih ključeva ${ishod.nevazecih}.`);
   return ishod;
 }

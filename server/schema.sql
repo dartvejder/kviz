@@ -230,3 +230,39 @@ CREATE TABLE IF NOT EXISTS odluke_prijava (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS prijave_po_igracu ON prijave(igrac_id);
 CREATE INDEX IF NOT EXISTS prijave_igraca_prijavio ON prijave_igraca(prijavio);
+
+-- Nadimak za brzu igru sa nepoznatima: igrač ga bira sa liste (server/src/nadimci.ts), ne kuca ga.
+CREATE TABLE IF NOT EXISTS nadimci (
+  igrac_id TEXT PRIMARY KEY,
+  nadimak TEXT NOT NULL
+) WITHOUT ROWID;
+
+-- Obaveštenja u aplikaciji (zvonce): kopija push-eva o događajima (vidi server/src/poruke.ts).
+-- Isti tag zamenjuje staru poruku (i opet je nepročitana); brišu se posle 30 dana (jutarnji cron).
+-- procitano = 1 kad igrač dodirne poruku u listi ili push, ili "Označi sve kao pročitano".
+CREATE TABLE IF NOT EXISTS poruke (
+  igrac_id TEXT NOT NULL,
+  tag TEXT NOT NULL,
+  naslov TEXT NOT NULL,
+  tekst TEXT NOT NULL,
+  podaci TEXT NOT NULL DEFAULT '{}',
+  vreme INTEGER NOT NULL,
+  procitano INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (igrac_id, tag)
+) WITHOUT ROWID;
+
+-- Igra protiv senke: snimak brze igre ili partije "Igraj sam" (pitanja, odgovori i vremena) za igrača
+-- koji ne nađe protivnika. Prikazuje se samo nadimak i avatar. Brišu se posle 30 dana (jutarnji cron).
+-- odgovori: JSON [[original 0-3 ili -1, ms], ...]; original 0 = tačan, 1-3 netačni redom iz banke.
+CREATE TABLE IF NOT EXISTS senke (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  igrac_id TEXT NOT NULL,
+  nadimak TEXT NOT NULL,
+  avatar TEXT NOT NULL,
+  pitanja TEXT NOT NULL,
+  odgovori TEXT NOT NULL,
+  vreme INTEGER NOT NULL,
+  poeni INTEGER NOT NULL,
+  kraj INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS senke_kraj ON senke(kraj);

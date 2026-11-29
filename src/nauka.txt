@@ -118,7 +118,7 @@ U kom sloju atmosfere je ozonski omotač?|Stratosferi|Troposferi|Mezosferi|Egzos
 Od čega nas štiti ozonski omotač?|Ultraljubičastog zračenja|Meteora|Hladnoće|Radio-talasa
 Koji gas je najzaslužniji za efekat staklene bašte koji izaziva čovek?|Ugljen-dioksid|Kiseonik|Azot|Helijum
 Kako se zove unutrašnji deo Zemlje?|Jezgro|Kora|Omotač|Litosfera
-Kako se zove pomeranje kontinenata?|Tektonika ploča|Erozija|Vulkanizam|Sedimentacija
+Koja teorija objašnjava pomeranje kontinenata?|Tektonika ploča|Erozija|Vulkanizam|Sedimentacija
 Kako se zvao drevni superkontinent?|Pangea|Atlantida|Lemurija|Gondvana je jedini
 Kako se zove vrsta stene nastala hlađenjem lave?|Magmatska|Sedimentna|Metamorfna|Organska
 U koju vrstu stena spada mermer?|Metamorfnu|Magmatsku|Sedimentnu|Vulkansku

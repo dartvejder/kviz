@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -53,6 +54,9 @@ class Nalog {
   String ime;
   String avatar;
 
+  /// Nadimak za brzu igru sa nepoznatima, izabran sa liste (null dok ga ne izabere).
+  String? nadimak;
+
   /// Google/Apple nalozi koji čuvaju ovaj Kviz nalog (prazno = nije sačuvan).
   List<String> prijave;
   String get auth => 'Bearer $id.$token';
@@ -64,6 +68,9 @@ class Api {
 
   Nalog? nalog;
 
+  /// Broj nepročitanih obaveštenja (zvonce na početnom ekranu); stiže uz pozive na 3 min.
+  final neprocitano = ValueNotifier<int>(0);
+
   Future<Nalog?> ucitajNalog() async {
     final p = await SharedPreferences.getInstance();
     final id = p.getString('id'), token = p.getString('token');
@@ -74,7 +81,7 @@ class Api {
       ime: p.getString('ime') ?? '',
       avatar: p.getString('avatar') ?? avatari.first,
       prijave: p.getStringList('prijave'),
-    );
+    )..nadimak = p.getString('nadimak');
     return nalog;
   }
 
@@ -85,6 +92,8 @@ class Api {
     await p.setString('ime', n.ime);
     await p.setString('avatar', n.avatar);
     await p.setStringList('prijave', n.prijave);
+    final nad = n.nadimak;
+    if (nad != null) await p.setString('nadimak', nad);
   }
 
   /// Ime je sakriveno posle prijava drugih igrača; igrač treba da izabere novo.
@@ -112,7 +121,8 @@ class Api {
     n
       ..ime = r['ime'] as String? ?? n.ime
       ..avatar = r['avatar'] as String? ?? n.avatar
-      ..prijave = ((r['prijave'] as List?) ?? const []).cast<String>();
+      ..prijave = ((r['prijave'] as List?) ?? const []).cast<String>()
+      ..nadimak = r['nadimak'] as String? ?? n.nadimak;
     await _sacuvaj(n);
   }
 
@@ -188,6 +198,19 @@ class Api {
     return nalog!;
   }
 
+  /// Nadimak za brzu igru (samo sa liste); server ga pamti i prikazuje nepoznatima.
+  Future<void> postaviNadimak(String nadimak) async {
+    final r = _json(
+      await http.put(
+        Uri.parse('$server/api/igraci/ja/nadimak'),
+        headers: _zaglavlja,
+        body: jsonEncode({'nadimak': nadimak}),
+      ),
+    );
+    nalog!.nadimak = r['nadimak'] as String;
+    await _sacuvaj(nalog!);
+  }
+
   Future<void> obrisiNalog() async {
     _json(await http.delete(Uri.parse('$server/api/igraci/ja'), headers: _zaglavlja));
     final p = await SharedPreferences.getInstance();
@@ -228,8 +251,21 @@ class Api {
 
   /// Prijavljuje (ili odjavljuje) push ključ ovog telefona za jutarnju poruku izazova.
   /// [izazov] i [pozivi]: koje vrste pusha igrač želi (jutarnji rezultat, pozivi i ulazak u sobu).
-  Future<void> pushKljuc(String token, String platforma, {bool odjavi = false, bool? izazov, bool? pozivi}) async {
-    final telo = jsonEncode({'token': token, 'platforma': platforma, 'izazov': ?izazov, 'pozivi': ?pozivi});
+  Future<void> pushKljuc(
+    String token,
+    String platforma, {
+    bool odjavi = false,
+    bool? izazov,
+    bool? pozivi,
+    bool? vece,
+  }) async {
+    final telo = jsonEncode({
+      'token': token,
+      'platforma': platforma,
+      'izazov': ?izazov,
+      'pozivi': ?pozivi,
+      'vece': ?vece,
+    });
     final u = Uri.parse('$server/api/push');
     _json(
       odjavi
@@ -316,7 +352,28 @@ class Api {
   /// Pozivi za mene: kod, vreme, id, ime, avatar (ko zove).
   Future<List<Map<String, dynamic>>> pozivi() async {
     final r = _json(await http.get(Uri.parse('$server/api/pozivi'), headers: _zaglavlja));
+    final n = r['poruke'];
+    if (n is int) neprocitano.value = n;
     return (r['lista'] as List).cast<Map<String, dynamic>>();
+  }
+
+  /// Obaveštenja u aplikaciji (najnovija prva): tag, naslov, tekst, podaci {tip, kod...}, vreme, novo.
+  Future<List<Map<String, dynamic>>> poruke() async {
+    final r = _json(await http.get(Uri.parse('$server/api/poruke'), headers: _zaglavlja));
+    final lista = (r['lista'] as List).cast<Map<String, dynamic>>();
+    neprocitano.value = lista.where((p) => p['novo'] == true).length;
+    return lista;
+  }
+
+  /// Označava pročitanim jedno obaveštenje ([tag]) ili sva (bez taga).
+  Future<void> procitano([String? tag]) async {
+    _json(
+      await http.post(
+        Uri.parse('$server/api/poruke/procitano'),
+        headers: _zaglavlja,
+        body: jsonEncode({'tag': ?tag}),
+      ),
+    );
   }
 
   Future<void> skloniPoziv(String kod) async {
@@ -381,17 +438,34 @@ class Api {
     return r['kod'] as String?;
   }
 
+  /// Igra protiv senke (snimljena partija drugog igrača): kod sobe i ko je senka ({ime, avatar}).
+  /// null ako još nema snimljenih partija.
+  Future<(String, Map<String, dynamic>)?> senka() async {
+    final r = await http.post(Uri.parse('$server/api/senka'), headers: _zaglavlja);
+    if (r.statusCode == 404) return null;
+    final m = _json(r);
+    return (m['kod'] as String, (m['senka'] as Map).cast<String, dynamic>());
+  }
+
+  /// Nedavni igrači iz brze igre (7 dana) koji mi nisu prijatelji: id, ime (nadimak), avatar,
+  /// poslednja, partija, zahtev (null = nije poslat, 0 čeka, 1 prihvaćen, 2 odbijen).
+  Future<List<Map<String, dynamic>>> nedavni() async {
+    final r = _json(await http.get(Uri.parse('$server/api/nedavni'), headers: _zaglavlja));
+    return (r['lista'] as List).cast<Map<String, dynamic>>();
+  }
+
   Future<void> odustaniBrza() async {
     _json(await http.delete(Uri.parse('$server/api/brza'), headers: _zaglavlja));
   }
 
-  /// Zahtev za prijateljstvo igraču [kome] iz sobe [kod] (brza igra). Vraća poruku za korisnika.
-  Future<String> posaljiZahtev(String kod, String kome) async {
+  /// Zahtev za prijateljstvo igraču [kome] iz sobe [kod] (brza igra), ili sa liste nedavnih
+  /// igrača (bez koda). Vraća poruku za korisnika.
+  Future<String> posaljiZahtev(String? kod, String kome) async {
     final r = _json(
       await http.post(
         Uri.parse('$server/api/zahtevi'),
         headers: _zaglavlja,
-        body: jsonEncode({'kod': kod, 'kome': kome}),
+        body: jsonEncode({'kod': ?kod, 'kome': kome}),
       ),
     );
     if (r['prijatelji'] == true) return 'I on je tebi poslao zahtev: sada ste prijatelji!';
