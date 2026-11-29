@@ -250,3 +250,19 @@ CREATE TABLE IF NOT EXISTS poruke (
   procitano INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (igrac_id, tag)
 ) WITHOUT ROWID;
+
+-- Igra protiv senke: snimak brze igre ili partije "Igraj sam" (pitanja, odgovori i vremena) za igrača
+-- koji ne nađe protivnika. Prikazuje se samo nadimak i avatar. Brišu se posle 30 dana (jutarnji cron).
+-- odgovori: JSON [[original 0-3 ili -1, ms], ...]; original 0 = tačan, 1-3 netačni redom iz banke.
+CREATE TABLE IF NOT EXISTS senke (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  igrac_id TEXT NOT NULL,
+  nadimak TEXT NOT NULL,
+  avatar TEXT NOT NULL,
+  pitanja TEXT NOT NULL,
+  odgovori TEXT NOT NULL,
+  vreme INTEGER NOT NULL,
+  poeni INTEGER NOT NULL,
+  kraj INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS senke_kraj ON senke(kraj);

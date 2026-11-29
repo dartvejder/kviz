@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
 import '../moje_sobe.dart';
@@ -257,9 +258,67 @@ extension on _IgraEkranState {
     final igra = (s?['faza'] == 'pitanje' || s?['faza'] == 'otkriveno') && p != null;
     final broj = igra ? '${(p['n'] as int) + 1} / ${p['ukupno']}' : null;
     if (widget.izazov) return broj == null ? 'Dnevni izazov' : 'Izazov · $broj';
-    if (widget.solo) return broj == null ? 'Vežbaj sam' : 'Vežbaj · $broj';
+    if (widget.solo) return broj == null ? 'Igraj sam' : 'Sam · $broj';
     if (s?['faza'] == 'kraj') return 'Kraj partije';
+    if (s?['senka'] != null) return broj == null ? 'Protiv senke' : 'Senka · $broj';
+    if (s?['nasumicna'] == true) return broj == null ? 'Brza igra' : 'Brza · $broj';
     return broj == null ? 'Soba ${widget.kod}' : 'Pitanje $broj';
+  }
+}
+
+/// Brza igra: "Počinje za 7 s" dok traje odbrojavanje, inače "Čekamo još bar jednog igrača".
+class Odbrojavanje extends StatefulWidget {
+  const Odbrojavanje({super.key, required this.startU, required this.pomak});
+  final int startU;
+  final int pomak;
+  @override
+  State<Odbrojavanje> createState() => _OdbrojavanjeState();
+}
+
+class _OdbrojavanjeState extends State<Odbrojavanje> {
+  Timer? _tik;
+
+  @override
+  void initState() {
+    super.initState();
+    _tik = Timer.periodic(const Duration(milliseconds: 250), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tik?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    final sad = DateTime.now().millisecondsSinceEpoch + widget.pomak;
+    final ostalo = widget.startU > 0 ? ((widget.startU - sad) / 1000).ceil().clamp(0, 99) : -1;
+    return Container(
+      key: const Key('odbrojavanje'),
+      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+      decoration: BoxDecoration(
+        color: ostalo >= 0 ? t.primarna : t.povrsina2,
+        borderRadius: BorderRadius.circular(t.zaobljenje + 4),
+      ),
+      child: Column(
+        children: [
+          if (ostalo >= 0) ...[
+            Text('Počinje za', style: t.tekstStil(boja: t.naPrimarnoj)),
+            Text(
+              '$ostalo',
+              style: t.naslov(velicina: 44, boja: t.naPrimarnoj, tezina: FontWeight.w900),
+            ),
+            Text('Ko uđe do tada, igra.', style: t.tekstStil(velicina: 13, boja: t.naPrimarnoj)),
+          ] else ...[
+            const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+            const SizedBox(height: 10),
+            Text('Čekamo još bar jednog igrača…', style: t.tekstStil(), textAlign: TextAlign.center),
+          ],
+        ],
+      ),
+    );
   }
 }
 
@@ -307,9 +366,12 @@ class Cekaonica extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                   ],
-                  const Text(
-                    'Brza igra sa nepoznatima: svi igraju pod nadimkom, prava imena se ne vide. '
-                    'Partiju pokreće moderator (ko je prvi čekao).',
+                  Text(
+                    s['senka'] != null
+                        ? 'Igraš protiv senke: snimljene partije pravog igrača na istim pitanjima. '
+                              'Odgovara onda kad je odgovorio i on.'
+                        : 'Brza igra sa nepoznatima: svi igraju pod nadimkom, prava imena se ne vide. '
+                              'Partija kreće sama čim su bar dvojica u sobi.',
                     textAlign: TextAlign.center,
                   ),
                 ]
@@ -355,7 +417,10 @@ class Cekaonica extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 8),
-        Text('Igrači ($spremni/${igraci.length} spremno)', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          s['nasumicna'] == true ? 'Igrači (${igraci.length})' : 'Igrači ($spremni/${igraci.length} spremno)',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         if (timovi) ...[
           for (final tim in const [0, 1]) ...[
             Padding(
@@ -398,7 +463,25 @@ class Cekaonica extends StatelessWidget {
           '${(opcije['oblasti'] as List).isEmpty ? 'sve oblasti' : (opcije['oblasti'] as List).join(', ')}',
         ),
         const SizedBox(height: 16),
-        if (moderator) ...[
+        // Brza igra i senka: nema moderatora, partija kreće sama.
+        if (s['nasumicna'] == true)
+          Odbrojavanje(startU: s['startU'] as int? ?? 0, pomak: soba.pomakSata)
+        else if (moderator) ...[
+          // Prečice za trajanje partije odmah ovde; sve ostalo (oblasti, težina, timovi...) iza "Prilagodi".
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final (ikona, naziv, vreme, broj) in _OpcijeSheetState._brzi)
+                ChoiceChip(
+                  label: Text('$ikona $naziv'),
+                  selected: opcije['vreme'] == vreme && opcije['brojPitanja'] == broj,
+                  onSelected: (_) => soba.posalji({...opcije, 't': 'opcije', 'vreme': vreme, 'brojPitanja': broj}),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => showModalBottomSheet(
               context: context,
@@ -406,7 +489,7 @@ class Cekaonica extends StatelessWidget {
               builder: (_) => OpcijeSheet(opcije: opcije, soba: soba),
             ),
             icon: const Icon(Icons.tune),
-            label: const Text('Promeni opcije'),
+            label: const Text('Prilagodi (oblasti, težina, timovi…)'),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -434,7 +517,7 @@ class Cekaonica extends StatelessWidget {
     final ja = i['id'] == Api.i.nalog!.id;
     return ListTile(
       // Dodir na drugog igrača: ukloni iz kruga, blokiraj, prijavi.
-      onTap: ja
+      onTap: ja || i['senka'] == true
           ? null
           : () => s['nasumicna'] == true
                 ? meniIgraca(context, i, zahtevIzSobe: s['kod'] as String)
@@ -707,10 +790,28 @@ class _PitanjeViewState extends State<PitanjeView> {
   /// Preostalo vreme (ms) pri poslednjem otkucaju, da se ne kucne dvaput.
   int _poslednjiOtkucaj = 1 << 30;
 
+  /// Savet o džokerima u prvoj partiji (jednom na telefonu): null dok se ne učita.
+  static bool? _savetVidjen;
+
+  Future<void> _ucitajSavet() async {
+    if (_savetVidjen != null) return;
+    final p = await SharedPreferences.getInstance();
+    _savetVidjen = p.getBool('savet_dzokeri') ?? false;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _skloniSavet() async {
+    _savetVidjen = true;
+    if (mounted) setState(() {});
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('savet_dzokeri', true);
+  }
+
   @override
   void initState() {
     super.initState();
     _tik = Timer.periodic(const Duration(milliseconds: 200), (_) => setState(() {}));
+    _ucitajSavet();
   }
 
   @override
@@ -765,6 +866,7 @@ class _PitanjeViewState extends State<PitanjeView> {
     final t = temaOd(context);
     final p = widget.s['pitanje'] as Map<String, dynamic>;
     final n = p['n'] as int;
+    if (n >= 3 && _savetVidjen == false) WidgetsBinding.instance.addPostFrameCallback((_) => _skloniSavet());
     if (n != _n) {
       _n = n;
       _mojIzbor = null;
@@ -974,6 +1076,38 @@ class _PitanjeViewState extends State<PitanjeView> {
         ),
         const SizedBox(height: 10),
         TrakaTeme(deo: otkriveno ? 0 : ostalo / ukupno),
+        // Prva partija: kratko objašnjenje džokera tačno kad zatrebaju (posle 3. pitanja nestaje).
+        if (dzokeri && uIgri && _savetVidjen == false)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Material(
+              key: const Key('savet-dzokeri'),
+              color: t.panel,
+              borderRadius: BorderRadius.circular(t.zaobljenje),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: Row(
+                  children: [
+                    const Text('💡', style: TextStyle(fontSize: 18)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Džokeri gore desno: 50:50 sklanja dva netačna, ×2 duplira poene (i minus). '
+                        'Svaki jednom po partiji.',
+                        style: t.tekstStil(velicina: 13, tezina: FontWeight.w500),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Razumem',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: _skloniSavet,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         const SizedBox(height: 18),
         Text(
           p['tekst'],
@@ -1219,6 +1353,22 @@ class Kraj extends StatefulWidget {
 class _KrajState extends State<Kraj> {
   Future<Map<String, dynamic>>? _izazov;
 
+  /// Posle partije protiv senke: nova senka (druga partija nekog igrača), nova soba.
+  Future<void> _novaSenka(BuildContext context) async {
+    final nav = Navigator.of(context);
+    final poruke = ScaffoldMessenger.of(context);
+    try {
+      final s = await Api.i.senka();
+      if (s == null) {
+        poruke.showSnackBar(const SnackBar(content: Text('Trenutno nema drugih snimljenih partija.')));
+        return;
+      }
+      await nav.pushReplacement(MaterialPageRoute(builder: (_) => IgraEkran(kod: s.$1)));
+    } on Exception catch (e) {
+      poruke.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1402,16 +1552,20 @@ class _KrajState extends State<Kraj> {
               ),
             ),
         // Brza igra sa nepoznatima: zahtev za prijateljstvo (dodir na igrača).
-        if (widget.s['nasumicna'] == true && igraci.length > 1) ...[
+        if (widget.s['nasumicna'] == true && widget.s['senka'] == null && igraci.length > 1) ...[
           const SizedBox(height: 12),
-          Text('Dopao ti se neko? Dodirni ga i pošalji zahtev za prijateljstvo.', textAlign: TextAlign.center),
+          const Text(
+            'Dopao ti se neko? Dodirni ga i pošalji zahtev za prijateljstvo. '
+            'Naći ćeš ih i kasnije u Prijatelji → Nedavni igrači (7 dana).',
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              for (final i in igraci.where((i) => i['id'] != Api.i.nalog?.id))
+              for (final i in igraci.where((i) => i['id'] != Api.i.nalog?.id && i['senka'] != true))
                 ActionChip(
                   avatar: Text(i['avatar'] as String),
                   label: Text(i['ime'] as String),
@@ -1423,7 +1577,14 @@ class _KrajState extends State<Kraj> {
         const SizedBox(height: 20),
         if (widget.izazov)
           Text('Sledeći izazov stiže u ponoć.', textAlign: TextAlign.center, style: t.tekstStil(velicina: 14))
-        else if (widget.moderator)
+        else if (widget.s['senka'] != null)
+          TemaDugme(
+            glavno: true,
+            poravnanje: MainAxisAlignment.center,
+            onTap: () => _novaSenka(context),
+            child: const Text('Igraj protiv nove senke'),
+          )
+        else if (widget.moderator || widget.s['nasumicna'] == true)
           TemaDugme(
             glavno: true,
             poravnanje: MainAxisAlignment.center,

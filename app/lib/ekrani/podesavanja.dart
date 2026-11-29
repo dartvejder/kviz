@@ -212,9 +212,19 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
+            title: const Text('Kviz veče u 20 h'),
+            subtitle: const Text('Podsetnik da su svi na brzoj igri, da lakše nađeš protivnike'),
+            value: Push.i.vece,
+            onChanged: (v) async {
+              await Push.i.postaviVece(v);
+              setState(() {});
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
             title: const Text('Igram i sa nepoznatima'),
             subtitle: const Text(
-              'Isto kao prekidač na početnom ekranu. Igra se pod nadimkom, pravo ime se ne vidi, '
+              'Brza igra sa nepoznatima. Igra se pod nadimkom, pravo ime se ne vidi, '
               'a prijatelji postajete tek kad oboje prihvatite zahtev.',
             ),
             value: Nepoznati.i.ukljuceno,

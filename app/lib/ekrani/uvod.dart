@@ -54,8 +54,9 @@ const straneUvoda = [
   StranaUvoda(
     '🎲',
     'Ekipa nije na vezi?',
-    'Uključi „Igram i sa nepoznatima“ na početnom ekranu i odigraj brzu partiju. Tamo igraš pod nadimkom (npr. Brzi Soko), pravo ime se ne vidi, '
-        'a prijatelji postajete tek kad prihvatiš zahtev. Dodirom na ime igrača možeš da ga ukloniš, blokiraš ili prijaviš.',
+    'Dodirni „Brza igra“ i odigraj partiju sa nepoznatima. Tamo igraš pod nadimkom (npr. Brzi Soko), pravo ime se ne vidi, '
+        'a prijatelji postajete tek kad prihvatiš zahtev. Ako niko nije na mreži, igraš protiv senke: snimljene partije pravog igrača. '
+        'Dodirom na ime igrača možeš da ga ukloniš, blokiraš ili prijaviš.',
   ),
   StranaUvoda(
     '☁️',
@@ -66,9 +67,29 @@ const straneUvoda = [
   ),
 ];
 
-/// Uvod sa pravilima: sam se otvori pri prvom pokretanju, a kasnije iz podešavanja ili dugmetom "?".
+/// Kratak uvod pri prvom pokretanju: samo ono što treba za prvu partiju. Ostalo (džokeri, izazov,
+/// prijatelji, prijava) se objašnjava kad zatreba, a ceo uvod je u Podešavanjima.
+const kratakUvod = [
+  StranaUvoda(
+    '🎤',
+    'Da vidimo šta znaš!',
+    'Preko 9.000 pitanja iz 18 oblasti. Svi dobijaju isto pitanje u isto vreme. '
+        'Tačan odgovor donosi poene, a najbrži dobija i bonus. Pogađanje se ne isplati!',
+    bodovi: true,
+  ),
+  StranaUvoda(
+    '🎲',
+    'Igraj kako ti odgovara',
+    'Sa društvom: napravi sobu i pošalji link preko Vibera. Brza igra: sa nepoznatima pod nadimkom. '
+        'Igraj sam: 10 pitanja odmah. A svakog dana čeka te i dnevni izazov.',
+  ),
+];
+
+/// Uvod sa pravilima: kratak se sam otvori pri prvom pokretanju, a ceo iz podešavanja.
 class UvodEkran extends StatefulWidget {
-  const UvodEkran({super.key});
+  const UvodEkran({super.key, this.strane = straneUvoda});
+
+  final List<StranaUvoda> strane;
 
   static const _kljuc = 'uvod_vidjen';
 
@@ -78,7 +99,9 @@ class UvodEkran extends StatefulWidget {
     if (p.getBool(_kljuc) == true || !context.mounted) return;
     await p.setBool(_kljuc, true);
     if (!context.mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UvodEkran(), fullscreenDialog: true));
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const UvodEkran(strane: kratakUvod), fullscreenDialog: true));
   }
 
   @override
@@ -95,7 +118,8 @@ class _UvodEkranState extends State<UvodEkran> {
   @override
   void initState() {
     super.initState();
-    if ((Api.i.nalog?.prijave ?? const []).isEmpty) {
+    // Ponuda prijave samo u celom uvodu (u kratkom bi bila prepreka do prve partije).
+    if ((Api.i.nalog?.prijave ?? const []).isEmpty && widget.strane.length > 2) {
       Prijava.dostupna()
           .then((d) {
             if (mounted) setState(() => _ponudiPrijavu = d);
@@ -110,7 +134,7 @@ class _UvodEkranState extends State<UvodEkran> {
     super.dispose();
   }
 
-  bool get _poslednja => _i == straneUvoda.length - 1;
+  bool get _poslednja => _i == widget.strane.length - 1;
 
   void _dalje() {
     if (_poslednja) {
@@ -145,15 +169,15 @@ class _UvodEkranState extends State<UvodEkran> {
               Expanded(
                 child: PageView.builder(
                   controller: _strane,
-                  itemCount: straneUvoda.length,
+                  itemCount: widget.strane.length,
                   onPageChanged: (i) => setState(() => _i = i),
-                  itemBuilder: (_, i) => _Strana(strana: straneUvoda[i], tema: t),
+                  itemBuilder: (_, i) => _Strana(strana: widget.strane[i], tema: t),
                 ),
               ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  for (var i = 0; i < straneUvoda.length; i++)
+                  for (var i = 0; i < widget.strane.length; i++)
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       margin: const EdgeInsets.symmetric(horizontal: 4),

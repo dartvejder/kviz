@@ -34,7 +34,10 @@ class _ProfilEkranState extends State<ProfilEkran> {
     setState(() => _radim = true);
     try {
       await Api.i.postaviIgraca(_ime.text.trim(), _avatar);
-      if (Api.i.nalog!.nadimak != _nadimak) await Api.i.postaviNadimak(_nadimak);
+      // Nadimak se bira tek pri prvoj brzoj igri; ovde samo kad se menja na profilu.
+      if (!widget.prvi && Api.i.nalog!.nadimak != null && Api.i.nalog!.nadimak != _nadimak) {
+        await Api.i.postaviNadimak(_nadimak);
+      }
       if (!mounted) return;
       if (widget.prvi) {
         Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PocetnaEkran()));
@@ -133,17 +136,20 @@ class _ProfilEkranState extends State<ProfilEkran> {
                     ),
                 ],
               ),
-              const SizedBox(height: 24),
-              Text('Nadimak za igru sa nepoznatima', style: t.tekstStil(velicina: 16)),
-              const SizedBox(height: 4),
-              Text(objasnjenjeNadimka, style: t.tekstStil(velicina: 13, tezina: FontWeight.w500)),
-              const SizedBox(height: 12),
-              BiracNadimka(
-                key: const Key('profil-nadimak'),
-                pocetni: _nadimak,
-                avatar: _avatar,
-                promena: (n) => setState(() => _nadimak = n),
-              ),
+              // Nadimak za brzu igru: bira se pri prvoj brzoj igri, posle se menja ovde.
+              if (!widget.prvi && Api.i.nalog?.nadimak != null) ...[
+                const SizedBox(height: 24),
+                Text('Nadimak za igru sa nepoznatima', style: t.tekstStil(velicina: 16)),
+                const SizedBox(height: 4),
+                Text(objasnjenjeNadimka, style: t.tekstStil(velicina: 13, tezina: FontWeight.w500)),
+                const SizedBox(height: 12),
+                BiracNadimka(
+                  key: const Key('profil-nadimak'),
+                  pocetni: _nadimak,
+                  avatar: _avatar,
+                  promena: (n) => setState(() => _nadimak = n),
+                ),
+              ],
               const SizedBox(height: 24),
               FilledButton(onPressed: _radim ? null : _sacuvaj, child: Text(widget.prvi ? 'Kreni' : 'Sačuvaj')),
               FutureBuilder(
