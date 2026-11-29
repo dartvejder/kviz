@@ -24,3 +24,16 @@ describe("nadimci za brzu igru", () => {
     expect(nadimak("x", [prvi])).not.toBe(prvi);
   });
 });
+
+describe("nadimci u aplikaciji", () => {
+  it("aplikacija ima istu listu i isti račun kao server", async () => {
+    const { readFileSync } = await import("node:fs");
+    const dart = readFileSync(new URL("../../app/lib/nepoznati.dart", import.meta.url), "utf8");
+    const lista = (ime: string) =>
+      [...dart.match(new RegExp(`const ${ime} = \\[([\\s\\S]*?)\\];`))![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    expect(lista("pridevi")).toEqual(PRIDEVI);
+    expect(lista("zivotinje")).toEqual(ZIVOTINJE);
+    expect(dart).toContain("0x811c9dc5");
+    expect(dart).toContain("0x01000193");
+  });
+});

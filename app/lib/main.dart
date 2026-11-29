@@ -650,7 +650,33 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                     },
                   ),
                   if (Nepoznati.i.ukljuceno) ...[
-                    const SizedBox(height: 4),
+                    // Jasno pre ulaska: nepoznati vide nadimak, prijatelji i dalje pravo ime.
+                    Container(
+                      key: const Key('nadimak-objasnjenje'),
+                      margin: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: t.panel,
+                        borderRadius: BorderRadius.circular(t.zaobljenje),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('U brzoj igri tvoj nadimak je', style: t.tekstStil(velicina: 13, tezina: FontWeight.w500)),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${Api.i.nalog?.avatar ?? ''} ${nadimakZa(Api.i.nalog?.id ?? '')}',
+                            style: t.naslov(velicina: 18, boja: t.istaknut, tezina: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Nepoznati igrači vide samo avatar i ovaj nadimak, nikad tvoje ime. '
+                            'Prijatelji u sobama i na top listi i dalje vide tvoje pravo ime.',
+                            style: t.tekstStil(velicina: 13, tezina: FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                    ),
                     Opacity(
                       opacity: _radim ? .55 : 1,
                       child: TemaDugme(

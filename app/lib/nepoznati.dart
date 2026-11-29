@@ -23,6 +23,33 @@ class Nepoznati {
   }
 }
 
+/// Nadimci za brzu igru: ISTA lista i isti račun kao server/src/nadimci.ts (test na serveru proverava
+/// da se liste poklapaju). Ovde služi samo da igrač pre ulaska vidi svoj nadimak; u sobi važi
+/// ono što pošalje server (ako je nadimak već zauzet, server dodeli sledeći slobodan).
+const pridevi = [
+  "Brzi", "Hrabri", "Mudri", "Veseli", "Snažni", "Lukavi", "Vešti", "Smeli", "Plavi", "Zlatni",
+  "Srebrni", "Crveni", "Zeleni", "Tihi", "Vredni", "Odvažni", "Nasmejani", "Razigrani", "Pametni", "Okretni",
+  "Budni", "Ponosni", "Sjajni", "Hitri", "Vatreni", "Ledeni", "Noćni", "Planinski", "Šumski", "Mali",
+  "Veliki", "Čupavi", "Pegavi", "Prugasti", "Mirni", "Strpljivi", "Srećni", "Dobri", "Gromki", "Snalažljivi",
+];
+
+const zivotinje = [
+  "Soko", "Vuk", "Medved", "Lav", "Tigar", "Ris", "Jež", "Zec", "Orao", "Delfin",
+  "Pingvin", "Jazavac", "Dabar", "Galeb", "Gavran", "Slavuj", "Labud", "Jelen", "Bizon", "Gepard",
+  "Leopard", "Kengur", "Papagaj", "Pelikan", "Krokodil", "Kit", "Hrčak", "Leptir", "Kameleon", "Rakun",
+  "Tukan", "Ovan", "Konj", "Som", "Detlić", "Vrabac", "Ždral", "Fazan", "Paun", "Mungos",
+];
+
+String nadimakZa(String id) {
+  var h = 0x811c9dc5;
+  for (final c in id.codeUnits) {
+    h ^= c;
+    h = (h * 0x01000193) & 0xffffffff;
+  }
+  final n = h % (pridevi.length * zivotinje.length);
+  return '${pridevi[n % pridevi.length]} ${zivotinje[(n ~/ pridevi.length) % zivotinje.length]}';
+}
+
 /// Traži protivnike do oko minut (dijalog sa "Odustani"); vraća kod sobe ili null.
 Future<String?> nadjiProtivnike(BuildContext context) async {
   var odustao = false;
@@ -33,11 +60,16 @@ Future<String?> nadjiProtivnike(BuildContext context) async {
     barrierDismissible: false,
     builder: (c) => AlertDialog(
       title: const Text('Tražim protivnike…'),
-      content: const Row(
+      content: Row(
         children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 16),
-          Expanded(child: Text('Spajam te sa igračima koji upravo traže partiju.')),
+          const CircularProgressIndicator(),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              'Spajam te sa igračima koji upravo traže partiju. '
+              'Igraš kao ${Api.i.nalog?.avatar ?? ''} ${nadimakZa(Api.i.nalog?.id ?? '')}.',
+            ),
+          ),
         ],
       ),
       actions: [
