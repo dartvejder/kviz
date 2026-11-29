@@ -3,6 +3,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../api.dart';
 import '../obavestenja.dart';
+import 'prijatelji.dart';
 import 'profil.dart';
 import 'sacuvaj.dart';
 import '../prijava.dart';
@@ -145,7 +146,9 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Podseti me'),
-            subtitle: const Text('Ne javlja se kad je izazov taj dan već odigran. Jutro posle izazova stiže tvoj rezultat.'),
+            subtitle: const Text(
+              'Ne javlja se kad je izazov taj dan već odigran. Jutro posle izazova stiže tvoj rezultat.',
+            ),
             value: Obavestenja.i.ukljuceno,
             onChanged: (v) async {
               final poruke = ScaffoldMessenger.of(context);
@@ -184,6 +187,25 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
                   ),
               ],
             ),
+          const SizedBox(height: 12),
+          _Naslov('PRIJATELJI'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Obaveštenja o pozivima'),
+            subtitle: const Text('Kad te prijatelj zove u sobu ili neko uđe u tvoju sobu dok nisi u njoj'),
+            value: Push.i.pozivi,
+            onChanged: (v) async {
+              await Push.i.postaviPozive(v);
+              setState(() {});
+            },
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.block),
+            title: const Text('Uklonjeni i blokirani'),
+            subtitle: const Text('Vrati nekog u krug prijatelja ili ga odblokiraj'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RaskidiEkran())),
+          ),
           const SizedBox(height: 20),
           Text('TEMA', style: t.naslov(velicina: 13, tezina: FontWeight.w800).copyWith(letterSpacing: 1.5)),
           const SizedBox(height: 10),

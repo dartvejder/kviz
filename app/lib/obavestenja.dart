@@ -44,6 +44,17 @@ class Obavestenja {
         ),
       );
       _spreman = true;
+      // Kanal za push pozive u sobu (server ga navodi u poruci).
+      await _plugin
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(
+            const AndroidNotificationChannel(
+              'pozivi',
+              'Pozivi u igru',
+              description: 'Kad te prijatelj zove u sobu ili neko uđe u tvoju sobu',
+              importance: Importance.high,
+            ),
+          );
     } catch (e) {
       debugPrint('Obaveštenja: $e');
     }
@@ -135,7 +146,11 @@ class Obavestenja {
         title: naslov,
         body: tekst,
         notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails('izazov', 'Dnevni izazov', channelDescription: 'Jutarnje obaveštenje za dnevni izazov'),
+          android: AndroidNotificationDetails(
+            'izazov',
+            'Dnevni izazov',
+            channelDescription: 'Jutarnje obaveštenje za dnevni izazov',
+          ),
           iOS: DarwinNotificationDetails(),
         ),
       );

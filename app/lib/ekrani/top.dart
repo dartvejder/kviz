@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../tema.dart';
 import 'igra.dart' show Postolje;
+import 'prijatelji.dart';
 
-/// Top lista: dnevni izazov, dan, nedelja, sve vreme; poredak po ukupno ili prosek.
+/// Top lista mog kruga prijatelja: dnevni izazov, dan, nedelja, sve vreme; poredak po ukupno ili prosek.
+/// Ispod piše moje mesto među svim igračima (bez tuđih imena).
 class TopEkran extends StatefulWidget {
   const TopEkran({super.key, this.period = 'nedelja'});
   final String period;
@@ -17,14 +19,36 @@ class TopEkran extends StatefulWidget {
 class _TopEkranState extends State<TopEkran> {
   late String _period = widget.period;
   String _poredak = 'ukupno';
-  late Future<List<Map<String, dynamic>>> _lista = _ucitaj();
+  late Future<(List<Map<String, dynamic>>, Map<String, dynamic>?)> _lista = _ucitaj();
 
-  Future<List<Map<String, dynamic>>> _ucitaj() async {
+  /// Lista kruga i moje mesto među svima ({mesto, od}; mesto je null ako nisam igrao).
+  Future<(List<Map<String, dynamic>>, Map<String, dynamic>?)> _ucitaj() async {
     if (_period == 'izazov') {
       final r = await Api.i.izazovTop();
-      return (r['lista'] as List).cast<Map<String, dynamic>>();
+      final ja = r['ja'] as Map<String, dynamic>?;
+      return (
+        (r['lista'] as List).cast<Map<String, dynamic>>(),
+        r['svih'] is int ? {'mesto': ja?['mesto'], 'od': r['svih']} : null,
+      );
     }
-    return Api.i.top(_period, _poredak);
+    final r = await Api.i.top(_period, _poredak);
+    return ((r['lista'] as List).cast<Map<String, dynamic>>(), r['svi'] as Map<String, dynamic>?);
+  }
+
+  /// "Među svima: 37. mesto od 512 igrača".
+  Widget _medjuSvima(Map<String, dynamic>? svi) {
+    final od = svi?['od'] as int? ?? 0;
+    if (od == 0) return const SizedBox.shrink();
+    final mesto = svi!['mesto'] as int?;
+    final t = temaOd(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      child: Text(
+        mesto == null ? 'Među svima: igralo je $od igrača' : 'Među svima: $mesto. mesto od $od igrača',
+        textAlign: TextAlign.center,
+        style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w700, boja: t.istaknut),
+      ),
+    );
   }
 
   void _promeni({String? period, String? poredak}) => setState(() {
@@ -67,17 +91,18 @@ class _TopEkranState extends State<TopEkran> {
               selected: {_poredak},
               onSelectionChanged: (s) => _promeni(poredak: s.first),
             ),
-          if (izazov || _poredak == 'prosek')
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                izazov
-                    ? 'Današnji dnevni izazov. Isto poena: ispred je ko je pre završio.'
-                    : 'Prosek se računa posle 3 partije.',
-                style: t.tekstStil(velicina: 13, tezina: FontWeight.w500),
-                textAlign: TextAlign.center,
-              ),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              izazov
+                  ? 'Ti i tvoj krug prijatelja, današnji izazov. Isto poena: ispred je ko je pre završio.'
+                  : _poredak == 'prosek'
+                  ? 'Ti i tvoj krug prijatelja. Prosek se računa posle 3 partije.'
+                  : 'Ti i tvoj krug prijatelja.',
+              style: t.tekstStil(velicina: 13, tezina: FontWeight.w500),
+              textAlign: TextAlign.center,
             ),
+          ),
           const SizedBox(height: 8),
           Expanded(
             child: FutureBuilder(
@@ -85,10 +110,38 @@ class _TopEkranState extends State<TopEkran> {
               builder: (context, snap) {
                 if (snap.hasError) return Center(child: Text('${snap.error}'));
                 if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-                final lista = snap.data!;
+                final (lista, svi) = snap.data!;
                 if (lista.isEmpty) {
-                  return Center(
-                    child: Text(izazov ? 'Danas još niko nije završio izazov.' : 'Još niko nije igrao u ovom periodu.'),
+                  return Column(
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  izazov
+                                      ? 'Danas niko iz tvog kruga još nije završio izazov.'
+                                      : 'Niko iz tvog kruga nije igrao u ovom periodu.',
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 12),
+                                FilledButton.icon(
+                                  onPressed: () =>
+                                      Navigator.of(context)
+                                          .push(MaterialPageRoute(builder: (_) => const PrijateljiEkran())),
+                                  icon: const Icon(Icons.group_add),
+                                  label: const Text('Pozovi prijatelje'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      _medjuSvima(svi),
+                    ],
                   );
                 }
                 final kljuc = izazov
@@ -162,7 +215,8 @@ class _TopEkranState extends State<TopEkran> {
                     ),
                     // Tvoje mesto je uvek vidljivo dole, ako nisi na postolju.
                     if (moj >= naPostolju)
-                      Padding(padding: const EdgeInsets.fromLTRB(12, 6, 12, 10), child: red(moj, prikacen: true)),
+                      Padding(padding: const EdgeInsets.fromLTRB(12, 6, 12, 4), child: red(moj, prikacen: true)),
+                    _medjuSvima(svi),
                   ],
                 );
               },

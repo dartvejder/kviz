@@ -2,6 +2,7 @@
 // Šalje ga Cron okidač u 8:00 po beogradskom vremenu. Ključ servisnog naloga Firebase-a je
 // tajna FCM_SERVIS u Cloudflare-u; bez nje se ništa ne šalje.
 import { danas } from "./period";
+import { KRUG, tekstJutarnje } from "./krug";
 
 export interface PushEnv {
   DB: D1Database;
@@ -51,14 +52,6 @@ export function poena(n: number): string {
   return `${n} ${a % 10 === 1 && a % 100 !== 11 ? "poen" : "poena"}`;
 }
 
-/** Tekst push poruke za jednog igrača. */
-export function tekstPoruke(mesto: number, ukupno: number, poeni: number, pobednik: string): { naslov: string; tekst: string } {
-  const novi = "Novi izazov te čeka!";
-  if (ukupno === 1) return { naslov: "Dnevni izazov", tekst: `Juče: jedini igrač izazova, ${poena(poeni)}. ${novi}` };
-  if (mesto === 1) return { naslov: "🏆 Pobeda u dnevnom izazovu!", tekst: `Juče: 1. mesto od ${ukupno}, ${poena(poeni)}. ${novi}` };
-  return { naslov: "Dnevni izazov", tekst: `Juče: ${mesto}. mesto od ${ukupno}, ${poena(poeni)}. Pobednik: ${pobednik}. ${novi}` };
-}
-
 // --- FCM HTTP v1 ---
 
 interface Servis {
@@ -74,7 +67,11 @@ const b64url = (b: ArrayBuffer | Uint8Array | string) => {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
 
+// Pristupni token važi sat vremena: čuva se u izolatu, da svaki push ne traži novi.
+let tokenKes: { email: string; do: number; token: string } | null = null;
+
 async function pristupniToken(sv: Servis, f: typeof fetch): Promise<string> {
+  if (tokenKes && tokenKes.email === sv.client_email && Date.now() < tokenKes.do) return tokenKes.token;
   const sad = Math.floor(Date.now() / 1000);
   const zaglavlje = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const telo = b64url(
@@ -99,7 +96,20 @@ async function pristupniToken(sv: Servis, f: typeof fetch): Promise<string> {
     }),
   });
   if (!r.ok) throw new Error(`Google token: ${r.status} ${await r.text()}`);
-  return ((await r.json()) as { access_token: string }).access_token;
+  const token = ((await r.json()) as { access_token: string }).access_token;
+  tokenKes = { email: sv.client_email, do: Date.now() + 50 * 60 * 1000, token };
+  return token;
+}
+
+export interface Poruka {
+  naslov: string;
+  tekst: string;
+  /** Podaci za aplikaciju (tip: izazov | poziv | soba, kod sobe...). */
+  podaci?: Record<string, string>;
+  /** Android kanal obaveštenja (izazov | pozivi). */
+  kanal?: string;
+  /** Nova poruka sa istim tagom zamenjuje staru (npr. ista soba). */
+  tag?: string;
 }
 
 /** Šalje jednu poruku; vraća "ok", "nevazeci" (token treba obrisati) ili "greska". */
@@ -107,9 +117,11 @@ async function posalji(
   sv: Servis,
   pristup: string,
   token: string,
-  p: { naslov: string; tekst: string },
+  p: Poruka,
   f: typeof fetch,
 ): Promise<"ok" | "nevazeci" | "greska"> {
+  const kanal = p.kanal ?? "izazov";
+  const tag = p.tag ?? kanal;
   const r = await f(`https://fcm.googleapis.com/v1/projects/${sv.project_id}/messages:send`, {
     method: "POST",
     headers: { authorization: `Bearer ${pristup}`, "content-type": "application/json" },
@@ -117,9 +129,9 @@ async function posalji(
       message: {
         token,
         notification: { title: p.naslov, body: p.tekst },
-        data: { tip: "izazov" },
-        android: { priority: "high", notification: { channel_id: "izazov", tag: "izazov" } },
-        apns: { payload: { aps: { sound: "default", "thread-id": "izazov" } } },
+        data: { tip: "izazov", ...p.podaci },
+        android: { priority: "high", notification: { channel_id: kanal, tag } },
+        apns: { payload: { aps: { sound: "default", "thread-id": tag } } },
       },
     }),
   });
@@ -130,8 +142,63 @@ async function posalji(
   return "greska";
 }
 
+/** Šalje ključeve u delovima po 20; vraća broj poslatih i briše nevažeće ključeve. */
+async function posaljiSvima(
+  env: PushEnv,
+  sv: Servis,
+  tokeni: { token: string; igrac_id: string }[],
+  poruka: (igracId: string) => Poruka,
+  f: typeof fetch,
+): Promise<{ poslato: number; nevazecih: number }> {
+  const pristup = await pristupniToken(sv, f);
+  let poslato = 0;
+  const nevazeci: string[] = [];
+  for (let i = 0; i < tokeni.length; i += 20) {
+    const deo = tokeni.slice(i, i + 20);
+    const ishodi = await Promise.all(deo.map((k) => posalji(sv, pristup, k.token, poruka(k.igrac_id), f)));
+    ishodi.forEach((x, j) => {
+      if (x === "ok") poslato++;
+      if (x === "nevazeci") nevazeci.push(deo[j].token);
+    });
+  }
+  if (nevazeci.length) {
+    await env.DB.batch(nevazeci.map((t) => env.DB.prepare("DELETE FROM push_kljucevi WHERE token = ?").bind(t)));
+  }
+  return { poslato, nevazecih: nevazeci.length };
+}
+
 /**
- * Jutarnja poruka svima koji su juče završili izazov i imaju push ključ.
+ * Push određenim igračima (poziv u sobu, neko je ušao u moju sobu). Preskače one koji su
+ * isključili tu vrstu obaveštenja. Greška se samo zapiše: push nije bitan za igru.
+ */
+export async function pushIgracima(
+  env: PushEnv,
+  ids: string[],
+  vrsta: "pozivi",
+  poruka: Poruka,
+  f: typeof fetch = fetch,
+): Promise<number> {
+  ids = [...new Set(ids)].slice(0, 50);
+  if (!env.FCM_SERVIS || !ids.length) return 0;
+  try {
+    const sv = JSON.parse(env.FCM_SERVIS) as Servis;
+    const r = await env.DB.prepare(
+      `SELECT token, igrac_id FROM push_kljucevi WHERE igrac_id IN (${ids.map((_, i) => `?${i + 2}`).join(",")})
+       AND igrac_id NOT IN (SELECT igrac_id FROM push_iskljuceno WHERE vrsta = ?1)`,
+    )
+      .bind(vrsta, ...ids)
+      .all<{ token: string; igrac_id: string }>();
+    if (!r.results.length) return 0;
+    return (await posaljiSvima(env, sv, r.results, () => ({ kanal: "pozivi", ...poruka }), f)).poslato;
+  } catch (e) {
+    console.log("Push:", e);
+    return 0;
+  }
+}
+
+/**
+ * Jutarnja poruka svima koji su juče završili izazov i imaju push ključ: mesto među svima
+ * i mesto među prijateljima (ime pobednika samo iz kruga prijatelja).
  * Samo čita bazu; briše jedino ključeve koje FCM proglasi nevažećim.
  */
 export async function jutarnjiPush(env: PushEnv, sad = Date.now(), f: typeof fetch = fetch): Promise<{ poslato: number; nevazecih: number }> {
@@ -146,7 +213,8 @@ export async function jutarnjiPush(env: PushEnv, sad = Date.now(), f: typeof fet
       "SELECT z.igrac_id, i.ime, z.poeni, z.kraj FROM izazov z JOIN igraci i ON i.id = z.igrac_id WHERE z.dan = ? AND z.kraj > 0",
     ).bind(dan),
     env.DB.prepare(
-      "SELECT p.token, p.igrac_id FROM push_kljucevi p WHERE p.igrac_id IN (SELECT igrac_id FROM izazov WHERE dan = ? AND kraj > 0)",
+      `SELECT p.token, p.igrac_id FROM push_kljucevi p WHERE p.igrac_id IN (SELECT igrac_id FROM izazov WHERE dan = ? AND kraj > 0)
+       AND p.igrac_id NOT IN (SELECT igrac_id FROM push_iskljuceno WHERE vrsta = 'izazov')`,
     ).bind(dan),
   ]);
   const redovi = igraci.results as unknown as RedIzazova[];
@@ -155,28 +223,40 @@ export async function jutarnjiPush(env: PushEnv, sad = Date.now(), f: typeof fet
 
   const m = mesta(redovi);
   const poId = new Map(redovi.map((r) => [r.igrac_id, r]));
-  const pobednik = redovi.find((r) => m.get(r.igrac_id) === 1)!.ime;
-  const pristup = await pristupniToken(sv, f);
 
-  let poslato = 0;
-  const nevazeci: string[] = [];
-  // Po 20 istovremeno, da Worker ne otvori previše veza odjednom.
-  for (let i = 0; i < tokeni.length; i += 20) {
-    const deo = tokeni.slice(i, i + 20);
-    const ishodi = await Promise.all(
-      deo.map((k) => {
-        const r = poId.get(k.igrac_id)!;
-        return posalji(sv, pristup, k.token, tekstPoruke(m.get(r.igrac_id)!, redovi.length, r.poeni, pobednik), f);
-      }),
+  // Za svakog ko dobija poruku: koji su njegovi prijatelji juče igrali izazov.
+  const primaoci = [...new Set(tokeni.map((t) => t.igrac_id))].filter((id) => poId.has(id));
+  const krug = new Map<string, string[]>();
+  for (let i = 0; i < primaoci.length; i += 50) {
+    const deo = primaoci.slice(i, i + 50);
+    const r = await env.DB.batch(
+      deo.map((id) =>
+        env.DB.prepare(`SELECT id FROM (${KRUG}) WHERE id IN (SELECT igrac_id FROM izazov WHERE dan = ?2 AND kraj > 0)`).bind(id, dan),
+      ),
     );
-    ishodi.forEach((x, j) => {
-      if (x === "ok") poslato++;
-      if (x === "nevazeci") nevazeci.push(deo[j].token);
-    });
+    deo.forEach((id, j) => krug.set(id, (r[j].results as { id: string }[]).map((x) => x.id)));
   }
-  if (nevazeci.length) {
-    await env.DB.batch(nevazeci.map((t) => env.DB.prepare("DELETE FROM push_kljucevi WHERE token = ?").bind(t)));
+
+  const poruke = new Map<string, Poruka>();
+  for (const id of primaoci) {
+    const ja = poId.get(id)!;
+    const prijatelji = (krug.get(id) ?? []).filter((x) => x !== id && poId.has(x));
+    let uKrugu = null;
+    if (prijatelji.length) {
+      const grupa = [ja, ...prijatelji.map((x) => poId.get(x)!)];
+      const mk = mesta(grupa);
+      uKrugu = { mesto: mk.get(id)!, od: grupa.length, pobednik: grupa.find((r) => mk.get(r.igrac_id) === 1)!.ime };
+    }
+    poruke.set(id, tekstJutarnje({ mesto: m.get(id)!, od: redovi.length }, poena(ja.poeni), uKrugu));
   }
-  console.log(`Jutarnji push za ${dan}: poslato ${poslato}, nevažećih ključeva ${nevazeci.length}.`);
-  return { poslato, nevazecih: nevazeci.length };
+
+  const ishod = await posaljiSvima(
+    env,
+    sv,
+    tokeni.filter((t) => poruke.has(t.igrac_id)),
+    (id) => poruke.get(id)!,
+    f,
+  );
+  console.log(`Jutarnji push za ${dan}: poslato ${ishod.poslato}, nevažećih ključeva ${ishod.nevazecih}.`);
+  return ishod;
 }

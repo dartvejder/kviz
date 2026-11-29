@@ -96,8 +96,8 @@ class PocetnaEkran extends StatefulWidget {
 class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver {
   bool _radim = false;
 
-  /// Pozivi prijatelja u sobe (osvežava se na 60 s dok je početni ekran vidljiv,
-  /// i odmah kad se aplikacija vrati u prvi plan ili igrač na početni ekran).
+  /// Pozivi prijatelja u sobe (osvežava se na 3 min dok je početni ekran vidljiv, odmah kad se
+  /// aplikacija vrati u prvi plan ili igrač na početni ekran, i kad stigne push poziva).
   List<Map<String, dynamic>> _pozivi = [];
   Timer? _osvezi;
   bool _uPrvomPlanu = true;
@@ -236,8 +236,12 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     if (mounted) setState(() => _sobe = _sobe.where((x) => x.$1.kod != kod).toList());
   }
 
-  Future<void> _uSobu(String kod) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: kod)));
+  Future<void> _uSobu(String kod, {bool poLinku = false, String? od}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => IgraEkran(kod: kod, poLinku: poLinku, od: od),
+      ),
+    );
     _osveziPoziveAkoTreba();
     await _ucitajSobe();
   }
@@ -285,19 +289,94 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _ucitajPozive();
     _proveriPrijavu();
     WidgetsBinding.instance.addObserver(this);
-    _osvezi = Timer.periodic(const Duration(seconds: 60), (_) => _osveziPoziveAkoTreba());
+    _osvezi = Timer.periodic(const Duration(minutes: 3), (_) => _osveziPoziveAkoTreba());
     // Link pozivnice (Viber, WhatsApp...) vodi pravo u sobu.
     _linkovi = pozivniceIzLinkova().listen(_otvoriPozivnicu);
+    // Push "zove te" / "ušao je u tvoju sobu".
+    _pushSobe = Push.i.sobe.listen(_pushSoba);
+    Push.i.pocetno().then((p) {
+      if (p != null && mounted) _pushSoba(p);
+    });
+  }
+
+  StreamSubscription<PushSoba>? _pushSobe;
+
+  /// Dodir na obaveštenje vodi pravo u sobu. Stiglo dok je aplikacija otvorena: na početnom ekranu
+  /// dijalog "X je u sobi, otvori?", a na drugom ekranu (npr. u drugoj igri) traka sa dugmetom.
+  Future<void> _pushSoba(PushSoba p) async {
+    if (!mounted) return;
+    if (p.tip == 'poziv') _ucitajPozive();
+    if (p.dodir) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      await _uSobu(p.kod);
+      return;
+    }
+    final pitanje = p.tip == 'soba' ? '${p.ime} je u tvojoj sobi ${p.kod}.' : '${p.ime} te zove u sobu ${p.kod}.';
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text(pitanje),
+          action: SnackBarAction(
+            label: 'Otvori',
+            onPressed: () {
+              Navigator.of(context).popUntil((r) => r.isFirst);
+              _uSobu(p.kod);
+            },
+          ),
+        ),
+      );
+      return;
+    }
+    final otvori = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(p.tip == 'soba' ? 'Neko te čeka' : 'Poziv u igru'),
+        content: Text('$pitanje Hoćeš da je otvorim?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Kasnije')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Otvori')),
+        ],
+      ),
+    );
+    if (otvori == true && mounted) {
+      if (p.tip == 'poziv') {
+        setState(() => _pozivi = _pozivi.where((x) => x['kod'] != p.kod).toList());
+        Api.i.skloniPoziv(p.kod).ignore();
+      }
+      await _uSobu(p.kod);
+    }
   }
 
   Future<void> _otvoriPozivnicu(Pozivnica p) async {
     Navigator.of(context).popUntil((r) => r.isFirst);
-    await _uSobu(p.kod);
+    final licni = p.licni;
+    if (licni != null) {
+      // Lični link "Dodaj me u Kviz": otvaranje linka je prihvatanje.
+      final poruke = ScaffoldMessenger.of(context);
+      try {
+        final n = await Api.i.prihvatiLink(licni: licni);
+        poruke.showSnackBar(
+          SnackBar(
+            content: Text(
+              n == null
+                  ? 'Ovaj link je tvoj ili ste već prijatelji.'
+                  : '${n['avatar']} ${n['ime']} je sada u tvom krugu prijatelja.',
+            ),
+          ),
+        );
+      } on Exception catch (e) {
+        poruke.showSnackBar(SnackBar(content: Text('$e')));
+      }
+      return;
+    }
+    await _uSobu(p.kod, poLinku: true, od: p.od);
   }
 
   @override
   void dispose() {
     _linkovi?.cancel();
+    _pushSobe?.cancel();
     _osvezi?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

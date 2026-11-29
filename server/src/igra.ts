@@ -237,6 +237,7 @@ export function pregledSobe(s: Stanje, igracId: string, zivotSobe: number) {
     faza: s.faza === "cekaonica" ? "cekaonica" : s.faza === "kraj" ? "kraj" : "igra",
     igraca: s.igraci.length,
     moderator: moderator?.ime ?? null,
+    moderatorId: s.moderatorId || null,
     ja: s.igraci.some((i) => i.id === igracId),
     istice: s.napravljena + zivotSobe,
   };

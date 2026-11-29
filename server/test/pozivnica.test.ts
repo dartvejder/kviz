@@ -11,6 +11,12 @@ describe("pozivnice", () => {
   it("AASA otvara /i/*", async () => {
     const j = (await wellKnown("/.well-known/apple-app-site-association")!.json()) as any;
     expect(j.applinks.details[0].appIDs[0]).toBe("R3UC6PN8CF.rs.kviz.app");
+    expect(j.applinks.details[0].components).toEqual([{ "/": "/i/*" }, { "/": "/p/*" }]);
+  });
+  it("lični link ima svoju stranicu", async () => {
+    const r = stranicaPozivnice("/p/abcd2345")!;
+    expect(await r.text()).toContain("intent://kviz.dartchat.trade/p/ABCD2345");
+    expect(stranicaPozivnice("/p/ABCD0000")).toBeNull();
   });
   it("stranica prikazuje kod velikim slovima", async () => {
     const r = stranicaPozivnice("/i/k7qx2m")!;

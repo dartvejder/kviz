@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ispravanPushToken, juce, mesta, poena, satUBeogradu, tekstPoruke } from "../src/push";
+import { ispravanPushToken, juce, mesta, poena, satUBeogradu } from "../src/push";
 
 describe("jutarnji push", () => {
   it("8:00 u Beogradu je 7:00 UTC zimi i 6:00 UTC leti", () => {
@@ -30,15 +30,6 @@ describe("jutarnji push", () => {
     expect([1, 2, 5, 11, 21, 24, 0, -1].map(poena)).toEqual([
       "1 poen", "2 poena", "5 poena", "11 poena", "21 poen", "24 poena", "0 poena", "-1 poen",
     ]);
-  });
-
-  it("tekst poruke", () => {
-    expect(tekstPoruke(7, 23, 24, "Dart").tekst).toBe("Juče: 7. mesto od 23, 24 poena. Pobednik: Dart. Novi izazov te čeka!");
-    expect(tekstPoruke(1, 23, 31, "Dart")).toEqual({
-      naslov: "🏆 Pobeda u dnevnom izazovu!",
-      tekst: "Juče: 1. mesto od 23, 31 poen. Novi izazov te čeka!",
-    });
-    expect(tekstPoruke(1, 1, 12, "Ja").tekst).toBe("Juče: jedini igrač izazova, 12 poena. Novi izazov te čeka!");
   });
 
   it("push ključ", () => {
@@ -72,15 +63,29 @@ describe("jutarnjiPush", () => {
           brisano.push(...st.map((x) => x.a[0]));
           return [];
         }
+        // Krug prijatelja svakog primaoca: Ana i Dart su prijatelji, Cica nema prijatelja među igračima.
+        if (st[0].sql.includes("prijateljstva")) {
+          const krug: Record<string, string[]> = { a: ["b"], b: ["a"], c: [] };
+          return st.map((x) => ({ results: krug[x.a[0] as string].map((id) => ({ id })) }));
+        }
         expect(st[0].a).toEqual(["2026-11-20"]);
         return [
           {
             results: [
               { igrac_id: "a", ime: "Ana", poeni: 24, kraj: 5 },
               { igrac_id: "b", ime: "Dart", poeni: 30, kraj: 9 },
+              { igrac_id: "c", ime: "Cica", poeni: 27, kraj: 4 },
+              { igrac_id: "d", ime: "Neznanac", poeni: 40, kraj: 2 },
             ],
           },
-          { results: [{ token: "t-ana", igrac_id: "a" }, { token: "t-stari", igrac_id: "a" }, { token: "t-dart", igrac_id: "b" }] },
+          {
+            results: [
+              { token: "t-ana", igrac_id: "a" },
+              { token: "t-stari", igrac_id: "a" },
+              { token: "t-dart", igrac_id: "b" },
+              { token: "t-cica", igrac_id: "c" },
+            ],
+          },
         ];
       },
     } as unknown as D1Database;
@@ -96,10 +101,12 @@ describe("jutarnjiPush", () => {
 
     const sad = Date.UTC(2026, 10, 21, 7, 0);
     expect(await jutarnjiPush({ DB: db }, sad, f)).toEqual({ poslato: 0, nevazecih: 0 });
-    expect(await jutarnjiPush({ DB: db, FCM_SERVIS: servis }, sad, f)).toEqual({ poslato: 2, nevazecih: 1 });
+    expect(await jutarnjiPush({ DB: db, FCM_SERVIS: servis }, sad, f)).toEqual({ poslato: 3, nevazecih: 1 });
+    // Ime pobednika (Neznanac) se ne pominje nikome izvan njegovog kruga.
     expect(poslate).toEqual([
-      { token: "t-ana", body: "Juče: 2. mesto od 2, 24 poena. Pobednik: Dart. Novi izazov te čeka!" },
-      { token: "t-dart", body: "Juče: 1. mesto od 2, 30 poena. Novi izazov te čeka!" },
+      { token: "t-ana", body: "Juče: 2. mesto među prijateljima (4. od 4 ukupno), 24 poena. Pobednik: Dart. Novi izazov te čeka!" },
+      { token: "t-dart", body: "Juče: 1. mesto među prijateljima (2. od 4 ukupno), 30 poena. Novi izazov te čeka!" },
+      { token: "t-cica", body: "Juče: 3. mesto od 4, 27 poena. Novi izazov te čeka!" },
     ]);
     expect(brisano).toEqual(["t-stari"]);
   });
