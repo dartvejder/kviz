@@ -28,8 +28,8 @@ export interface Env extends PrijavaEnv, PushEnv {
 
 /** Jutarnji push adminu: koliko je novih prijava igrača i primedbi na pitanja za 24 h (samo ako ih ima). */
 async function izvestajAdminu(env: Env, sad = Date.now()) {
-  const admini = (env.ADMIN_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-  if (!admini.length) return;
+  const kome = admini(env);
+  if (!kome.length) return;
   const od = sad - 24 * 60 * 60 * 1000;
   const [igraci, pitanja, imena] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n FROM prijave_igraca WHERE vreme > ?").bind(od),
@@ -43,12 +43,42 @@ async function izvestajAdminu(env: Env, sad = Date.now()) {
     n(pitanja) && `${n(pitanja)} primedbi na pitanja`,
   ].filter(Boolean);
   if (!delovi.length) return;
-  await pushIgracima(env, admini, "admin", {
+  await pushIgracima(env, kome, "admin", {
     naslov: "Kviz: izveštaj o prijavama",
-    tekst: `Za 24 h: ${delovi.join(", ")}. Napiši Claude-u „izveštaj“ za detalje.`,
+    tekst: `Za 24 h: ${delovi.join(", ")}. Otvori Podešavanja → Prijave igrača.`,
     podaci: { tip: "admin" },
     tag: "admin",
   });
+}
+
+const admini = (env: Env) => (env.ADMIN_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+
+/** Push adminu odmah kad stigne nova prijava (pitanja ili igrača). */
+function javiAdminu(env: Env, ctx: ExecutionContext, ja: IgracRed, sta: string) {
+  const kome = admini(env).filter((x) => x !== ja.id);
+  if (!kome.length) return;
+  ctx.waitUntil(
+    pushIgracima(env, kome, "admin", {
+      naslov: "Kviz: nova prijava",
+      tekst: `${ja.ime}: ${sta}. Otvori Podešavanja → Prijave igrača.`,
+      podaci: { tip: "admin" },
+      tag: "admin",
+    }),
+  );
+}
+
+/** Ime igrača postaje "Igrač" (staro ostaje u preimenovanja), igrač pri sledećem otvaranju bira novo. */
+async function sakrijIme(env: Env, id: string) {
+  const staro = await env.DB.prepare("SELECT ime FROM igraci WHERE id = ?").bind(id).first<{ ime: string }>();
+  if (!staro || staro.ime === SKRIVENO_IME) return;
+  await env.DB.batch([
+    env.DB.prepare("UPDATE igraci SET ime = ? WHERE id = ?").bind(SKRIVENO_IME, id),
+    env.DB.prepare("INSERT INTO preimenovanja (igrac_id, staro_ime, vreme, reseno) VALUES (?, ?, ?, 0)").bind(
+      id,
+      staro.ime,
+      Date.now(),
+    ),
+  ]);
 }
 
 const ZIVOT_SOBE = 24 * 60 * 60 * 1000;
@@ -191,6 +221,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         ...ja,
         prijave: (veze.results as { provajder: string }[]).map((v) => v.provajder),
         promeniIme: ime.results.length > 0,
+        ...(admini(env).includes(ja.id) ? { admin: true } : {}),
       });
     }
     if (req.method === "PUT") {
@@ -583,6 +614,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     )
       .bind(id, ja.id, razlog, napomena, Date.now())
       .run();
+    javiAdminu(env, ctx, ja, `prijavio je igrača (${razlog})`);
     // Automatska zaštita: ime koje su prijavila 3 različita igrača (posle poslednjeg sakrivanja) odmah
     // postaje "Igrač", a igrač bira novo. Admin to vidi u jutarnjem izveštaju.
     if (razlog === "ime") {
@@ -592,19 +624,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       )
         .bind(id)
         .first<{ n: number }>();
-      if ((n?.n ?? 0) >= PRIJAVA_ZA_IME) {
-        const staro = await env.DB.prepare("SELECT ime FROM igraci WHERE id = ?").bind(id).first<{ ime: string }>();
-        if (staro && staro.ime !== SKRIVENO_IME) {
-          await env.DB.batch([
-            env.DB.prepare("UPDATE igraci SET ime = ? WHERE id = ?").bind(SKRIVENO_IME, id),
-            env.DB.prepare("INSERT INTO preimenovanja (igrac_id, staro_ime, vreme, reseno) VALUES (?, ?, ?, 0)").bind(
-              id,
-              staro.ime,
-              Date.now(),
-            ),
-          ]);
-        }
-      }
+      if ((n?.n ?? 0) >= PRIJAVA_ZA_IME) await sakrijIme(env, id);
     }
     return json({ prijavljeno: true }, 201);
   }
@@ -744,7 +764,116 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     )
       .bind(id, ja.id, razlog, napomena, Date.now())
       .run();
+    javiAdminu(env, ctx, ja, `primedba na pitanje (${razlog})`);
     return json({ prijavljeno: true }, 201);
+  }
+
+  // Admin: sve prijave (pitanja i igrača) sa odlukama; samo nalozi iz ADMIN_IDS.
+  if (put === "/api/admin/prijave" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    if (!admini(env).includes(ja.id)) return greska("Nemaš pristup.", 403);
+    const [pitanja, igraci] = await env.DB.batch([
+      env.DB.prepare(
+        `SELECT p.pitanje_id, p.igrac_id AS prijavio, k.ime AS prijavio_ime, k.avatar AS prijavio_avatar,
+                p.razlog, p.napomena, p.vreme, o.stanje, o.komentar, o.tekst, o.vreme AS odluka_vreme
+         FROM prijave p LEFT JOIN igraci k ON k.id = p.igrac_id LEFT JOIN odluke_prijava o
+           ON o.vrsta = 'pitanje' AND o.cilj = CAST(p.pitanje_id AS TEXT) AND o.prijavio = p.igrac_id
+         ORDER BY p.vreme DESC LIMIT 200`,
+      ),
+      env.DB.prepare(
+        `SELECT p.igrac_id, i.ime, i.avatar, EXISTS (SELECT 1 FROM zabrane z WHERE z.igrac_id = p.igrac_id) AS zabranjen,
+                (SELECT staro_ime FROM preimenovanja r WHERE r.igrac_id = p.igrac_id ORDER BY r.vreme DESC LIMIT 1) AS staro_ime,
+                p.prijavio, k.ime AS prijavio_ime, k.avatar AS prijavio_avatar,
+                p.razlog, p.napomena, p.vreme, o.stanje, o.komentar, o.tekst, o.vreme AS odluka_vreme
+         FROM prijave_igraca p LEFT JOIN igraci i ON i.id = p.igrac_id LEFT JOIN igraci k ON k.id = p.prijavio
+         LEFT JOIN odluke_prijava o ON o.vrsta = 'igrac' AND o.cilj = p.igrac_id AND o.prijavio = p.prijavio
+         ORDER BY p.vreme DESC LIMIT 200`,
+      ),
+    ]);
+    const stanje = (r: { stanje: number | null; odluka_vreme: number | null; vreme: number }) =>
+      r.stanje != null && r.odluka_vreme != null && r.odluka_vreme >= r.vreme ? (r.stanje === 1 ? "prihvacena" : "odbijena") : "ceka";
+    type R = Record<string, unknown> & { stanje: number | null; odluka_vreme: number | null; vreme: number };
+    const lista = [
+      ...(pitanja.results as R[]).map((r) => {
+        const z = banka.poId.get(r.pitanje_id as number);
+        return {
+          vrsta: "pitanje",
+          cilj: String(r.pitanje_id),
+          pitanje: z ? { oblast: z[1], tekst: z[2], tacan: z[3], netacni: [z[4], z[5], z[6]] } : null,
+          staro: r.tekst || null,
+          prijavio: r.prijavio,
+          prijavio_ime: r.prijavio_ime ?? "?",
+          prijavio_avatar: r.prijavio_avatar ?? "",
+          razlog: r.razlog,
+          napomena: r.napomena,
+          vreme: r.vreme,
+          stanje: stanje(r),
+          komentar: stanje(r) === "ceka" ? "" : (r.komentar ?? ""),
+        };
+      }),
+      ...(igraci.results as R[]).map((r) => ({
+        vrsta: "igrac",
+        cilj: r.igrac_id,
+        ime: r.ime ?? "?",
+        avatar: r.avatar ?? "",
+        staro_ime: r.staro_ime ?? null,
+        zabranjen: r.zabranjen === 1,
+        prijavio: r.prijavio,
+        prijavio_ime: r.prijavio_ime ?? "?",
+        prijavio_avatar: r.prijavio_avatar ?? "",
+        razlog: r.razlog,
+        napomena: r.napomena,
+        vreme: r.vreme,
+        stanje: stanje(r),
+        komentar: stanje(r) === "ceka" ? "" : (r.komentar ?? ""),
+      })),
+    ].sort((a, b) => Number(b.stanje === "ceka") - Number(a.stanje === "ceka") || b.vreme - a.vreme);
+    return json({ lista });
+  }
+
+  // Admin: odluka o prijavi (prihvaćena/odbijena + komentar), uz opcionu meru za igrača
+  // (sakrij ime, zabrani nalog). Onaj ko je prijavio dobija push i vidi odgovor u "Moje prijave".
+  if (put === "/api/admin/prijave/odluka" && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    if (!admini(env).includes(ja.id)) return greska("Nemaš pristup.", 403);
+    const telo = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const vrsta = telo.vrsta === "pitanje" || telo.vrsta === "igrac" ? telo.vrsta : null;
+    const cilj = typeof telo.cilj === "string" && telo.cilj.length <= 64 ? telo.cilj : "";
+    const prijavio = typeof telo.prijavio === "string" && telo.prijavio.length <= 64 ? telo.prijavio : "";
+    const stanje = telo.stanje === "prihvacena" ? 1 : telo.stanje === "odbijena" ? 2 : 0;
+    const komentar =
+      typeof telo.komentar === "string" ? telo.komentar.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 500) : "";
+    const mera = telo.mera === "sakrij_ime" || telo.mera === "zabrani" ? telo.mera : null;
+    if (!vrsta || !cilj || !prijavio || !stanje) return greska("Nepotpuna odluka.", 400);
+    const postoji =
+      vrsta === "pitanje"
+        ? await env.DB.prepare("SELECT 1 AS da FROM prijave WHERE pitanje_id = ? AND igrac_id = ?").bind(Number(cilj), prijavio).first()
+        : await env.DB.prepare("SELECT 1 AS da FROM prijave_igraca WHERE igrac_id = ? AND prijavio = ?").bind(cilj, prijavio).first();
+    if (!postoji) return greska("Prijava ne postoji.", 404);
+    const tekst = vrsta === "pitanje" ? (banka.poId.get(Number(cilj))?.[2] ?? "") : "";
+    const sad = Date.now();
+    await env.DB.prepare(
+      `INSERT INTO odluke_prijava (vrsta, cilj, prijavio, stanje, komentar, tekst, vreme) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (vrsta, cilj, prijavio) DO UPDATE SET stanje = excluded.stanje, komentar = excluded.komentar,
+         tekst = CASE WHEN excluded.tekst = '' THEN odluke_prijava.tekst ELSE excluded.tekst END, vreme = excluded.vreme`,
+    )
+      .bind(vrsta, cilj, prijavio, stanje, komentar, tekst, sad)
+      .run();
+    if (vrsta === "igrac" && stanje === 1 && mera === "sakrij_ime") await sakrijIme(env, cilj);
+    if (vrsta === "igrac" && stanje === 1 && mera === "zabrani") {
+      await env.DB.prepare("INSERT OR REPLACE INTO zabrane (igrac_id, razlog, vreme) VALUES (?, ?, ?)")
+        .bind(cilj, komentar, sad)
+        .run();
+    }
+    const poslato = await pushIgracima(env, [prijavio], "prijave", {
+      naslov: stanje === 1 ? "Tvoja prijava je prihvaćena" : "Odgovor na tvoju prijavu",
+      tekst: komentar || (stanje === 1 ? "Hvala! Ispravićemo to." : "Pregledali smo prijavu i nije bilo potrebe za izmenom."),
+      podaci: { tip: "prijava" },
+      tag: `prijava-${vrsta}-${cilj}`,
+    });
+    return json({ ok: true, push: poslato > 0 });
   }
 
   // Moje prijave (pitanja i igrači) sa stanjem i komentarom moderatora.

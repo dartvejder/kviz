@@ -46,6 +46,18 @@ class Push {
 
   final _sobe = StreamController<PushSoba>.broadcast();
   final _zahtevi = StreamController<void>.broadcast();
+  final _ekrani = StreamController<String>.broadcast();
+
+  /// Dodir na push "odgovor na prijavu" (prijava) ili "nova prijava" za admina (admin):
+  /// početni ekran otvara Moje prijave ili Prijave igrača.
+  Stream<String> get ekrani => _ekrani.stream;
+
+  bool _ekran(RemoteMessage m) {
+    final tip = m.data['tip'];
+    if (tip != 'prijava' && tip != 'admin') return false;
+    _ekrani.add(tip as String);
+    return true;
+  }
 
   /// Stigao je zahtev za prijateljstvo (početni ekran osvežava spisak).
   Stream<void> get zahtevi => _zahtevi.stream;
@@ -78,6 +90,7 @@ class Push {
         if (n != null) Obavestenja.i.prikazi(n.title ?? 'Dnevni izazov', n.body ?? '');
       });
       FirebaseMessaging.onMessageOpenedApp.listen((m) {
+        if (_ekran(m)) return;
         if (m.data['tip'] == 'zahtev') _zahtevi.add(null);
         final s = PushSoba.iz(m, dodir: true);
         if (s != null) _sobe.add(s);
@@ -93,7 +106,8 @@ class Push {
     if (!_spreman) return null;
     try {
       final m = await FirebaseMessaging.instance.getInitialMessage();
-      return m == null ? null : PushSoba.iz(m, dodir: true);
+      if (m == null || _ekran(m)) return null;
+      return PushSoba.iz(m, dodir: true);
     } catch (_) {
       return null;
     }

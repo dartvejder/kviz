@@ -47,4 +47,47 @@ void main() {
     expect(find.text('🦊 Pera'), findsOneWidget);
     expect(find.text('Odgovor moderatora'), findsNothing);
   });
+
+  testWidgets('admin kartica pokazuje pitanje, tačan odgovor i ko je prijavio', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AdminKartica(
+            tema: KvizTema(const {'id': 'studio'}),
+            p: const {
+              'vrsta': 'pitanje',
+              'cilj': '2797',
+              'pitanje': {
+                'oblast': 'Nauka',
+                'tekst': 'Kako se zove pomeranje kontinenata?',
+                'tacan': 'Tektonika ploča',
+                'netacni': ['Erozija', 'Vulkanizam', 'Sedimentacija'],
+              },
+              'prijavio': 'm',
+              'prijavio_ime': 'Marko',
+              'prijavio_avatar': '🐼',
+              'razlog': 'nejasno',
+              'napomena': '',
+              'vreme': 1764000000000,
+              'stanje': 'ceka',
+              'komentar': '',
+            },
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Na čekanju'), findsOneWidget);
+    expect(find.text('✓ Tektonika ploča'), findsOneWidget);
+    expect(find.textContaining('Marko'), findsOneWidget);
+  });
+
+  testWidgets('dijalog odluke za igrača nudi mere', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: OdlukaDijalog(p: {'vrsta': 'igrac', 'komentar': ''})),
+      ),
+    );
+    expect(find.text('Sakrij ime (bira novo)'), findsOneWidget);
+    expect(find.text('Zabrani nalog'), findsOneWidget);
+  });
 }

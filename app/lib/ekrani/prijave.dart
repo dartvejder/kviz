@@ -161,3 +161,259 @@ class KarticaPrijave extends StatelessWidget {
     );
   }
 }
+
+/// Moderator (samo nalozi iz ADMIN_IDS): sve prijave, prihvati ili odbij uz komentar.
+/// Onaj ko je prijavio dobija push i vidi odgovor u "Moje prijave".
+class AdminPrijaveEkran extends StatefulWidget {
+  const AdminPrijaveEkran({super.key});
+  @override
+  State<AdminPrijaveEkran> createState() => _AdminPrijaveEkranState();
+}
+
+class _AdminPrijaveEkranState extends State<AdminPrijaveEkran> {
+  late Future<List<Map<String, dynamic>>> _lista = Api.i.adminPrijave();
+  bool _sve = false;
+
+  Future<void> _osvezi() async {
+    final f = Api.i.adminPrijave();
+    setState(() => _lista = f);
+    await f.catchError((_) => <Map<String, dynamic>>[]);
+  }
+
+  Future<void> _odluci(Map<String, dynamic> p) async {
+    final poruke = ScaffoldMessenger.of(context);
+    final rez = await showDialog<(bool, String, String?)>(
+      context: context,
+      builder: (_) => OdlukaDijalog(p: p),
+    );
+    if (rez == null) return;
+    try {
+      final push = await Api.i.adminOdluka(
+        vrsta: p['vrsta'] as String,
+        cilj: p['cilj'] as String,
+        prijavio: p['prijavio'] as String,
+        prihvati: rez.$1,
+        komentar: rez.$2,
+        mera: rez.$3,
+      );
+      poruke.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${rez.$1 ? 'Prihvaćeno' : 'Odbijeno'}. ${push ? 'Igraču je poslat push.' : 'Igrač nema push, videće u Moje prijave.'}'
+            '${rez.$1 && p['vrsta'] == 'pitanje' ? ' Za ispravku teksta pitanja javi Claude-u.' : ''}',
+          ),
+        ),
+      );
+      await _osvezi();
+    } on Exception catch (e) {
+      poruke.showSnackBar(SnackBar(content: Text('Odluka nije sačuvana: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return KvizEkran(
+      tema: t,
+      naslov: 'Prijave igrača',
+      body: FutureBuilder(
+        future: _lista,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('${snap.error}', textAlign: TextAlign.center),
+                  TextButton(onPressed: _osvezi, child: const Text('Pokušaj ponovo')),
+                ],
+              ),
+            );
+          }
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          final sve = snap.data!;
+          final ceka = sve.where((p) => p['stanje'] == 'ceka').length;
+          final lista = _sve ? sve : sve.where((p) => p['stanje'] == 'ceka').toList();
+          return RefreshIndicator(
+            onRefresh: _osvezi,
+            child: ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: Text('Na čekanju ($ceka)'),
+                      selected: !_sve,
+                      onSelected: (_) => setState(() => _sve = false),
+                    ),
+                    ChoiceChip(
+                      label: Text('Sve (${sve.length})'),
+                      selected: _sve,
+                      onSelected: (_) => setState(() => _sve = true),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (lista.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Text('Nema prijava na čekanju.', textAlign: TextAlign.center),
+                  ),
+                for (final p in lista)
+                  InkWell(
+                    onTap: () => _odluci(p),
+                    child: AdminKartica(p: p, tema: t),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class AdminKartica extends StatelessWidget {
+  const AdminKartica({super.key, required this.p, required this.tema});
+  final Map<String, dynamic> p;
+  final KvizTema tema;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tema;
+    final vrsta = p['vrsta'] as String;
+    final pitanje = p['pitanje'] as Map<String, dynamic>?;
+    final napomena = (p['napomena'] as String? ?? '').trim();
+    final komentar = (p['komentar'] as String? ?? '').trim();
+    final stanje = p['stanje'] as String? ?? 'ceka';
+    final (oznaka, boja) = switch (stanje) {
+      'prihvacena' => ('Prihvaćena', t.tacno),
+      'odbijena' => ('Odbijena', t.netacno),
+      _ => ('Na čekanju', t.primarna),
+    };
+    final slabo = TextStyle(fontSize: 12.5, color: t.tekst.withValues(alpha: .7));
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  vrsta == 'igrac' ? 'Igrač' : 'Pitanje${pitanje != null ? ' · ${pitanje['oblast']}' : ''}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const Spacer(),
+                Text(oznaka, style: TextStyle(color: boja, fontWeight: FontWeight.w700)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (vrsta == 'pitanje') ...[
+              Text(pitanje?['tekst'] as String? ?? (p['staro'] as String? ?? 'Pitanje je izmenjeno ili obrisano'),
+                  style: const TextStyle(fontSize: 16)),
+              if (pitanje != null) ...[
+                const SizedBox(height: 4),
+                Text('✓ ${pitanje['tacan']}', style: TextStyle(color: t.tacno, fontWeight: FontWeight.w600)),
+                Text('✗ ${(pitanje['netacni'] as List).join(' · ')}', style: slabo),
+              ],
+            ] else ...[
+              Text('${p['avatar']} ${p['ime']}', style: const TextStyle(fontSize: 16)),
+              if (p['staro_ime'] != null) Text('Ranije ime: ${p['staro_ime']}', style: slabo),
+              if (p['zabranjen'] == true) Text('Nalog je zabranjen', style: TextStyle(color: t.netacno)),
+            ],
+            const SizedBox(height: 6),
+            Text('Razlog: ${_razlozi[vrsta]?[p['razlog']] ?? p['razlog']}${napomena.isEmpty ? '' : ' · „$napomena”'}'),
+            Text('Prijavio ${p['prijavio_avatar']} ${p['prijavio_ime']}, ${_datum(p['vreme'] as int)}', style: slabo),
+            if (komentar.isNotEmpty) Text('Tvoj komentar: $komentar', style: slabo),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Dijalog odluke: komentar (vidi ga igrač) i za prijavu igrača mera. Vraća (prihvati, komentar, mera).
+class OdlukaDijalog extends StatefulWidget {
+  const OdlukaDijalog({super.key, required this.p});
+  final Map<String, dynamic> p;
+  @override
+  State<OdlukaDijalog> createState() => _OdlukaDijalogState();
+}
+
+class _OdlukaDijalogState extends State<OdlukaDijalog> {
+  late final _komentar = TextEditingController(text: widget.p['komentar'] as String? ?? '');
+  String? _mera;
+
+  @override
+  void dispose() {
+    _komentar.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final igrac = widget.p['vrsta'] == 'igrac';
+    return AlertDialog(
+      title: const Text('Odluka o prijavi'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _komentar,
+              maxLength: 500,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Komentar za igrača',
+                hintText: 'npr. Hvala, pitanje je ispravljeno.',
+              ),
+            ),
+            if (igrac) ...[
+              const Text('Ako prihvatiš:'),
+              RadioGroup<String?>(
+                groupValue: _mera,
+                onChanged: (v) => setState(() => _mera = v),
+                child: const Column(
+                  children: [
+                    RadioListTile<String?>(value: null, title: Text('Bez mere'), dense: true, contentPadding: EdgeInsets.zero),
+                    RadioListTile<String?>(
+                      value: 'sakrij_ime',
+                      title: Text('Sakrij ime (bira novo)'),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                    RadioListTile<String?>(
+                      value: 'zabrani',
+                      title: Text('Zabrani nalog'),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ],
+                ),
+              ),
+            ] else
+              const Text(
+                'Ako prihvatiš primedbu na pitanje, ispravku teksta radi Claude: napiši mu šta da promeni.',
+                style: TextStyle(fontSize: 12.5),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Otkaži')),
+        TextButton(
+          onPressed: () => Navigator.pop(context, (false, _komentar.text.trim(), null)),
+          child: const Text('Odbij'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (true, _komentar.text.trim(), _mera)),
+          child: const Text('Prihvati'),
+        ),
+      ],
+    );
+  }
+}

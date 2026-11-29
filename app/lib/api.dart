@@ -90,6 +90,9 @@ class Api {
   /// Ime je sakriveno posle prijava drugih igrača; igrač treba da izabere novo.
   bool promeniIme = false;
 
+  /// Moj nalog je moderator (ADMIN_IDS na serveru): u Podešavanjima se vidi "Prijave igrača".
+  bool admin = false;
+
   /// Poruka servera ako je nalog zabranjen (403), inače null.
   String? zabrana;
 
@@ -105,6 +108,7 @@ class Api {
     }
     final r = _json(odg);
     promeniIme = r['promeniIme'] == true;
+    admin = r['admin'] == true;
     n
       ..ime = r['ime'] as String? ?? n.ime
       ..avatar = r['avatar'] as String? ?? n.avatar
@@ -246,6 +250,38 @@ class Api {
         body: jsonEncode({'razlog': razlog, 'napomena': napomena}),
       ),
     );
+  }
+
+  /// Admin: sve prijave (na čekanju prvo).
+  Future<List<Map<String, dynamic>>> adminPrijave() async {
+    final r = _json(await http.get(Uri.parse('$server/api/admin/prijave'), headers: _zaglavlja));
+    return (r['lista'] as List).cast<Map<String, dynamic>>();
+  }
+
+  /// Admin: odluka o prijavi; [mera] za igrača: sakrij_ime ili zabrani. Vraća da li je push poslat.
+  Future<bool> adminOdluka({
+    required String vrsta,
+    required String cilj,
+    required String prijavio,
+    required bool prihvati,
+    required String komentar,
+    String? mera,
+  }) async {
+    final r = _json(
+      await http.post(
+        Uri.parse('$server/api/admin/prijave/odluka'),
+        headers: _zaglavlja,
+        body: jsonEncode({
+          'vrsta': vrsta,
+          'cilj': cilj,
+          'prijavio': prijavio,
+          'stanje': prihvati ? 'prihvacena' : 'odbijena',
+          'komentar': komentar,
+          'mera': ?mera,
+        }),
+      ),
+    );
+    return r['push'] == true;
   }
 
   /// Moje prijave: vrsta (pitanje/igrac), naslov, avatar, razlog, napomena, vreme,
