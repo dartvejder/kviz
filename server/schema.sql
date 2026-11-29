@@ -230,3 +230,9 @@ CREATE TABLE IF NOT EXISTS odluke_prijava (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS prijave_po_igracu ON prijave(igrac_id);
 CREATE INDEX IF NOT EXISTS prijave_igraca_prijavio ON prijave_igraca(prijavio);
+
+-- Nadimak za brzu igru sa nepoznatima: igrač ga bira sa liste (server/src/nadimci.ts), ne kuca ga.
+CREATE TABLE IF NOT EXISTS nadimci (
+  igrac_id TEXT PRIMARY KEY,
+  nadimak TEXT NOT NULL
+) WITHOUT ROWID;

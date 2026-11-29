@@ -1,8 +1,8 @@
 /**
  * Nadimci za brzu igru sa nepoznatima. Igrač ih ne kuca: biraju se iz ove proverene liste
  * (pridev + životinja, oba u muškom rodu da se slažu), pa nema šta da se moderiše.
- * Nadimak zavisi od id-ja igrača, pa je isti u svakoj brzoj igri (i u zahtevu za prijateljstvo),
- * a u jednoj partiji nikad nisu dva ista.
+ * Igrač bira nadimak sam (pridev + životinja) prvi put kad uđe u brzu igru, a može da ga promeni u
+ * Podešavanjima; dok ne izabere, nadimak se izvodi iz id-ja. U jednoj partiji nikad nisu dva ista.
  */
 export const PRIDEVI = [
   "Brzi", "Hrabri", "Mudri", "Veseli", "Snažni", "Lukavi", "Vešti", "Smeli", "Plavi", "Zlatni",
@@ -25,6 +25,11 @@ function nadimakBroj(n: number): string {
   return `${PRIDEVI[n % PRIDEVI.length]} ${ZIVOTINJE[Math.floor(n / PRIDEVI.length) % ZIVOTINJE.length]}`;
 }
 
+function broj(n: string): number {
+  const [p, z] = n.split(" ");
+  return ZIVOTINJE.indexOf(z) * PRIDEVI.length + PRIDEVI.indexOf(p);
+}
+
 function hes(tekst: string): number {
   // FNV-1a, 32 bita: stabilno, bez zavisnosti.
   let h = 0x811c9dc5;
@@ -35,10 +40,21 @@ function hes(tekst: string): number {
   return h;
 }
 
-/** Nadimak igrača; ako je u partiji već zauzet, uzima se sledeći slobodan sa liste. */
-export function nadimak(id: string, zauzeti: Iterable<string> = []): string {
+/** Da li je tekst nadimak sa liste ("Pridev Životinja"); igrač bira samo odavde. */
+export function validanNadimak(tekst: unknown): tekst is string {
+  if (typeof tekst !== "string") return false;
+  const [p, z, visak] = tekst.split(" ");
+  return visak === undefined && PRIDEVI.includes(p) && ZIVOTINJE.includes(z ?? "");
+}
+
+/**
+ * Nadimak igrača u partiji: izabrani (ako ga ima i nije zauzet), inače onaj iz id-ja.
+ * Ako je zauzet, uzima se sledeći slobodan sa liste.
+ */
+export function nadimak(id: string, zauzeti: Iterable<string> = [], izabran?: string | null): string {
   const z = new Set(zauzeti);
-  const start = hes(id) % UKUPNO;
+  if (izabran && validanNadimak(izabran) && !z.has(izabran)) return izabran;
+  const start = (izabran && validanNadimak(izabran) ? broj(izabran) : hes(id)) % UKUPNO;
   for (let k = 0; k < UKUPNO; k++) {
     const n = nadimakBroj((start + k) % UKUPNO);
     if (!z.has(n)) return n;

@@ -117,8 +117,10 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   bool _ponudiPrijavu = false;
 
   Future<void> _proveriPrijavu() async {
+    var osvezeno = false;
     try {
       await Api.i.osveziNalog().timeout(const Duration(seconds: 6));
+      osvezeno = true;
     } catch (_) {}
     if (!mounted) return;
     if (Api.i.zabrana != null) {
@@ -150,6 +152,12 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
         await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilEkran()));
         if (mounted) setState(() {});
       }
+    }
+    // Igrači od pre izbora nadimka biraju ga jednom (posle provere sa serverom, da ne pita
+    // ako je nadimak već izabran na drugom telefonu).
+    if (osvezeno && Api.i.zabrana == null && Api.i.nalog?.nadimak == null && mounted) {
+      await izaberiNadimak(context, prviPut: true);
+      if (mounted) setState(() {});
     }
     final p = await SharedPreferences.getInstance();
     final sklonjeno = DateTime.fromMillisecondsSinceEpoch(p.getInt('sacuvaj_sklonjeno') ?? 0);
@@ -673,14 +681,27 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                         children: [
                           Text('U brzoj igri tvoj nadimak je', style: t.tekstStil(velicina: 13, tezina: FontWeight.w500)),
                           const SizedBox(height: 2),
-                          Text(
-                            '${Api.i.nalog?.avatar ?? ''} ${nadimakZa(Api.i.nalog?.id ?? '')}',
-                            style: t.naslov(velicina: 18, boja: t.istaknut, tezina: FontWeight.w800),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${Api.i.nalog?.avatar ?? ''} ${mojNadimak()}',
+                                  style: t.naslov(velicina: 18, boja: t.istaknut, tezina: FontWeight.w800),
+                                ),
+                              ),
+                              TextButton(
+                                key: const Key('promeni-nadimak'),
+                                onPressed: () async {
+                                  await izaberiNadimak(context);
+                                  if (mounted) setState(() {});
+                                },
+                                child: const Text('Promeni'),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Nepoznati igrači vide samo avatar i ovaj nadimak, nikad tvoje ime. '
-                            'Prijatelji u sobama i na top listi i dalje vide tvoje pravo ime.',
+                            objasnjenjeNadimka,
                             style: t.tekstStil(velicina: 13, tezina: FontWeight.w500),
                           ),
                         ],

@@ -107,6 +107,7 @@ export class Soba extends DurableObject<Env> {
       const id = req.headers.get("X-Igrac-Id")!;
       const ime = decodeURIComponent(req.headers.get("X-Igrac-Ime") ?? "Igrač");
       const avatar = decodeURIComponent(req.headers.get("X-Igrac-Avatar") ?? "🦊");
+      const izabran = decodeURIComponent(req.headers.get("X-Igrac-Nadimak") ?? "");
       let igrac = s.igraci.find((i) => i.id === id);
       if (!igrac) {
         if (s.izazov && id !== s.moderatorId) return new Response("izazov se igra sam", { status: 403 });
@@ -121,7 +122,7 @@ export class Soba extends DurableObject<Env> {
           if (blok) return new Response("ne možeš u ovu sobu", { status: 403 });
         }
         igrac = { id, ime, avatar, spreman: false, uIgri: false, poeni: 0, tacnih: 0 };
-        if (s.nasumicna) igrac.nadimak = nadimak(id, s.igraci.map((i) => i.nadimak ?? ""));
+        if (s.nasumicna) igrac.nadimak = nadimak(id, s.igraci.map((i) => i.nadimak ?? ""), izabran);
         s.igraci.push(igrac);
         await this.javiModeratoru(s, igrac);
       } else {

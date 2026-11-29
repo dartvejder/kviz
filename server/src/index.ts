@@ -9,7 +9,7 @@ import { banka } from "./pitanja";
 import { ispravanPushToken, jutarnjiPush, PLATFORME, pushIgracima, satUBeogradu, type PushEnv } from "./push";
 import { mojePrijave, type RedPrijave } from "./prijave";
 import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, noviLicniKod, par } from "./krug";
-import { nadimak } from "./nadimci";
+import { nadimak, validanNadimak } from "./nadimci";
 
 export { Soba } from "./soba";
 export { Red } from "./red";
@@ -114,6 +114,8 @@ interface IgracRed {
   id: string;
   ime: string;
   avatar: string;
+  /** Izabrani nadimak za brzu igru (null dok ga ne izabere). */
+  nadimak: string | null;
 }
 
 /**
@@ -128,7 +130,7 @@ async function prijavljen(req: Request, env: Env, zaBrisanje = false): Promise<I
   if (auth?.startsWith("Bearer ")) [id, token] = auth.slice(7).split(".");
   if (!id || !token) return null;
   const red = await env.DB.prepare(
-    "SELECT id, ime, avatar, token_hash, EXISTS (SELECT 1 FROM zabrane WHERE igrac_id = igraci.id) AS zabranjen FROM igraci WHERE id = ?",
+    "SELECT id, ime, avatar, token_hash, EXISTS (SELECT 1 FROM zabrane WHERE igrac_id = igraci.id) AS zabranjen, (SELECT nadimak FROM nadimci WHERE igrac_id = igraci.id) AS nadimak FROM igraci WHERE id = ?",
   )
     .bind(id)
     .first<IgracRed & { token_hash: string; zabranjen: number }>();
@@ -140,7 +142,7 @@ async function prijavljen(req: Request, env: Env, zaBrisanje = false): Promise<I
     if (!drugi) return null;
   }
   if (red.zabranjen && !zaBrisanje) throw new Zabranjen();
-  return { id: red.id, ime: red.ime, avatar: red.avatar };
+  return { id: red.id, ime: red.ime, avatar: red.avatar, nadimak: red.nadimak ?? null };
 }
 
 function noviToken(): string {
@@ -208,6 +210,15 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     return json({ id, token, ime, avatar }, 201);
   }
 
+  // Nadimak za brzu igru: samo sa liste (pridev + životinja), pa nema šta da se moderiše.
+  if (put === "/api/igraci/ja/nadimak" && req.method === "PUT") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const telo = (await req.json().catch(() => ({}))) as { nadimak?: unknown };
+    if (!validanNadimak(telo.nadimak)) return greska("Nadimak mora biti sa liste.", 400);
+    await env.DB.prepare("INSERT OR REPLACE INTO nadimci (igrac_id, nadimak) VALUES (?, ?)").bind(ja.id, telo.nadimak).run();
+    return json({ nadimak: telo.nadimak });
+  }
   if (put === "/api/igraci/ja") {
     const ja = await prijavljen(req, env, req.method === "DELETE");
     if (!ja) return greska("Nisi prijavljen.", 401);
@@ -239,6 +250,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       await env.DB.batch([
         env.DB.prepare("DELETE FROM rezultati WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM odigrano WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM nadimci WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM statistika WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM izazov WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM prijave WHERE igrac_id = ?").bind(ja.id),
@@ -508,7 +520,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       ctx.waitUntil(
         pushIgracima(env, [kome], "pozivi", {
           naslov: "Zahtev za prijateljstvo",
-          tekst: `${ja.avatar} ${nadimak(ja.id)} iz brze igre želi da ti bude prijatelj.`,
+          tekst: `${ja.avatar} ${ja.nadimak ?? nadimak(ja.id)} iz brze igre želi da ti bude prijatelj.`,
           podaci: { tip: "zahtev" },
           tag: `zahtev-${ja.id}`,
         }),
@@ -520,13 +532,14 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
     const r = await env.DB.prepare(
-      `SELECT i.id, i.ime, i.avatar, z.vreme FROM zahtevi z JOIN igraci i ON i.id = z.od
+      `SELECT i.id, i.avatar, n.nadimak, z.vreme FROM zahtevi z JOIN igraci i ON i.id = z.od
+       LEFT JOIN nadimci n ON n.igrac_id = i.id
        WHERE z.kome = ? AND z.stanje = 0 AND z.od NOT IN (SELECT sa FROM raskidi WHERE ko = ? AND blok = 1)
        ORDER BY z.vreme DESC LIMIT 20`,
     )
       .bind(ja.id, ja.id)
-      .all<{ id: string; ime: string; avatar: string; vreme: number }>();
-    return json({ lista: r.results.map((x) => ({ ...x, ime: nadimak(x.id) })) });
+      .all<{ id: string; avatar: string; nadimak: string | null; vreme: number }>();
+    return json({ lista: r.results.map(({ nadimak: n, ...x }) => ({ ...x, ime: n ?? nadimak(x.id) })) });
   }
   const zahtev = put.match(/^\/api\/zahtevi\/([\w-]{1,64})\/(prihvati|odbij)$/);
   if (zahtev && req.method === "POST") {
@@ -1039,6 +1052,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     zaglavlja.set("X-Igrac-Id", ja.id);
     zaglavlja.set("X-Igrac-Ime", encodeURIComponent(ja.ime));
     zaglavlja.set("X-Igrac-Avatar", encodeURIComponent(ja.avatar));
+    if (ja.nadimak) zaglavlja.set("X-Igrac-Nadimak", encodeURIComponent(ja.nadimak));
     const soba = env.SOBA.get(env.SOBA.idFromName(kod));
     return soba.fetch(new Request("https://soba/ws", { headers: zaglavlja }));
   }
