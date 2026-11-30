@@ -1,8 +1,7 @@
 // Jutarnji push (FCM) sa jučerašnjim rezultatom dnevnog izazova.
 // Šalje ga Cron okidač u 8:00 po beogradskom vremenu. Ključ servisnog naloga Firebase-a je
 // tajna FCM_SERVIS u Cloudflare-u; bez nje se ništa ne šalje.
-import { ligaPoruke, type ZbirNedelje } from "./liga";
-import { danas, pocetakPerioda } from "./period";
+import { danas } from "./period";
 import { KRUG, tekstJutarnje } from "./krug";
 import { tagPoruke, upisiPoruke, zaListu } from "./poruke";
 
@@ -270,64 +269,4 @@ export async function jutarnjiPush(env: PushEnv, sad = Date.now(), f: typeof fet
   );
   console.log(`Jutarnji push za ${dan}: poslato ${ishod.poslato}, nevažećih ključeva ${ishod.nevazecih}.`);
   return ishod;
-}
-
-/**
- * "Kviz veče" u 20:00: poziv u brzu igru da se igrači nađu u isto vreme dok ih je malo.
- * Ide onima koji su igrali u poslednje dve nedelje i nisu isključili ovu vrstu (vrsta 'vece').
- */
-export async function vecernjiPush(env: PushEnv, sad = Date.now(), f: typeof fetch = fetch): Promise<{ poslato: number; nevazecih: number }> {
-  if (!env.FCM_SERVIS) return { poslato: 0, nevazecih: 0 };
-  const sv = JSON.parse(env.FCM_SERVIS) as Servis;
-  const r = await env.DB.prepare(
-    `SELECT token, igrac_id FROM push_kljucevi
-     WHERE igrac_id IN (SELECT igrac_id FROM rezultati WHERE kraj > ?)
-       AND igrac_id NOT IN (SELECT igrac_id FROM push_iskljuceno WHERE vrsta = 'vece')
-       AND igrac_id NOT IN (SELECT igrac_id FROM zabrane)`,
-  )
-    .bind(sad - 14 * 24 * 60 * 60 * 1000)
-    .all<{ token: string; igrac_id: string }>();
-  if (!r.results.length) return { poslato: 0, nevazecih: 0 };
-  // Ponedeljkom: ishod nedeljne lige prijatelja umesto opšteg teksta (jedan push, ne dva).
-  const liga = danUNedelji(sad) === 1 ? await ligaProsleNedelje(env, sad) : new Map<string, string>();
-  const ishod = await posaljiSvima(
-    env,
-    sv,
-    r.results,
-    (id) => ({
-      naslov: liga.has(id) ? "Liga prijatelja 🏆" : "Kviz veče počinje 🎯",
-      tekst: liga.get(id) ?? "Sad su svi na brzoj igri. Uđi i odmeri znanje sa drugima!",
-      podaci: { tip: "vece" },
-      kanal: "izazov",
-      tag: "vece",
-    }),
-    f,
-  );
-  console.log(`Kviz veče: poslato ${ishod.poslato}, nevažećih ključeva ${ishod.nevazecih}.`);
-  return ishod;
-}
-
-/** Dan u nedelji po beogradskom vremenu (1 = ponedeljak, 7 = nedelja). */
-export function danUNedelji(sad: number): number {
-  const d = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Belgrade", weekday: "short" }).format(new Date(sad));
-  return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(d) + 1;
-}
-
-/** Poruke lige za prošlu nedelju (ponedeljak 00:00 – ponedeljak 00:00 po Beogradu). */
-async function ligaProsleNedelje(env: PushEnv, sad: number): Promise<Map<string, string>> {
-  const doKraja = pocetakPerioda("nedelja", sad);
-  const od = pocetakPerioda("nedelja", doKraja - 3600_000);
-  const [zbir, parovi] = await env.DB.batch([
-    env.DB.prepare(
-      `SELECT r.igrac_id AS id, i.ime, i.avatar, SUM(r.poeni) AS ukupno FROM rezultati r JOIN igraci i ON i.id = r.igrac_id
-       WHERE r.kraj >= ? AND r.kraj < ? AND r.igrac_id NOT IN (SELECT igrac_id FROM roboti) GROUP BY r.igrac_id`,
-    ).bind(od, doKraja),
-    env.DB.prepare(
-      `SELECT a, b FROM prijateljstva
-       UNION SELECT m.igrac_id, o.igrac_id FROM rezultati m JOIN rezultati o ON o.igra_id = m.igra_id AND o.igrac_id > m.igrac_id
-       WHERE m.kraj >= ? AND m.kraj < ? AND m.igra_id NOT IN (SELECT igra_id FROM nasumicne_igre)`,
-    ).bind(od, doKraja),
-  ]);
-  const p = (parovi.results as { a: string; b: string }[]).map((x) => [x.a, x.b] as [string, string]);
-  return ligaPoruke(zbir.results as ZbirNedelje[], p);
 }
