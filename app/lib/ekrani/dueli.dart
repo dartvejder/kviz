@@ -197,7 +197,7 @@ class _DuelPozivEkranState extends State<DuelPozivEkran> {
               ),
               const SizedBox(height: 24),
               Text(
-                'Odgovaraš na ista pitanja kao $ime. Vidiš kad je odgovorio, a ko je bolji saznaješ na kraju.',
+                'Odgovaraš na ista pitanja kao $ime. Ko je bolji, saznaješ na kraju.',
                 textAlign: TextAlign.center,
                 style: t.tekstStil(velicina: 15),
               ),
