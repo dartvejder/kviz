@@ -218,8 +218,15 @@ class Api {
     nalog = null;
   }
 
-  Future<String> novaSoba() async {
-    final r = _json(await http.post(Uri.parse('$server/api/sobe'), headers: _zaglavlja));
+  /// Nova soba. [opcije]: npr. tema nedelje (jedna oblast); [ponovi]: pitanja koja nisam znao.
+  Future<String> novaSoba({Map<String, dynamic>? opcije, List<int>? ponovi}) async {
+    final r = _json(
+      await http.post(
+        Uri.parse('$server/api/sobe'),
+        headers: _zaglavlja,
+        body: jsonEncode({'opcije': ?opcije, 'ponovi': ?ponovi}),
+      ),
+    );
     return r['kod'];
   }
 
@@ -337,6 +344,23 @@ class Api {
     return (r['lista'] as List).cast<Map<String, dynamic>>();
   }
 
+  /// "Izazovi prijatelje": prijatelji iz kruga igraju ista pitanja protiv mog snimka; vraća broj poslatih.
+  Future<int> izazovi(int snimak, List<String> kome) async {
+    final r = _json(
+      await http.post(
+        Uri.parse('$server/api/dueli'),
+        headers: _zaglavlja,
+        body: jsonEncode({'snimak': snimak, 'kome': kome}),
+      ),
+    );
+    return r['poslato'] as int? ?? 0;
+  }
+
+  /// Dueli: "cekaju" (izazovi za mene: snimak, vreme, ime, avatar, pitanja) i "moji" (snimak, vreme,
+  /// poeni, igraci: ime, avatar, poeni ili null dok ne odigra).
+  Future<Map<String, dynamic>> dueli() async =>
+      _json(await http.get(Uri.parse('$server/api/dueli'), headers: _zaglavlja));
+
   /// Zove prijatelje u sobu; vraća koliko je poziva poslato.
   Future<int> pozovi(String kod, List<String> kome) async {
     final r = _json(
@@ -397,6 +421,17 @@ class Api {
   Future<String> licniLink() async =>
       _json(await http.post(Uri.parse('$server/api/licni-link'), headers: _zaglavlja))['link'] as String;
 
+  String? _licniKod;
+
+  /// Moj lični kod (poslednji deo ličnog linka), zapamćen posle prvog poziva.
+  Future<String> licniKod() async => _licniKod ??= (await licniLink()).split('/').last;
+
+  /// Poziv otvoren u pregledaču pre instalacije (ista adresa, do 2 sata), ili null.
+  Future<String?> odlozeniPoziv() async {
+    final r = _json(await http.get(Uri.parse('$server/api/odlozeni'), headers: _zaglavlja));
+    return r['link'] as String?;
+  }
+
   /// Ukloni iz kruga ([blok]: i ne može da uđe u moje sobe).
   Future<void> raskini(String id, {bool blok = false}) async {
     _json(
@@ -440,12 +475,21 @@ class Api {
 
   /// Igra protiv senke (snimljena partija drugog igrača): kod sobe i ko je senka ({ime, avatar}).
   /// null ako još nema snimljenih partija.
-  Future<(String, Map<String, dynamic>)?> senka() async {
-    final r = await http.post(Uri.parse('$server/api/senka'), headers: _zaglavlja);
-    if (r.statusCode == 404) return null;
+  /// [duel]: tačno taj snimak (link "Pobedi moj rezultat"); bez njega nasumična senka.
+  Future<(String, Map<String, dynamic>)?> senka({int? duel}) async {
+    final r = await http.post(
+      Uri.parse('$server/api/senka'),
+      headers: _zaglavlja,
+      body: jsonEncode({'id': ?duel}),
+    );
+    if (r.statusCode == 404 && duel == null) return null;
     final m = _json(r);
     return (m['kod'] as String, (m['senka'] as Map).cast<String, dynamic>());
   }
+
+  /// Međusobni skor sa igračem: {partija, ja, on} (broj pobeda).
+  Future<Map<String, dynamic>> medjusobno(String id) async =>
+      _json(await http.get(Uri.parse('$server/api/medjusobno/${Uri.encodeComponent(id)}'), headers: _zaglavlja));
 
   /// Nedavni igrači iz brze igre (7 dana) koji mi nisu prijatelji: id, ime (nadimak), avatar,
   /// poslednja, partija, zahtev (null = nije poslat, 0 čeka, 1 prihvaćen, 2 odbijen).

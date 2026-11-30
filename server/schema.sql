@@ -266,3 +266,28 @@ CREATE TABLE IF NOT EXISTS senke (
   kraj INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS senke_kraj ON senke(kraj);
+
+-- Pozivnica otvorena u pregledaču (pre instalacije): otisak IP adrese -> link, važi 2 sata.
+CREATE TABLE IF NOT EXISTS odlozeni (
+  ip TEXT PRIMARY KEY,
+  put TEXT NOT NULL,
+  vreme INTEGER NOT NULL
+) WITHOUT ROWID;
+
+-- Pitanja dnevnog izazova, upisana prvi put u danu (da ih prijava tokom dana ne promeni).
+CREATE TABLE IF NOT EXISTS izazov_pitanja (
+  dan TEXT PRIMARY KEY,
+  pitanja TEXT NOT NULL
+);
+
+-- Dueli "Izazovi prijatelje": koga sam izazvao na svoj snimak (senke.id) i njegov rezultat kad odigra.
+-- Isti red nastaje i kad neko odigra duel preko linka. Brišu se zajedno sa snimkom (30 dana).
+CREATE TABLE IF NOT EXISTS dueli (
+  snimak INTEGER NOT NULL,
+  igrac_id TEXT NOT NULL,
+  poslat INTEGER NOT NULL,
+  poeni INTEGER,
+  odigran INTEGER,
+  PRIMARY KEY (snimak, igrac_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS dueli_igrac ON dueli(igrac_id);

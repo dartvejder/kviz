@@ -56,6 +56,20 @@ describe("banka pitanja", () => {
       .map((x) => x[0]);
     expect(mala.izazov(k, 4).map((x) => x.id)).toEqual(ocekivano);
   });
+
+  it("sumnjiva pitanja: izazov ih preskače, ostali redosled isti", () => {
+    const k = 12345;
+    const svi = mala.izazov(k, 5).map((x) => x.id);
+    expect(mala.izazov(k, 4, new Set([svi[1]])).map((x) => x.id)).toEqual([svi[0], ...svi.slice(2, 5)]);
+  });
+
+  it("sumnjiva pitanja dolaze tek kad drugih nema", () => {
+    const sva = mala.zapisi.map((z) => z[0]);
+    const izbegni = new Set(sva.slice(0, 2));
+    const r = mala.izaberi([], sva.length - 2, "sve", new Set(), new Map(), Math.random, izbegni).map((x) => x.id);
+    expect(r.some((id) => izbegni.has(id))).toBe(false);
+    expect(mala.izaberi([], sva.length, "sve", new Set(), new Map(), Math.random, izbegni)).toHaveLength(sva.length);
+  });
 });
 
 describe("prava banka (build/pitanja.json)", () => {

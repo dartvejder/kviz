@@ -5,8 +5,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:kviz/api.dart';
+import 'package:kviz/ekrani/dueli.dart';
 import 'package:kviz/ekrani/igra.dart';
 import 'package:kviz/main.dart';
+import 'package:kviz/nepoznati.dart';
 import 'package:kviz/tema.dart';
 
 Future<void> main() async {
@@ -22,6 +24,23 @@ Future<void> main() async {
         theme: t.themeData(),
         home: switch (q['ekran']) {
           'pitanje' || 'otkriveno' || 'kraj' => _Igra(q['ekran']!),
+          'opcije' || 'brza' => _SaProzorom(q['ekran']!),
+          'kraj-sam' || 'kraj-duel' => _Igra(q['ekran']!),
+          'duel-kartica' => Builder(
+            builder: (c) => KvizEkran(
+              tema: temaOd(c),
+              naslov: 'Početna (deo)',
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  DuelKartica(duel: const {'ime': 'Ana', 'avatar': '🐼', 'pitanja': 10}, jos: 2, prihvati: () {}, svi: () {}),
+                  const SizedBox(height: 16),
+                  IzazovKartica(izazov: null, niz: 3, sporedno: true, onTap: () {}),
+                ],
+              ),
+            ),
+          ),
+          'duel' => const DuelPozivEkran(duel: {'snimak': 6, 'ime': 'Jelena', 'avatar': '🐼', 'pitanja': 10}),
           _ => const PocetnaEkran(),
         },
       ),
@@ -36,6 +55,45 @@ class _Igra extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final otkriveno = ekran == 'otkriveno';
+    final sam = ekran == 'kraj-sam';
+    if (ekran == 'kraj-duel') {
+      final s = {
+        'faza': 'kraj',
+        'kod': 'K7QX2M',
+        'nasumicna': true,
+        'senka': {'ime': 'Ana', 'avatar': '🐼', 'duel': true},
+        'opcije': {'vreme': 15, 'pauza': 5, 'brojPitanja': 10, 'oblasti': [], 'dzokeri': true},
+        'pitanje': {'ukupno': 10},
+        'igraci': [
+          {'id': 'ja', 'ime': 'Marko', 'avatar': '🦊', 'poeni': 27, 'tacnih': 9, 'uIgri': true},
+          {'id': 's', 'ime': 'Ana', 'avatar': '🐼', 'poeni': 24, 'tacnih': 8, 'uIgri': true, 'senka': true},
+        ],
+      };
+      final soba = Soba('K7QX2M', Api.i.nalog!, povezi: false);
+      return KvizEkran(
+        tema: temaOd(context),
+        naslov: 'Duel',
+        body: Kraj(s: s, soba: soba, moderator: false, solo: false),
+      );
+    }
+    if (sam) {
+      final s = {
+        'faza': 'kraj',
+        'kod': 'K7QX2M',
+        'moderatorId': 'ja',
+        'opcije': {'vreme': 20, 'pauza': 5, 'brojPitanja': 10, 'oblasti': [], 'dzokeri': true},
+        'snimci': {'ja': 6},
+        'igraci': [
+          {'id': 'ja', 'ime': 'Marko', 'avatar': '🦊', 'poeni': 24, 'tacnih': 8, 'uIgri': true},
+        ],
+      };
+      final soba = Soba('K7QX2M', Api.i.nalog!, povezi: false);
+      return KvizEkran(
+        tema: temaOd(context),
+        naslov: 'Igraj sam',
+        body: Kraj(s: s, soba: soba, moderator: true, solo: true),
+      );
+    }
     final s = {
       'faza': ekran,
       'kod': 'K7QX2M',
@@ -78,5 +136,50 @@ class _Igra extends StatelessWidget {
           ? Kraj(s: s, soba: soba, moderator: true, solo: false)
           : PitanjeView(s: s, soba: soba, sakriveno: const {}),
     );
+  }
+}
+
+/// Početni ekran sa otvorenim prozorom: opcije partije ili izbor kad nema protivnika.
+class _SaProzorom extends StatefulWidget {
+  const _SaProzorom(this.ekran);
+  final String ekran;
+  @override
+  State<_SaProzorom> createState() => _SaProzoromState();
+}
+
+class _SaProzoromState extends State<_SaProzorom> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.ekran == 'brza') {
+        izborBezProtivnika(context);
+        return;
+      }
+      final q = Uri.base.queryParameters;
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => OpcijeSheet(
+          opcije: {
+            'vreme': 20,
+            'pauza': 5,
+            'brojPitanja': 10,
+            'oblasti': <String>[],
+            'dzokeri': true,
+            if (q['napredno'] != null) 'tezina': 'lako',
+          },
+          soba: Soba('K7QX2M', Api.i.nalog!, povezi: false),
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.ekran == 'brza') return const PocetnaEkran();
+    final t = temaOd(context);
+    return KvizEkran(tema: t, naslov: 'Soba K7QX2M', body: const SizedBox());
   }
 }

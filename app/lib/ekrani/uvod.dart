@@ -55,7 +55,7 @@ const straneUvoda = [
     '🎲',
     'Ekipa nije na vezi?',
     'Dodirni „Brza igra“ i odigraj partiju sa nepoznatima. Tamo igraš pod nadimkom (npr. Brzi Soko), pravo ime se ne vidi, '
-        'a prijatelji postajete tek kad prihvatiš zahtev. Ako niko nije na mreži, igraš protiv senke: snimljene partije pravog igrača. '
+        'a prijatelji postajete tek kad prihvatiš zahtev. Ako niko nije na mreži, igraš protiv snimka: ranije odigrane partije pravog igrača. '
         'Dodirom na ime igrača možeš da ga ukloniš, blokiraš ili prijaviš.',
   ),
   StranaUvoda(
@@ -74,7 +74,7 @@ const kratakUvod = [
     '🎤',
     'Da vidimo šta znaš!',
     'Preko 9.000 pitanja iz 18 oblasti. Svi dobijaju isto pitanje u isto vreme. '
-        'Tačan odgovor donosi poene, a najbrži dobija i bonus. Pogađanje se ne isplati!',
+        'Tačan odgovor donosi poene, a kad igrate zajedno uživo, najbrži dobija i bonus. Pogađanje se ne isplati!',
     bodovi: true,
   ),
   StranaUvoda(

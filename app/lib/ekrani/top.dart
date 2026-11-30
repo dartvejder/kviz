@@ -173,27 +173,15 @@ class _TopEkranState extends State<TopEkran> {
                           'do ${mesta[i - 1]}. mesta: ${fali is int ? fali : fali.toStringAsFixed(1).replaceAll('.', ',')}';
                     }
                   }
-                  return RedTeme(
+                  final v = r[kljuc];
+                  return RedPoretka(
+                    mesto: mesta[i],
+                    avatar: r['avatar'] as String,
+                    ime: r['ime'] as String,
+                    poeni: v is int ? v : 0,
+                    tekstPoena: v is int ? null : (v is num ? v.toStringAsFixed(1).replaceAll('.', ',') : '$v'),
                     ja: r['id'] == ja,
-                    child: Row(
-                      children: [
-                        SizedBox(width: 30, child: Text('${mesta[i]}.', textAlign: TextAlign.right)),
-                        const SizedBox(width: 8),
-                        Text(r['avatar'], style: const TextStyle(fontSize: 24)),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(r['id'] == ja ? 'Ti · ${r['ime']}' : r['ime'], overflow: TextOverflow.ellipsis),
-                              if (doGore != null || ispod != null)
-                                Text(doGore ?? ispod!, style: t.tekstStil(velicina: 12, tezina: FontWeight.w500)),
-                            ],
-                          ),
-                        ),
-                        Text('${r[kljuc]}', style: t.naslov(velicina: 18, tezina: FontWeight.w800)),
-                      ],
-                    ),
+                    ispod: doGore ?? ispod,
                   );
                 }
 

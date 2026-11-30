@@ -54,9 +54,10 @@ export class Banka {
    * Dnevni izazov: ista pitanja za sve tog dana. Isti redosled kao raniji SQL
    * ORDER BY ((id * 2654435761 + k) % 1000003), id, da se izazov ne promeni posle postavljanja.
    */
-  izazov(k: number, broj: number): Red[] {
+  izazov(k: number, broj: number, izbegni: Set<number> = new Set()): Red[] {
     const kljuc = (id: number) => (id * 2654435761 + k) % 1000003;
     return this.zapisi
+      .filter((z) => !izbegni.has(z[0]))
       .map((z) => [kljuc(z[0]), z] as const)
       .sort((a, b) => a[0] - b[0] || a[1][0] - b[1][0])
       .slice(0, broj)
@@ -65,14 +66,27 @@ export class Banka {
 
   /**
    * Nasumična pitanja iz izabranih oblasti (prazno = sve). Redom: neviđena te težine, pa
-   * neviđena bilo koje težine, pa bilo koja (ponavljanje je bolje od prekida).
+   * neviđena bilo koje težine, pa bilo koja (ponavljanje je bolje od prekida). Sumnjiva pitanja
+   * ([izbegni]: prijavljena ili skoro niko ne zna) dolaze samo kad drugih nema.
    */
-  izaberi(oblasti: string[], broj: number, tezina: Tezina, vidjeno: Set<number>, uspeh: Uspeh, rnd = Math.random): Red[] {
+  izaberi(
+    oblasti: string[],
+    broj: number,
+    tezina: Tezina,
+    vidjeno: Set<number>,
+    uspeh: Uspeh,
+    rnd = Math.random,
+    izbegni: Set<number> = new Set(),
+  ): Red[] {
     const dozvoljene = new Set(oblasti);
     const kandidati = oblasti.length ? this.zapisi.filter((z) => dozvoljene.has(z[1])) : this.zapisi;
     const pokusaji: ((z: Zapis) => boolean)[] = [
-      ...(tezina !== "sve" ? [(z: Zapis) => !vidjeno.has(z[0]) && jeTezine(uspeh.get(z[0]), tezina)] : []),
+      ...(tezina !== "sve"
+        ? [(z: Zapis) => !vidjeno.has(z[0]) && !izbegni.has(z[0]) && jeTezine(uspeh.get(z[0]), tezina)]
+        : []),
+      (z: Zapis) => !vidjeno.has(z[0]) && !izbegni.has(z[0]),
       (z: Zapis) => !vidjeno.has(z[0]),
+      (z: Zapis) => !izbegni.has(z[0]),
       () => true,
     ];
     const izabrana: Red[] = [];

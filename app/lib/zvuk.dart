@@ -76,6 +76,12 @@ class Zvuk {
     if (vibracija) HapticFeedback.heavyImpact();
   }
 
+  /// Preuzeo si vođstvo (kratka fanfara posle zvuka tačnog odgovora).
+  void vodstvo() {
+    _pusti('vodstvo');
+    if (vibracija) HapticFeedback.mediumImpact();
+  }
+
   /// Džoker 50:50: dva odgovora nestaju.
   void pola() => _pusti('pola');
 

@@ -99,6 +99,10 @@ export interface Stanje {
   istorija?: Record<string, (number | null)[]>;
   /** Vreme odgovora (ms) po igraču i pitanju, za snimak senke. */
   vremena?: Record<string, number[]>;
+  /** "Ponovi šta nisi znao": tačno ova pitanja (id), igra sam. */
+  ponovi?: number[];
+  /** Id snimka (senke) svakog igrača posle partije, za "Izazovi prijatelja na duel". */
+  snimci?: Record<string, number>;
   /** "Igraj ponovo": kod nove sobe u koju prelaze svi iz ove. */
   sledeca?: string;
   /** Dnevni izazov: dan "2026-11-20" (beogradsko vreme); samo tvorac igra. */
@@ -119,6 +123,8 @@ export interface Senka {
   pitanja: number[];
   odgovori: [number, number][];
   vreme: number;
+  /** Duel: snimak je poslao prijatelj (pravo ime), on dobija push sa ishodom. */
+  duel?: { igracId: string; ime: string; poeni: number };
 }
 
 export const SENKA_ID = "senka";
@@ -409,4 +415,22 @@ export function pobednickiTim(igraci: Igrac[]): 0 | 1 | null {
   const [a, b] = rezultatTimova(igraci);
   if (!a.igraca || !b.igraca || a.prosek === b.prosek) return null;
   return a.prosek > b.prosek ? 0 : 1;
+}
+
+/** Poeni snimka po pravilima duela (tačan +3, netačan −1, bez bonusa za brzinu): stari snimci iz
+ *  igre sam imaju bonus na svakom tačnom odgovoru, pa se poredak duela računa iz samih odgovora. */
+export function poeniBezBonusa(odgovori: string): number {
+  return (JSON.parse(odgovori) as [number, number][]).reduce((z, [o]) => z + (o === 0 ? 3 : o > 0 ? -1 : 0), 0);
+}
+
+/** Push izazivaču kad prijatelj odigra njegov duel (bez roda i padeža imena: "Pobeda u duelu"). */
+export function porukaDuela(ja: { ime: string; avatar: string; poeni: number; id: string }, moji: number, snimak: number) {
+  const naslov = ja.poeni > moji ? "Poraz u duelu" : ja.poeni < moji ? "Pobeda u duelu! 🏆" : "Nerešen duel";
+  const dodatak = ja.poeni > moji ? " Vreme je za revanš?" : ja.poeni === moji ? " Hoćemo još jednu?" : "";
+  return {
+    naslov,
+    tekst: `${ja.avatar} ${ja.ime} ${ja.poeni} : ${moji} ti.${dodatak}`,
+    podaci: { tip: "dueli", snimak: String(snimak) },
+    tag: `dueli-${snimak}-${ja.id}`,
+  };
 }

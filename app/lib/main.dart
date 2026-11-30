@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'azuriranje.dart';
+import 'ekrani/dueli.dart';
 import 'ekrani/igra.dart';
 import 'ekrani/podesavanja.dart';
+import 'ekrani/pozvan.dart';
 import 'ekrani/poruke.dart';
 import 'ekrani/prijave.dart';
 import 'ekrani/prijatelji.dart';
@@ -182,10 +184,32 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     } catch (_) {
       // Bez interneta: ostaje prethodni spisak.
     }
+    await _ucitajDuele();
   }
 
   /// Zahtevi za prijateljstvo posle brze igre (samo avatar i nadimak).
   List<Map<String, dynamic>> _zahtevi = [];
+
+  /// Izazovi prijatelja koji čekaju da ih odigram (kartica na vrhu početnog ekrana).
+  List<Map<String, dynamic>> _dueliCekaju = [];
+
+  Future<void> _ucitajDuele() async {
+    try {
+      final d = await Api.i.dueli().timeout(const Duration(seconds: 6));
+      if (mounted) setState(() => _dueliCekaju = (d['cekaju'] as List).cast<Map<String, dynamic>>());
+    } catch (_) {
+      // Bez interneta: ostaje prethodni spisak.
+    }
+  }
+
+  Future<void> _otvoriDuel({bool svi = false}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => svi || _dueliCekaju.isEmpty ? const DueliEkran() : DuelPozivEkran(duel: _dueliCekaju.first),
+      ),
+    );
+    await _ucitajDuele();
+  }
 
   Future<void> _odgovori(Map<String, dynamic> z, bool prihvati) async {
     final poruke = ScaffoldMessenger.of(context);
@@ -262,14 +286,31 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   /// Niz dana dnevnog izazova: {niz, danas}.
   Map<String, dynamic>? _niz;
 
+  /// Kod sobe prekinutog izazova u koju još može da se vrati (partija traje par minuta).
+  String? _izazovNastavak;
+
+  static const _kljucIzazova = 'izazov_soba';
+  static const _rokNastavka = Duration(minutes: 5);
+
+  /// Soba današnjeg izazova, ako je pokrenuta pre manje od [_rokNastavka].
+  Future<String?> _sobaIzazova() async {
+    final p = await SharedPreferences.getInstance();
+    final v = p.getString(_kljucIzazova)?.split('|');
+    if (v == null || v.length != 2) return null;
+    final kada = DateTime.fromMillisecondsSinceEpoch(int.tryParse(v[1]) ?? 0);
+    return DateTime.now().difference(kada) < _rokNastavka ? v[0] : null;
+  }
+
   /// Učitava moj današnji izazov sa servera; vraća ga (null ako danas nije igran).
   /// [samoStanje]: bez usklađivanja push ključa i podsetnika (povratak u aplikaciju, dodir dugmeta).
   Future<Map<String, dynamic>?> _ucitajIzazov({bool samoStanje = false}) async {
     final r = await Api.i.izazovTop();
     final ja = r['ja'] as Map<String, dynamic>?;
+    final nastavak = ja != null && ja['zavrsen'] != true ? await _sobaIzazova() : null;
     if (mounted) {
       setState(() {
         _izazov = ja;
+        _izazovNastavak = nastavak;
         _niz = r['niz'] as Map<String, dynamic>?;
       });
     }
@@ -346,6 +387,15 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
       danas = null;
     }
     if (!mounted) return;
+    // Prekinut pre par minuta (poziv, izlazak iz aplikacije): vraća se u istu partiju.
+    final nastavak = danas != null && danas['zavrsen'] != true ? await _sobaIzazova() : null;
+    if (!mounted) return;
+    if (nastavak != null) {
+      setState(() => _radim = false);
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: nastavak, izazov: true)));
+      await _ucitajIzazovTiho();
+      return;
+    }
     if (danas != null) {
       setState(() => _radim = false);
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopEkran(period: 'izazov')));
@@ -353,6 +403,8 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     }
     try {
       final kod = await Api.i.izazov();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kljucIzazova, '$kod|${DateTime.now().millisecondsSinceEpoch}');
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: kod, izazov: true)));
     } on Exception catch (e) {
@@ -379,7 +431,14 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _proveriPrijavu();
     // Kratak uvod pri prvom pokretanju, osim ako je aplikacija otvorena linkom pozivnice:
     // tada igrač ide pravo u sobu, a uvod vidi sledeći put.
-    Future.delayed(const Duration(milliseconds: 900), () {
+    // Pre uvoda: da li je ovaj telefon upravo instaliran preko nečije pozivnice.
+    _odlozeniPoziv().then((p) async {
+      if (!mounted) return;
+      if (p != null && !_poLinku) {
+        await _otvoriPozivnicu(p);
+        return;
+      }
+      await Future.delayed(const Duration(milliseconds: 900));
       if (mounted && !_poLinku) UvodEkran.prviPut(context);
     });
     WidgetsBinding.instance.addObserver(this);
@@ -410,24 +469,25 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
         builder: (_) => switch (tip) {
           'admin' => const AdminPrijaveEkran(),
           'prijatelj' => const PrijateljiEkran(),
+          'duel' => const DueliEkran(otvoriNovi: true),
+          'dueli' => const DueliEkran(),
           _ => const MojePrijaveEkran(),
         },
       ),
-    );
+    ).then((_) => _ucitajDuele());
   }
 
   /// Zvonce: lista obaveštenja; dodir na obaveštenje vodi u sobu ili na ekran o kom je reč.
   Future<void> _poruke() async {
-    final p = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(builder: (_) => const PorukeEkran()),
-    );
+    final p = await Navigator.of(context)
+        .push<Map<String, dynamic>>(MaterialPageRoute(builder: (_) => const PorukeEkran()));
     if (!mounted) return;
     final podaci = (p?['podaci'] as Map?)?.cast<String, dynamic>() ?? const {};
     final tip = podaci['tip'] as String?;
     final kod = podaci['kod'];
     if ((tip == 'poziv' || tip == 'soba') && kod is String && kod.length == 6) {
       await _uSobu(kod);
-    } else if (tip == 'prijava' || tip == 'admin' || tip == 'prijatelj') {
+    } else if (tip == 'prijava' || tip == 'admin' || tip == 'prijatelj' || tip == 'duel' || tip == 'dueli') {
       _otvoriEkran(tip!);
     } else {
       // Zahtev za prijateljstvo: odgovara se na početnom ekranu.
@@ -492,27 +552,98 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   Future<void> _otvoriPozivnicu(Pozivnica p) async {
     _poLinku = true;
     Navigator.of(context).popUntil((r) => r.isFirst);
-    final licni = p.licni;
-    if (licni != null) {
-      // Lični link "Dodaj me u Kviz": otvaranje linka je prihvatanje.
-      final poruke = ScaffoldMessenger.of(context);
+    final poruke = ScaffoldMessenger.of(context);
+    final duel = p.duel;
+    if (duel != null) {
+      // Duel "Pobedi moj rezultat": prvo prijateljstvo (ako link nosi lični kod), pa partija protiv snimka.
+      if (p.licniOd != null) {
+        try {
+          await Api.i.prihvatiLink(licni: p.licniOd);
+        } catch (_) {
+          // Duel se igra i bez toga.
+        }
+      }
       try {
-        final n = await Api.i.prihvatiLink(licni: licni);
-        poruke.showSnackBar(
-          SnackBar(
-            content: Text(
-              n == null
-                  ? 'Ovaj link je tvoj ili ste već prijatelji.'
-                  : '${n['avatar']} ${n['ime']} je sada u tvom krugu prijatelja.',
-            ),
-          ),
-        );
+        final r = await Api.i.senka(duel: duel);
+        if (r == null || !mounted) return;
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: r.$1)));
       } on Exception catch (e) {
         poruke.showSnackBar(SnackBar(content: Text('$e')));
       }
       return;
     }
+    final licni = p.licni;
+    if (licni != null) {
+      // Lični link "Dodaj me u Kviz": otvaranje linka je prihvatanje.
+      try {
+        final n = await Api.i.prihvatiLink(licni: licni);
+        if (n == null) {
+          poruke.showSnackBar(const SnackBar(content: Text('Ovaj link je tvoj ili ga ta osoba više ne deli.')));
+        } else {
+          await _pozvan(n);
+        }
+      } on Exception catch (e) {
+        poruke.showSnackBar(SnackBar(content: Text('$e')));
+      }
+      return;
+    }
+    // Poziv u sobu: novi igrač često stigne tek posle instalacije, kad je partija gotova.
+    Map<String, dynamic>? soba;
+    var poznato = true;
+    try {
+      soba = await Api.i.pregledSobe(p.kod).timeout(const Duration(seconds: 6));
+    } catch (_) {
+      poznato = false;
+    }
+    final gotova = poznato && (soba == null || (soba['faza'] == 'kraj' && soba['ja'] != true));
+    if (gotova) {
+      if (p.licniOd != null) {
+        try {
+          final n = await Api.i.prihvatiLink(licni: p.licniOd);
+          if (n != null) {
+            await _pozvan(n, zavrsena: true);
+            return;
+          }
+        } on Exception {
+          // Pada na poruku ispod.
+        }
+      }
+      poruke.showSnackBar(
+        const SnackBar(content: Text('Ta partija je već završena. Pokreni novu igru ili pozovi prijatelje.')),
+      );
+      return;
+    }
     await _uSobu(p.kod, poLinku: true, od: p.od);
+  }
+
+  /// "Marko te je pozvao": novi prijatelj, pa poziv u novu sobu ili igra odmah.
+  Future<void> _pozvan(Map<String, dynamic> prijatelj, {bool zavrsena = false}) async {
+    final izbor = await Navigator.of(context).push<IzborPozvanog>(
+      MaterialPageRoute(builder: (_) => PozvanEkran(prijatelj: prijatelj, zavrsena: zavrsena)),
+    );
+    if (!mounted) return;
+    switch (izbor) {
+      case IzborPozvanog.brza:
+        await _brzaIgra();
+      case IzborPozvanog.sam:
+        await _novaIgra(solo: true);
+      case null:
+        break;
+    }
+    await _ucitajSobe();
+  }
+
+  /// Prvo pokretanje posle instalacije: poziv otvoren u pregledaču pre instalacije (ista mreža, do 2 sata).
+  Future<Pozivnica?> _odlozeniPoziv() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('odlozeni_proveren') == true) return null;
+      await prefs.setBool('odlozeni_proveren', true);
+      final link = await Api.i.odlozeniPoziv().timeout(const Duration(seconds: 5));
+      return link == null ? null : pozivnicaIzLinka(Uri.parse(link));
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -554,8 +685,8 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
           controller: kontroler,
           autofocus: true,
           textCapitalization: TextCapitalization.characters,
-          maxLength: 6,
-          decoration: const InputDecoration(hintText: 'Kod sobe, npr. K7QX2M'),
+          maxLength: 8,
+          decoration: const InputDecoration(hintText: 'Kod sobe ili kod prijatelja'),
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
@@ -564,10 +695,53 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
         ],
       ),
     );
-    final k = kod?.trim().toUpperCase() ?? '';
-    if (k.length != 6 || !mounted) return;
+    final k = kod?.trim().toUpperCase().replaceAll(' ', '') ?? '';
+    if (!mounted) return;
+    // 8 znakova: lični kod prijatelja ("Dodaj me u Kviz"), 6: kod sobe.
+    if (k.length == 8) return _otvoriPozivnicu(Pozivnica.licni(k));
+    if (k.length != 6) return;
     await _uSobu(k);
   }
+
+  /// Gornja traka sa ikonama; sadržaj se pomera ispod nje, a ne preko nje.
+  Widget _zaglavlje(KvizTema t) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+    child: Row(
+      children: [
+        IconButton(
+          tooltip: 'Moja statistika',
+          icon: Icon(Icons.bar_chart, color: t.tekst.withValues(alpha: .85)),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StatistikaEkran())),
+        ),
+        IconButton(
+          tooltip: 'Kako se igra',
+          icon: Icon(Icons.help_outline, color: t.tekst.withValues(alpha: .85)),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UvodEkran())),
+        ),
+        const Spacer(),
+        ValueListenableBuilder<int>(
+          valueListenable: Api.i.neprocitano,
+          builder: (context, n, _) => IconButton(
+            tooltip: n > 0 ? 'Obaveštenja ($n nepročitano)' : 'Obaveštenja',
+            icon: Badge(
+              isLabelVisible: n > 0,
+              label: Text(n > 9 ? '9+' : '$n'),
+              child: Icon(
+                n > 0 ? Icons.notifications : Icons.notifications_none,
+                color: t.tekst.withValues(alpha: .85),
+              ),
+            ),
+            onPressed: _poruke,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Podešavanja',
+          icon: Icon(Icons.settings, color: t.tekst.withValues(alpha: .85)),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PodesavanjaEkran())),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -576,15 +750,17 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     return KvizEkran(
       tema: t,
       nazad: false,
-      body: Stack(
+      body: Column(
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: ListView(
-                padding: const EdgeInsets.all(24),
-                children: [
-                  const SizedBox(height: 28),
+          _zaglavlje(t),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  children: [
+                    const SizedBox(height: 4),
                   const LogoTeme(),
                   const SizedBox(height: 28),
                   InkWell(
@@ -690,22 +866,40 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                       ),
                     const SizedBox(height: 12),
                   ],
-                  // Tri jasna izbora: sa društvom, brza igra, sam. Dnevni izazov ispod njih.
+                  if (_dueliCekaju.isNotEmpty) ...[
+                    DuelKartica(
+                      duel: _dueliCekaju.first,
+                      jos: _dueliCekaju.length - 1,
+                      prihvati: _radim ? null : () => _otvoriDuel(),
+                      svi: () => _otvoriDuel(svi: true),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  // Redosled: dnevni izazov, brza igra, sa društvom, sam.
+                  IzazovKartica(
+                    izazov: _izazov,
+                    niz: _niz?['niz'] as int? ?? 0,
+                    nastavi: _izazovNastavak != null,
+                    sporedno: _dueliCekaju.isNotEmpty,
+                    onTap: _radim ? null : _dnevniIzazov,
+                  ),
+                  const SizedBox(height: 16),
+                  _DugmeIgre(
+                    key: const Key('brza-igra'),
+                    ikona: Icons.bolt,
+                    naslov: 'Brza igra',
+                    opis: 'Pronađi protivnika',
+                    // Jedno žuto dugme: dok dnevni izazov nije odigran, glavni je on.
+                    glavno: _izazov != null && _izazovNastavak == null,
+                    onTap: _radim ? null : _brzaIgra,
+                  ),
+                  const SizedBox(height: 10),
                   _DugmeIgre(
                     key: const Key('igraj-drustvo'),
                     ikona: Icons.groups,
                     naslov: 'Igraj sa društvom',
                     opis: 'Napravi sobu i pozovi ekipu',
-                    glavno: true,
                     onTap: _radim ? null : () => _novaIgra(),
-                  ),
-                  const SizedBox(height: 10),
-                  _DugmeIgre(
-                    key: const Key('brza-igra'),
-                    ikona: Icons.bolt,
-                    naslov: 'Brza igra',
-                    opis: 'Sa nepoznatima pod nadimkom, ili protiv senke',
-                    onTap: _radim ? null : _brzaIgra,
                   ),
                   const SizedBox(height: 10),
                   _DugmeIgre(
@@ -715,8 +909,6 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                     opis: '10 pitanja odmah, bez čekanja',
                     onTap: _radim ? null : () => _novaIgra(solo: true),
                   ),
-                  const SizedBox(height: 16),
-                  IzazovKartica(izazov: _izazov, niz: _niz?['niz'] as int? ?? 0, onTap: _radim ? null : _dnevniIzazov),
                   const SizedBox(height: 12),
                   GridView.count(
                     crossAxisCount: 2,
@@ -726,23 +918,29 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                     crossAxisSpacing: 10,
                     childAspectRatio: 1.6,
                     children: [
-                      Plocica(ikona: Icons.login, tekst: 'Uđi kodom', onTap: _radim ? null : _udjiKodom),
                       Plocica(
-                        key: const Key('pozovi-prijatelja'),
-                        ikona: Icons.person_add_alt_1,
-                        tekst: 'Pozovi prijatelja',
-                        onTap: _radim ? null : _pozoviPrijatelja,
+                        ikona: Icons.login,
+                        tekst: 'Uđi kodom',
+                        ispod: 'kod sobe ili prijatelja',
+                        onTap: _radim ? null : _udjiKodom,
                       ),
                       Plocica(
                         ikona: Icons.group,
                         tekst: 'Prijatelji',
                         ispod: _pozivi.isEmpty
-                            ? null
+                            ? 'pozovi ih u igru'
                             : _pozivi.length == 1
                             ? '1 poziv čeka'
                             : '${_pozivi.length} poziva čeka',
                         onTap: () =>
                             Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrijateljiEkran())),
+                      ),
+                      Plocica(
+                        key: const Key('pozovi-prijatelja'),
+                        ikona: Icons.person_add_alt_1,
+                        tekst: 'Pozovi u Kviz',
+                        ispod: 'link za instalaciju',
+                        onTap: _radim ? null : _pozoviPrijatelja,
                       ),
                       Plocica(
                         ikona: Icons.emoji_events,
@@ -756,51 +954,6 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
               ),
             ),
           ),
-          Positioned(
-            top: 4,
-            left: 4,
-            child: IconButton(
-              tooltip: 'Moja statistika',
-              icon: Icon(Icons.bar_chart, color: t.tekst.withValues(alpha: .85)),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StatistikaEkran())),
-            ),
-          ),
-          Positioned(
-            top: 4,
-            left: 48,
-            child: IconButton(
-              tooltip: 'Kako se igra',
-              icon: Icon(Icons.help_outline, color: t.tekst.withValues(alpha: .85)),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UvodEkran())),
-            ),
-          ),
-          Positioned(
-            top: 4,
-            right: 48,
-            child: ValueListenableBuilder<int>(
-              valueListenable: Api.i.neprocitano,
-              builder: (context, n, _) => IconButton(
-                tooltip: n > 0 ? 'Obaveštenja ($n nepročitano)' : 'Obaveštenja',
-                icon: Badge(
-                  isLabelVisible: n > 0,
-                  label: Text(n > 9 ? '9+' : '$n'),
-                  child: Icon(
-                    n > 0 ? Icons.notifications : Icons.notifications_none,
-                    color: t.tekst.withValues(alpha: .85),
-                  ),
-                ),
-                onPressed: _poruke,
-              ),
-            ),
-          ),
-          Positioned(
-            top: 4,
-            right: 4,
-            child: IconButton(
-              tooltip: 'Podešavanja',
-              icon: Icon(Icons.settings, color: t.tekst.withValues(alpha: .85)),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PodesavanjaEkran())),
-            ),
           ),
         ],
       ),
@@ -812,8 +965,86 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
 String dana(int n) => n % 10 == 1 && n % 100 != 11 ? '$n dan' : '$n dana';
 
 /// Velika kartica dnevnog izazova na početnom ekranu: niz dana, današnji rezultat, vreme do novog.
+/// Izazov prijatelja koji čeka: "Ana te izaziva!" sa dugmetom za igru, iznad dnevnog izazova.
+class DuelKartica extends StatelessWidget {
+  const DuelKartica({super.key, required this.duel, required this.jos, required this.prihvati, required this.svi});
+  final Map<String, dynamic> duel;
+
+  /// Koliko još izazova čeka posle ovog.
+  final int jos;
+  final VoidCallback? prihvati;
+  final VoidCallback svi;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    final slabo = t.tekst.withValues(alpha: .78);
+    final pitanja = duel['pitanja'] ?? 10;
+    return Container(
+      key: const Key('duel-kartica'),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(t.zaobljenje + 2),
+        border: Border.all(color: t.primarna, width: 2),
+        color: Color.alphaBlend(t.primarna.withValues(alpha: .14), t.povrsina2),
+        boxShadow: t.senka,
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text('${duel['avatar']}', style: const TextStyle(fontSize: 34)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${duel['ime']} te izaziva!',
+                      style: t.naslov(velicina: 19, tezina: FontWeight.w800),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      '$pitanja pitanja${jos > 0 ? ' · još ${jos == 1 ? 'jedan izazov čeka' : '$jos izazova čeka'}' : ' · igraš kad ti odgovara'}',
+                      style: t.tekstStil(velicina: 13, boja: slabo, tezina: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TemaDugme(
+            key: const Key('duel-pocetna'),
+            glavno: true,
+            visina: 46,
+            poravnanje: MainAxisAlignment.center,
+            onTap: prihvati,
+            child: const Text('Prihvati izazov'),
+          ),
+          TextButton(onPressed: svi, child: const Text('Svi izazovi')),
+        ],
+      ),
+    );
+  }
+}
+
 class IzazovKartica extends StatefulWidget {
-  const IzazovKartica({super.key, required this.izazov, required this.niz, this.onTap});
+  const IzazovKartica({
+    super.key,
+    required this.izazov,
+    required this.niz,
+    this.onTap,
+    this.nastavi = false,
+    this.sporedno = false,
+  });
+
+  /// Iznad je kartica izazova prijatelja sa svojim žutim dugmetom: ovo dugme tada nije glavno.
+  final bool sporedno;
+
+  /// Prekinut izazov u koji još može da se vrati.
+  final bool nastavi;
 
   /// Moj današnji izazov (null ako danas nije igran).
   final Map<String, dynamic>? izazov;
@@ -873,6 +1104,9 @@ class _IzazovKarticaState extends State<IzazovKartica> {
     if (!odigran) {
       naslov = '10 pitanja, ista za sve';
       opis = 'Igra se jednom dnevno. Rezultat stiže ujutru.';
+    } else if (z['zavrsen'] != true && widget.nastavi) {
+      naslov = 'Izazov je prekinut';
+      opis = 'Vrati se odmah, partija još traje';
     } else if (z['zavrsen'] != true) {
       naslov = 'Današnji izazov je prekinut';
       opis = 'Novi stiže za ${_doNovog()}';
@@ -931,11 +1165,17 @@ class _IzazovKarticaState extends State<IzazovKartica> {
           Opacity(
             opacity: widget.onTap == null ? .55 : 1,
             child: TemaDugme(
-              glavno: !odigran,
+              glavno: (!odigran || widget.nastavi) && !widget.sporedno,
               visina: 46,
               poravnanje: MainAxisAlignment.center,
               onTap: widget.onTap,
-              child: Text(odigran ? 'Pogledaj listu izazova' : 'Igraj izazov'),
+              child: Text(
+                widget.nastavi
+                    ? 'Nastavi izazov'
+                    : odigran
+                    ? 'Pogledaj listu izazova'
+                    : 'Igraj izazov',
+              ),
             ),
           ),
         ],
@@ -972,7 +1212,7 @@ class Plocica extends StatelessWidget {
                 ispod!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: t.tekstStil(velicina: 12, tezina: FontWeight.w600, boja: t.naPovrsini.withValues(alpha: .75)),
+                style: t.tekstStil(velicina: 13, tezina: FontWeight.w600, boja: t.naPovrsini.withValues(alpha: .85)),
               ),
           ],
         ),
@@ -999,12 +1239,11 @@ class _DugmeIgre extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = temaOd(context);
     return Opacity(
       opacity: onTap == null ? .55 : 1,
       child: TemaDugme(
         glavno: glavno,
-        okvir: glavno ? null : t.primarna,
+        // Zlatni okvir samo za glavnu akciju; sporedni izbori su mirni (bez okvira).
         visina: 68,
         onTap: onTap,
         child: Row(
@@ -1021,7 +1260,7 @@ class _DugmeIgre extends StatelessWidget {
                     opis,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),

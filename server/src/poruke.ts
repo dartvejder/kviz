@@ -9,7 +9,7 @@ export const ZIVOT_PORUKE = 30 * 24 * 60 * 60 * 1000;
 export const NAJVISE_PORUKA = 50;
 
 /** Tipovi koje aplikacija ume da otvori dodirom (ostali se samo prikažu). */
-export const TIPOVI = ["poziv", "soba", "zahtev", "prijatelj", "prijava", "admin"] as const;
+export const TIPOVI = ["poziv", "soba", "zahtev", "prijatelj", "prijava", "admin", "duel", "dueli"] as const;
 
 export interface UlazPoruke {
   naslov: string;

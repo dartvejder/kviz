@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../pozivnica.dart';
 import '../tema.dart';
+import 'dueli.dart';
 import 'igra.dart';
 import 'top.dart' show partija;
 
@@ -78,6 +79,12 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
             icon: const Icon(Icons.history),
             label: const Text('Nedavni igrači iz brze igre'),
           );
+          final dueli = TextButton.icon(
+            key: const Key('dueli'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DueliEkran())),
+            icon: const Text('⚔️'),
+            label: const Text('Dueli'),
+          );
           if (lista.isEmpty) {
             return Center(
               child: Padding(
@@ -94,6 +101,7 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
                     const SizedBox(height: 12),
                     dodaj,
                     nedavni,
+                    dueli,
                   ],
                 ),
               ),
@@ -109,7 +117,7 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
                   style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w500),
                 ),
               ),
-              Wrap(alignment: WrapAlignment.center, children: [dodaj, nedavni]),
+              Wrap(alignment: WrapAlignment.center, children: [dodaj, nedavni, dueli]),
               Expanded(
                 child: ListaPrijatelja(
                   lista: lista,
@@ -278,6 +286,19 @@ Future<bool> meniIgraca(
           ListTile(
             leading: Text(igrac['avatar'] as String? ?? '', style: const TextStyle(fontSize: 28)),
             title: Text(ime),
+            // Međusobni skor: partije u kojima ste oboje igrali.
+            subtitle: prijatelj
+                ? FutureBuilder(
+                    future: Api.i.medjusobno(id),
+                    builder: (_, snap) {
+                      final m = snap.data;
+                      if (m == null) return const Text(' ');
+                      final n = m['partija'] as int? ?? 0;
+                      if (n == 0) return const Text('Još niste igrali zajedno.');
+                      return Text('Zajedno ${partija(n)} · pobede: ti ${m['ja']}, $ime ${m['on']}');
+                    },
+                  )
+                : null,
           ),
           if (zahtevIzSobe != null)
             ListTile(

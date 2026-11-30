@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'tema/vidzeti.dart';
 
 /// Brza igra sa nepoznatima: uključuje se u Podešavanjima (podrazumevano isključeno).
 /// Nema spiska ljudi na mreži: igrač ulazi u red, a server spoji 2 do 6 igrača u novu sobu,
@@ -222,7 +223,7 @@ Future<bool> pristaniNaBrzu(BuildContext context) async {
               const Text(
                 'Spajamo te sa igračima koji upravo traže partiju (2 do 6 igrača, 10 pitanja). '
                 'Oni vide samo tvoj avatar i nadimak, nikad tvoje ime. Ako niko nije na mreži, '
-                'igraš protiv senke: snimljene partije pravog igrača na istim pitanjima.',
+                'igraš protiv snimka: ranije odigrane partije pravog igrača na istim pitanjima.',
               ),
               const SizedBox(height: 16),
               BiracNadimka(pocetni: izbor, avatar: Api.i.nalog?.avatar, promena: (n) => izbor = n),
@@ -310,8 +311,8 @@ Future<IshodBrze?> nadjiProtivnike(BuildContext context) async {
       ],
     ),
   );
-  final kraj = DateTime.now().add(const Duration(seconds: 60));
-  // Prekid veze (mobilna mreža, promena Wi-Fi) ne prekida traženje: pokušava ponovo do isteka minuta.
+  final kraj = DateTime.now().add(const Duration(seconds: 15));
+  // Prekid veze (mobilna mreža, promena Wi-Fi) ne prekida traženje: pokušava ponovo do isteka 15 s.
   // Ako nijedan pokušaj ne uspe, igrač dobija razumljivu poruku umesto tehničke greške.
   var uspeo = false;
   while (!odustao && !nestrpljiv && kod == null && DateTime.now().isBefore(kraj)) {
@@ -343,20 +344,7 @@ Future<IshodBrze?> nadjiProtivnike(BuildContext context) async {
   // Niko nije na mreži (ili igrač ne želi da čeka): senka ili igra sam.
   final izbor = nestrpljiv
       ? 'senka'
-      : await showDialog<String>(
-          context: context,
-          builder: (c) => AlertDialog(
-            title: const Text('Trenutno nema nikog na mreži'),
-            content: const Text(
-              'Igraj protiv senke: to je snimljena partija pravog igrača na istim pitanjima. '
-              'Vidiš kad je odgovorio i ko je bio brži, kao da je tu.',
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(c, 'sam'), child: const Text('Igraj sam')),
-              FilledButton(onPressed: () => Navigator.pop(c, 'senka'), child: const Text('Igraj protiv senke')),
-            ],
-          ),
-        );
+      : await izborBezProtivnika(context);
   if (izbor == 'sam') return const IshodBrze(sam: true);
   if (izbor != 'senka') return null;
   try {
@@ -368,3 +356,80 @@ Future<IshodBrze?> nadjiProtivnike(BuildContext context) async {
     return null;
   }
 }
+
+/// Veliko dugme izbora u dijalogu brze igre: ikona, naslov i jedan red objašnjenja.
+class IzborIgre extends StatelessWidget {
+  const IzborIgre({
+    super.key,
+    required this.ikona,
+    required this.naslov,
+    required this.opis,
+    required this.onTap,
+    this.glavno = false,
+  });
+  final IconData ikona;
+  final String naslov;
+  final String opis;
+  final VoidCallback onTap;
+  final bool glavno;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return TemaDugme(
+      glavno: glavno,
+      okvir: glavno ? null : t.primarna,
+      visina: 64,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(ikona, size: 26),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(naslov, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                Text(opis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kad nema nikog na mreži: "senka", "sam" ili null (odustao).
+Future<String?> izborBezProtivnika(BuildContext context) => showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Trenutno nema slobodnog protivnika'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Ne moraš da čekaš. Izaberi kako igraš:'),
+            const SizedBox(height: 16),
+            IzborIgre(
+              key: const Key('brza-senka'),
+              ikona: Icons.people_alt,
+              naslov: 'Igraj protiv snimka',
+              opis: 'Ista pitanja kao u partiji drugog igrača',
+              glavno: true,
+              onTap: () => Navigator.pop(c, 'senka'),
+            ),
+            const SizedBox(height: 10),
+            IzborIgre(
+              key: const Key('brza-sam'),
+              ikona: Icons.person,
+              naslov: 'Igraj sam',
+              opis: '10 pitanja odmah, bez protivnika',
+              onTap: () => Navigator.pop(c, 'sam'),
+            ),
+          ],
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Nazad'))],
+      ),
+    );
