@@ -26,6 +26,7 @@ import 'pozivnica.dart';
 import 'push.dart';
 import 'obavestenja.dart';
 import 'tema.dart';
+import 'tokom_igre.dart';
 import 'zvuk.dart';
 
 Future<void> main() async {
@@ -487,6 +488,11 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
       return;
     }
     final pitanje = p.tip == 'soba' ? '${p.ime} je u tvojoj sobi ${p.kod}.' : '${p.ime} te zove u sobu ${p.kod}.';
+    // Tokom partije bez trake preko odgovora: poziv čeka u zvoncetu i na kraju partije.
+    if (TokomIgre.i.uPartiji) {
+      TokomIgre.i.dodaj(Propusteno(tekst: pitanje.substring(0, pitanje.length - 1), kod: p.kod));
+      return;
+    }
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

@@ -10,12 +10,17 @@ import 'package:kviz/ekrani/igra.dart';
 import 'package:kviz/main.dart';
 import 'package:kviz/nepoznati.dart';
 import 'package:kviz/tema.dart';
+import 'package:kviz/tokom_igre.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final q = Uri.base.queryParameters;
   final r = await http.get(Uri.base.resolve('teme/${q['tema'] ?? 'studio'}.json'));
   Teme.i.tema.value = KvizTema(jsonDecode(utf8.decode(r.bodyBytes)));
+  if (q['zvono'] == '1') {
+    TokomIgre.i.dodaj(const Propusteno(tekst: 'Hrabri Lav je sada u tvom krugu prijatelja.', avatar: '🦁'));
+    TokomIgre.i.dodaj(const Propusteno(tekst: 'Jelena te zove u sobu K4PR9T', kod: 'K4PR9T'));
+  }
   Api.i.nalog = Nalog(id: 'ja', token: 'x', ime: 'Marko', avatar: '🦊');
   runApp(
     TemaScope(
@@ -24,7 +29,7 @@ Future<void> main() async {
         theme: t.themeData(),
         home: switch (q['ekran']) {
           'pitanje' || 'otkriveno' || 'kraj' => _Igra(q['ekran']!),
-          'opcije' || 'brza' => _SaProzorom(q['ekran']!),
+          'opcije' || 'brza' || 'trazenje' => _SaProzorom(q['ekran']!),
           'kraj-sam' || 'kraj-duel' => _Igra(q['ekran']!),
           'duel-kartica' => Builder(
             builder: (c) => KvizEkran(
@@ -33,7 +38,12 @@ Future<void> main() async {
               body: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  DuelKartica(duel: const {'ime': 'Ana', 'avatar': '🐼', 'pitanja': 10}, jos: 2, prihvati: () {}, svi: () {}),
+                  DuelKartica(
+                    duel: const {'ime': 'Ana', 'avatar': '🐼', 'pitanja': 10},
+                    jos: 2,
+                    prihvati: () {},
+                    svi: () {},
+                  ),
                   const SizedBox(height: 16),
                   IzazovKartica(izazov: null, niz: 3, sporedno: true, onTap: () {}),
                 ],
@@ -56,6 +66,7 @@ class _Igra extends StatelessWidget {
   Widget build(BuildContext context) {
     final otkriveno = ekran == 'otkriveno';
     final sam = ekran == 'kraj-sam';
+    final q2 = Uri.base.queryParameters;
     if (ekran == 'kraj-duel') {
       final s = {
         'faza': 'kraj',
@@ -99,7 +110,7 @@ class _Igra extends StatelessWidget {
       'kod': 'K7QX2M',
       'moderatorId': 'ja',
       'opcije': {'vreme': 20, 'pauza': 5, 'brojPitanja': 10, 'oblasti': [], 'dzokeri': true},
-      'dupli': ['b'],
+      'dupli': ['b', if (q2['x2'] == '1') 'ja'],
       'igraci': [
         {'id': 'a', 'ime': 'Jelena', 'avatar': '🐼', 'poeni': 52, 'tacnih': 8, 'uIgri': true, 'odgovorio': true},
         {
@@ -109,7 +120,7 @@ class _Igra extends StatelessWidget {
           'poeni': 38,
           'tacnih': 6,
           'uIgri': true,
-          'dzokeri': {'pola': true},
+          'dzokeri': {'pola': q2['pola'] != '0'},
         },
         {'id': 'b', 'ime': 'Stefan', 'avatar': '🦉', 'poeni': 31, 'tacnih': 5, 'uIgri': true, 'odgovorio': true},
         {'id': 'c', 'ime': 'Ana', 'avatar': '🐢', 'poeni': 22, 'tacnih': 4, 'uIgri': true},
@@ -156,6 +167,20 @@ class _SaProzoromState extends State<_SaProzorom> {
         izborBezProtivnika(context);
         return;
       }
+      if (widget.ekran == 'trazenje') {
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => TrazenjeDijalog(
+            avatar: '🦊',
+            nadimak: 'Hrabri Lav',
+            trajanje: trajanjeTrazenja,
+            onOdustani: () {},
+            onNeCekaj: () {},
+          ),
+        );
+        return;
+      }
       final q = Uri.base.queryParameters;
       showModalBottomSheet(
         context: context,
@@ -178,7 +203,7 @@ class _SaProzoromState extends State<_SaProzorom> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.ekran == 'brza') return const PocetnaEkran();
+    if (widget.ekran == 'brza' || widget.ekran == 'trazenje') return const PocetnaEkran();
     final t = temaOd(context);
     return KvizEkran(tema: t, naslov: 'Soba K7QX2M', body: const SizedBox());
   }
