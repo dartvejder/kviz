@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
-import 'tema/vidzeti.dart';
+import 'tema.dart';
 
 /// Brza igra sa nepoznatima: uključuje se u Podešavanjima (podrazumevano isključeno).
 /// Nema spiska ljudi na mreži: igrač ulazi u red, a server spoji 2 do 6 igrača u novu sobu,
@@ -266,52 +266,61 @@ class IshodBrze {
   final bool sam;
 }
 
-/// Traži protivnike do oko minut (dijalog sa "Ne čekaj" i "Odustani"). Ako niko ne stigne,
+/// Koliko dugo se traže protivnici pre nego što se ponudi senka ili igra sam.
+const trajanjeTrazenja = Duration(seconds: 15);
+
+/// Traži protivnike do [trajanjeTrazenja] (dijalog sa "Ne čekaj" i "Odustani"). Ako niko ne stigne,
 /// nudi igru protiv senke ili igru sam. Vraća null kad igrač odustane.
 Future<IshodBrze?> nadjiProtivnike(BuildContext context) async {
   var odustao = false;
   var nestrpljiv = false;
   String? kod;
   Object? greska;
+  // Dijalog se zatvara isključivo preko sopstvene rute: ranije je `Navigator.of(context).pop()`
+  // posle isteka vremena skidao početni ekran ako je dijalog već bio zatvoren (dugme Nazad na
+  // Androidu), pa je ostajao crn ekran.
+  BuildContext? dijalogKontekst;
+  var otvoren = true;
+  void zatvori() {
+    final c = dijalogKontekst;
+    if (otvoren && c != null && c.mounted) Navigator.of(c).pop();
+    otvoren = false;
+  }
+
+  void odustani() {
+    if (odustao || nestrpljiv) return;
+    odustao = true;
+    Api.i.odustaniBrza().ignore();
+    zatvori();
+  }
+
   final dijalog = showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (c) => AlertDialog(
-      title: const Text('Tražim protivnike…'),
-      content: Row(
-        children: [
-          const CircularProgressIndicator(),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Text(
-              'Spajam te sa igračima koji upravo traže partiju. '
-              'Igraš kao ${Api.i.nalog?.avatar ?? ''} ${mojNadimak()}.',
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () {
-            odustao = true;
-            Api.i.odustaniBrza().ignore();
-            Navigator.pop(c);
-          },
-          child: const Text('Odustani'),
-        ),
-        TextButton(
-          key: const Key('brza-ne-cekaj'),
-          onPressed: () {
+    builder: (c) {
+      dijalogKontekst = c;
+      return PopScope(
+        canPop: false,
+        // Sistemsko "Nazad" znači isto što i "Odustani".
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) odustani();
+        },
+        child: TrazenjeDijalog(
+          avatar: Api.i.nalog?.avatar ?? '🙂',
+          nadimak: mojNadimak(),
+          trajanje: trajanjeTrazenja,
+          onOdustani: odustani,
+          onNeCekaj: () {
+            if (odustao || nestrpljiv) return;
             nestrpljiv = true;
             Api.i.odustaniBrza().ignore();
-            Navigator.pop(c);
+            zatvori();
           },
-          child: const Text('Ne čekaj, igraj odmah'),
         ),
-      ],
-    ),
-  );
-  final kraj = DateTime.now().add(const Duration(seconds: 15));
+      );
+    },
+  ).whenComplete(() => otvoren = false);
+  final kraj = DateTime.now().add(trajanjeTrazenja);
   // Prekid veze (mobilna mreža, promena Wi-Fi) ne prekida traženje: pokušava ponovo do isteka 15 s.
   // Ako nijedan pokušaj ne uspe, igrač dobija razumljivu poruku umesto tehničke greške.
   var uspeo = false;
@@ -331,7 +340,7 @@ Future<IshodBrze?> nadjiProtivnike(BuildContext context) async {
   }
   if (uspeo && greska is String) greska = null;
   if (odustao) return null;
-  if (!nestrpljiv && context.mounted) Navigator.of(context).pop();
+  zatvori();
   await dijalog;
   if (kod != null) return IshodBrze(kod: kod);
   // Bez protivnika: skloni se iz reda da te ne spoji kad već odeš.
@@ -433,3 +442,265 @@ Future<String?> izborBezProtivnika(BuildContext context) => showDialog<String>(
         actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Nazad'))],
       ),
     );
+
+/// Dijalog dok se traže protivnici: radar sa avatarom igrača u sredini, upitnici koji kruže
+/// (protivnici koji tek treba da stignu), traka preostalog vremena i dva dugmeta.
+class TrazenjeDijalog extends StatefulWidget {
+  const TrazenjeDijalog({
+    super.key,
+    required this.avatar,
+    required this.nadimak,
+    required this.trajanje,
+    required this.onOdustani,
+    required this.onNeCekaj,
+  });
+  final String avatar;
+  final String nadimak;
+  final Duration trajanje;
+  final VoidCallback onOdustani;
+  final VoidCallback onNeCekaj;
+
+  @override
+  State<TrazenjeDijalog> createState() => _TrazenjeDijalogState();
+}
+
+class _TrazenjeDijalogState extends State<TrazenjeDijalog> with TickerProviderStateMixin {
+  late final _radar = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600))..repeat();
+  late final _vreme = AnimationController(vsync: this, duration: widget.trajanje)..forward();
+
+  @override
+  void dispose() {
+    _radar.dispose();
+    _vreme.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return Dialog(
+      backgroundColor: t.pozadinaBoja,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(max(t.zaobljenje, 20)),
+        side: t.ivica != null && t.debljinaIvice > 0
+            ? BorderSide(color: t.ivica!, width: t.debljinaIvice)
+            : BorderSide.none,
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(22, 24, 22, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AnimatedBuilder(
+              animation: _radar,
+              builder: (_, _) {
+                // Tri tačke se pale redom; neupaljene su providne da naslov ne poskakuje.
+                final n = 1 + (_radar.value * 3).floor() % 3;
+                return Text.rich(
+                  TextSpan(
+                    text: 'Tražim protivnike',
+                    children: [
+                      TextSpan(text: '.' * n),
+                      TextSpan(
+                        text: '.' * (3 - n),
+                        style: const TextStyle(color: Colors.transparent),
+                      ),
+                    ],
+                  ),
+                  key: const Key('brza-trazim'),
+                  textAlign: TextAlign.center,
+                  style: t.naslov(velicina: 22),
+                );
+              },
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Spajam te sa igračima koji upravo traže partiju',
+              textAlign: TextAlign.center,
+              style: t.tekstStil(velicina: 13, tezina: FontWeight.w500, boja: t.tekst.withValues(alpha: .75)),
+            ),
+            const SizedBox(height: 12),
+            Center(
+              child: SizedBox(
+                width: 210,
+                height: 210,
+                child: AnimatedBuilder(
+                  animation: _radar,
+                  builder: (_, _) => CustomPaint(
+                    painter: _Radar(napredak: _radar.value, boja: t.primarna, linija: t.tekst, upitnik: t.istaknut),
+                    child: Center(
+                      child: _Avatar(avatar: widget.avatar, t: t),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(
+                  color: t.povrsina,
+                  borderRadius: BorderRadius.circular(999),
+                  border: t.ivica != null ? Border.all(color: t.ivica!, width: max(1, t.debljinaIvice)) : null,
+                ),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(text: 'Igraš kao '),
+                      TextSpan(
+                        text: '${widget.avatar} ${widget.nadimak}',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                  textAlign: TextAlign.center,
+                  style: t.tekstStil(velicina: 14, boja: t.naPovrsini, tezina: FontWeight.w600),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            AnimatedBuilder(
+              animation: _vreme,
+              builder: (_, _) {
+                final ostalo = (widget.trajanje.inSeconds * (1 - _vreme.value)).ceil();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TrakaTeme(deo: 1 - _vreme.value),
+                    const SizedBox(height: 6),
+                    Text(
+                      ostalo > 0 ? 'Još najviše $ostalo s' : 'Još samo trenutak…',
+                      textAlign: TextAlign.center,
+                      style: t.tekstStil(velicina: 12, tezina: FontWeight.w600, boja: t.tekst.withValues(alpha: .7)),
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            TemaDugme(
+              key: const Key('brza-ne-cekaj'),
+              glavno: true,
+              poravnanje: MainAxisAlignment.center,
+              onTap: widget.onNeCekaj,
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.bolt),
+                  SizedBox(width: 8),
+                  Flexible(child: Text('Ne čekaj, igraj odmah')),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+              key: const Key('brza-odustani'),
+              onPressed: widget.onOdustani,
+              style: TextButton.styleFrom(foregroundColor: t.tekst),
+              child: Text('Odustani', style: t.tekstStil(velicina: 15, tezina: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.avatar, required this.t});
+  final String avatar;
+  final KvizTema t;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 78,
+    height: 78,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: t.povrsina,
+      shape: BoxShape.circle,
+      border: Border.all(color: t.primarna, width: 3),
+      boxShadow: t.senkaPrimarna,
+    ),
+    child: Text(avatar, style: const TextStyle(fontSize: 40)),
+  );
+}
+
+/// Talasi koji se šire od igrača, zrak koji kruži i upitnici (protivnici) koji se pale kad ih zrak pređe.
+class _Radar extends CustomPainter {
+  _Radar({required this.napredak, required this.boja, required this.linija, required this.upitnik});
+  final double napredak;
+  final Color boja;
+  final Color linija;
+  final Color upitnik;
+
+  static const _mesta = [(.35, .62), (1.45, .82), (2.5, .58), (3.6, .86), (4.7, .66), (5.6, .8)];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+
+    // Mreža radara.
+    final mreza = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = linija.withValues(alpha: .12);
+    for (final k in [.45, .72, .98]) {
+      canvas.drawCircle(c, r * k, mreza);
+    }
+
+    // Talasi.
+    for (var i = 0; i < 3; i++) {
+      final f = (napredak + i / 3) % 1;
+      canvas.drawCircle(
+        c,
+        r * (.38 + .6 * f),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = boja.withValues(alpha: .55 * (1 - f)),
+      );
+    }
+
+    // Zrak.
+    final ugao = napredak * 2 * pi;
+    final zrak = Paint()
+      ..shader = SweepGradient(
+        startAngle: 0,
+        endAngle: 2 * pi,
+        colors: [boja.withValues(alpha: 0), boja.withValues(alpha: .35)],
+        stops: const [.8, 1],
+        transform: GradientRotation(ugao - 2 * pi),
+      ).createShader(Rect.fromCircle(center: c, radius: r));
+    canvas.drawCircle(c, r * .98, zrak);
+
+    // Upitnici: najsvetliji odmah pošto ih zrak pređe, pa polako blede.
+    for (final (u, d) in _mesta) {
+      final iza = ((ugao - u) % (2 * pi)) / (2 * pi); // 0 = zrak upravo prešao
+      final jacina = 1 - iza;
+      final p = c + Offset(cos(u), sin(u)) * r * d;
+      final pr = 10 + 3 * jacina;
+      canvas.drawCircle(p, pr, Paint()..color = upitnik.withValues(alpha: .25 + .6 * jacina));
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '?',
+          style: TextStyle(
+            fontSize: 13 + 3 * jacina,
+            fontWeight: FontWeight.w900,
+            color: Colors.white.withValues(alpha: .5 + .5 * jacina),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, p - Offset(tp.width / 2, tp.height / 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Radar s) => s.napredak != napredak || s.boja != boja;
+}

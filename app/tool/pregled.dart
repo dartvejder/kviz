@@ -24,7 +24,7 @@ Future<void> main() async {
         theme: t.themeData(),
         home: switch (q['ekran']) {
           'pitanje' || 'otkriveno' || 'kraj' => _Igra(q['ekran']!),
-          'opcije' || 'brza' => _SaProzorom(q['ekran']!),
+          'opcije' || 'brza' || 'trazenje' => _SaProzorom(q['ekran']!),
           'kraj-sam' || 'kraj-duel' => _Igra(q['ekran']!),
           'duel-kartica' => Builder(
             builder: (c) => KvizEkran(
@@ -33,7 +33,12 @@ Future<void> main() async {
               body: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  DuelKartica(duel: const {'ime': 'Ana', 'avatar': '🐼', 'pitanja': 10}, jos: 2, prihvati: () {}, svi: () {}),
+                  DuelKartica(
+                    duel: const {'ime': 'Ana', 'avatar': '🐼', 'pitanja': 10},
+                    jos: 2,
+                    prihvati: () {},
+                    svi: () {},
+                  ),
                   const SizedBox(height: 16),
                   IzazovKartica(izazov: null, niz: 3, sporedno: true, onTap: () {}),
                 ],
@@ -156,6 +161,20 @@ class _SaProzoromState extends State<_SaProzorom> {
         izborBezProtivnika(context);
         return;
       }
+      if (widget.ekran == 'trazenje') {
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => TrazenjeDijalog(
+            avatar: '🦊',
+            nadimak: 'Hrabri Lav',
+            trajanje: trajanjeTrazenja,
+            onOdustani: () {},
+            onNeCekaj: () {},
+          ),
+        );
+        return;
+      }
       final q = Uri.base.queryParameters;
       showModalBottomSheet(
         context: context,
@@ -178,7 +197,7 @@ class _SaProzoromState extends State<_SaProzorom> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.ekran == 'brza') return const PocetnaEkran();
+    if (widget.ekran == 'brza' || widget.ekran == 'trazenje') return const PocetnaEkran();
     final t = temaOd(context);
     return KvizEkran(tema: t, naslov: 'Soba K7QX2M', body: const SizedBox());
   }
