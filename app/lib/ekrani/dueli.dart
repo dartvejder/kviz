@@ -27,7 +27,7 @@ Future<void> izazoviPrijatelje(BuildContext context, int snimak, int poeni) asyn
               key: const Key('duel-link'),
               onPressed: () => Navigator.pop(c, 'link'),
               icon: const Icon(Icons.share),
-              label: const Text('Podeli link'),
+              label: const Text('Podeli izazov'),
             ),
             const SizedBox(height: 4),
             Text(
@@ -96,7 +96,7 @@ Future<void> izazoviPrijatelje(BuildContext context, int snimak, int poeni) asyn
                       child: FilledButton(
                         key: const Key('duel-posalji'),
                         onPressed: izabrani.isEmpty ? null : () => Navigator.pop(c, 'posalji'),
-                        child: Text(izabrani.isEmpty ? 'Izaberi prijatelje' : 'Pošalji izazov (${izabrani.length})'),
+                        child: Text(izabrani.isEmpty ? 'Izaberi prijatelje' : 'Izazovi ${izabrani.length} prijatelja'),
                       ),
                     ),
                   ),

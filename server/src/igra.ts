@@ -426,7 +426,7 @@ export function poeniBezBonusa(odgovori: string): number {
 /** Push izazivaču kad prijatelj odigra njegov duel (bez roda i padeža imena: "Pobeda u duelu"). */
 export function porukaDuela(ja: { ime: string; avatar: string; poeni: number; id: string }, moji: number, snimak: number) {
   const naslov = ja.poeni > moji ? "Poraz u duelu" : ja.poeni < moji ? "Pobeda u duelu! 🏆" : "Nerešen duel";
-  const dodatak = ja.poeni > moji ? " Vreme je za revanš?" : "";
+  const dodatak = ja.poeni > moji ? " Vreme je za revanš?" : ja.poeni === moji ? " Hoćemo još jednu?" : "";
   return {
     naslov,
     tekst: `${ja.avatar} ${ja.ime} ${ja.poeni} : ${moji} ti.${dodatak}`,

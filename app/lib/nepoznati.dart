@@ -223,7 +223,7 @@ Future<bool> pristaniNaBrzu(BuildContext context) async {
               const Text(
                 'Spajamo te sa igračima koji upravo traže partiju (2 do 6 igrača, 10 pitanja). '
                 'Oni vide samo tvoj avatar i nadimak, nikad tvoje ime. Ako niko nije na mreži, '
-                'igraš protiv senke: snimljene partije pravog igrača na istim pitanjima.',
+                'igraš protiv snimka: ranije odigrane partije pravog igrača na istim pitanjima.',
               ),
               const SizedBox(height: 16),
               BiracNadimka(pocetni: izbor, avatar: Api.i.nalog?.avatar, promena: (n) => izbor = n),
@@ -311,8 +311,8 @@ Future<IshodBrze?> nadjiProtivnike(BuildContext context) async {
       ],
     ),
   );
-  final kraj = DateTime.now().add(const Duration(seconds: 60));
-  // Prekid veze (mobilna mreža, promena Wi-Fi) ne prekida traženje: pokušava ponovo do isteka minuta.
+  final kraj = DateTime.now().add(const Duration(seconds: 15));
+  // Prekid veze (mobilna mreža, promena Wi-Fi) ne prekida traženje: pokušava ponovo do isteka 15 s.
   // Ako nijedan pokušaj ne uspe, igrač dobija razumljivu poruku umesto tehničke greške.
   var uspeo = false;
   while (!odustao && !nestrpljiv && kod == null && DateTime.now().isBefore(kraj)) {
@@ -391,7 +391,7 @@ class IzborIgre extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(naslov, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                Text(opis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+                Text(opis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
               ],
             ),
           ),
@@ -405,7 +405,7 @@ class IzborIgre extends StatelessWidget {
 Future<String?> izborBezProtivnika(BuildContext context) => showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Trenutno nema nikog na mreži'),
+        title: const Text('Trenutno nema slobodnog protivnika'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -415,8 +415,8 @@ Future<String?> izborBezProtivnika(BuildContext context) => showDialog<String>(
             IzborIgre(
               key: const Key('brza-senka'),
               ikona: Icons.people_alt,
-              naslov: 'Protiv senke',
-              opis: 'Snimljena partija pravog igrača na istim pitanjima',
+              naslov: 'Igraj protiv snimka',
+              opis: 'Ista pitanja kao u partiji drugog igrača',
               glavno: true,
               onTap: () => Navigator.pop(c, 'senka'),
             ),
@@ -430,6 +430,6 @@ Future<String?> izborBezProtivnika(BuildContext context) => showDialog<String>(
             ),
           ],
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Odustani'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Nazad'))],
       ),
     );
