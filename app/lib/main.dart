@@ -202,27 +202,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     }
   }
 
-  Future<void> _otvoriDuel({bool svi = false}) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => svi || _dueliCekaju.isEmpty ? const DueliEkran() : DuelPozivEkran(duel: _dueliCekaju.first),
-      ),
-    );
-    await _ucitajDuele();
-  }
 
-  Future<void> _odgovori(Map<String, dynamic> z, bool prihvati) async {
-    final poruke = ScaffoldMessenger.of(context);
-    setState(() => _zahtevi = _zahtevi.where((x) => x['id'] != z['id']).toList());
-    try {
-      final p = await Api.i.odgovoriNaZahtev(z['id'] as String, prihvati: prihvati);
-      if (p != null) {
-        poruke.showSnackBar(SnackBar(content: Text('${p['avatar']} ${p['ime']} je sada u tvom krugu prijatelja.')));
-      }
-    } on Exception catch (e) {
-      poruke.showSnackBar(SnackBar(content: Text('$e')));
-    }
-  }
 
   Future<void> _brzaIgra() async {
     // Prvi put: objašnjenje, pristanak i nadimak (ne traži se pri prvom pokretanju aplikacije).
@@ -242,16 +222,6 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     }
   }
 
-  /// "Pozovi prijatelja": lični link "Dodaj me u Kviz" preko Vibera, WhatsAppa...
-  Future<void> _pozoviPrijatelja() async {
-    final poruke = ScaffoldMessenger.of(context);
-    try {
-      final link = await Api.i.licniLink();
-      if (mounted) await podeliLicniLink(context, link);
-    } on Exception catch (e) {
-      poruke.showSnackBar(SnackBar(content: Text('$e')));
-    }
-  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState stanje) {
@@ -464,17 +434,19 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
       _brzaIgra();
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => switch (tip) {
-          'admin' => const AdminPrijaveEkran(),
-          'prijatelj' => const PrijateljiEkran(),
-          'duel' => const DueliEkran(otvoriNovi: true),
-          'dueli' => const DueliEkran(),
-          _ => const MojePrijaveEkran(),
-        },
-      ),
-    ).then((_) => _ucitajDuele());
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => switch (tip) {
+              'admin' => const AdminPrijaveEkran(),
+              'prijatelj' || 'zahtev' => const PrijateljiEkran(),
+              'duel' => const DueliEkran(otvoriNovi: true),
+              'dueli' => const DueliEkran(),
+              _ => const MojePrijaveEkran(),
+            },
+          ),
+        )
+        .then((_) => _ucitajPozive());
   }
 
   /// Zvonce: lista obaveštenja; dodir na obaveštenje vodi u sobu ili na ekran o kom je reč.
@@ -487,10 +459,15 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     final kod = podaci['kod'];
     if ((tip == 'poziv' || tip == 'soba') && kod is String && kod.length == 6) {
       await _uSobu(kod);
-    } else if (tip == 'prijava' || tip == 'admin' || tip == 'prijatelj' || tip == 'duel' || tip == 'dueli') {
+    } else if (tip == 'prijava' ||
+        tip == 'admin' ||
+        tip == 'prijatelj' ||
+        tip == 'zahtev' ||
+        tip == 'duel' ||
+        tip == 'dueli') {
+      // Zahtev za prijateljstvo: odgovara se na ekranu Prijatelji.
       _otvoriEkran(tip!);
     } else {
-      // Zahtev za prijateljstvo: odgovara se na početnom ekranu.
       _osveziPoziveAkoTreba();
     }
   }
@@ -619,7 +596,9 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   /// "Marko te je pozvao": novi prijatelj, pa poziv u novu sobu ili igra odmah.
   Future<void> _pozvan(Map<String, dynamic> prijatelj, {bool zavrsena = false}) async {
     final izbor = await Navigator.of(context).push<IzborPozvanog>(
-      MaterialPageRoute(builder: (_) => PozvanEkran(prijatelj: prijatelj, zavrsena: zavrsena)),
+      MaterialPageRoute(
+        builder: (_) => PozvanEkran(prijatelj: prijatelj, zavrsena: zavrsena),
+      ),
     );
     if (!mounted) return;
     switch (izbor) {
@@ -761,102 +740,64 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                   children: [
                     const SizedBox(height: 4),
-                  const LogoTeme(),
-                  const SizedBox(height: 28),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () async {
-                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilEkran()));
-                      setState(() {});
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 56,
-                            height: 56,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: t.povrsina2,
-                              shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
-                              border: Border.all(color: t.istaknut, width: 2),
-                            ),
-                            child: Text(ja.avatar, style: const TextStyle(fontSize: 32)),
-                          ),
-                          const SizedBox(width: 12),
-                          Flexible(
-                            child: Text(ja.ime, style: t.naslov(velicina: 19, tezina: FontWeight.w700)),
-                          ),
-                          const SizedBox(width: 8),
-                          Icon(Icons.edit, size: 18, color: t.tekst.withValues(alpha: .6)),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  if (_ponudiPrijavu)
-                    SacuvajKartica(
-                      skloni: _skloniPrijavu,
-                      otvori: () async {
-                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SacuvajEkran()));
-                        await _proveriPrijavu();
+                    const LogoTeme(),
+                    const SizedBox(height: 8),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilEkran()));
+                        setState(() {});
                       },
-                    ),
-                  if (_pozivi.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4, bottom: 8),
-                      child: Text('Pozivi', style: t.naslov(velicina: 15, tezina: FontWeight.w700)),
-                    ),
-                    for (final p in _pozivi)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: VelikoDugme(
-                              ikona: Icons.mail,
-                              tekst: '${p['avatar']} ${p['ime']} te zove · ${p['kod']}',
-                              glavno: true,
-                              onTap: _radim ? null : () => _prihvatiPoziv(p),
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: t.povrsina2,
+                                shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
+                                border: Border.all(color: t.istaknut, width: 2),
+                              ),
+                              child: Text(ja.avatar, style: const TextStyle(fontSize: 25)),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'Skloni poziv',
-                            icon: const Icon(Icons.close),
-                            onPressed: () => _odbijPoziv(p),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(ja.ime, style: t.naslov(velicina: 17, tezina: FontWeight.w700)),
+                            ),
+                            const SizedBox(width: 8),
+                            Icon(Icons.edit, size: 18, color: t.tekst.withValues(alpha: .6)),
+                          ],
+                        ),
                       ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (_zahtevi.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4, bottom: 8),
-                      child: Text('Zahtevi za prijateljstvo', style: t.naslov(velicina: 15, tezina: FontWeight.w700)),
                     ),
-                    for (final z in _zahtevi)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text('${z['avatar']} ${z['ime']} iz brze igre', overflow: TextOverflow.ellipsis),
-                          ),
-                          TextButton(onPressed: () => _odgovori(z, false), child: const Text('Odbij')),
-                          FilledButton(onPressed: () => _odgovori(z, true), child: const Text('Prihvati')),
-                        ],
+                    const SizedBox(height: 12),
+                    if (_ponudiPrijavu)
+                      SacuvajKartica(
+                        skloni: _skloniPrijavu,
+                        otvori: () async {
+                          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SacuvajEkran()));
+                          await _proveriPrijavu();
+                        },
                       ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (_sobe.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4, bottom: 8),
-                      child: Text('Tvoje sobe', style: t.naslov(velicina: 15, tezina: FontWeight.w700)),
-                    ),
-                    for (final (soba, p) in _sobe)
+                    for (final p in _pozivi)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: PozivBaner(
+                          poziv: p,
+                          udji: _radim ? null : () => _prihvatiPoziv(p),
+                          skloni: () => _odbijPoziv(p),
+                        ),
+                      ),
+                    // Sobe u kojima se čeka ili igra; završene su skupljene u jedan red ispod dugmadi.
+                    for (final (soba, p) in _sobe.where((x) => x.$2?['faza'] != 'kraj'))
                       VelikoDugme(
-                        ikona: p?['faza'] == 'kraj' ? Icons.emoji_events : Icons.meeting_room,
+                        ikona: Icons.meeting_room,
                         tekst: _opisSobe(soba, p),
                         glavno: p?['faza'] == 'igra',
-                        zatamnjeno: p?['faza'] == 'kraj',
                         onTap: _radim ? null : () => _uSobu(soba.kod),
                         desno: IconButton(
                           tooltip: 'Ukloni sa spiska',
@@ -864,97 +805,201 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                           onPressed: () => _ukloniSobu(soba.kod),
                         ),
                       ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (_dueliCekaju.isNotEmpty) ...[
-                    DuelKartica(
-                      duel: _dueliCekaju.first,
-                      jos: _dueliCekaju.length - 1,
-                      prihvati: _radim ? null : () => _otvoriDuel(),
-                      svi: () => _otvoriDuel(svi: true),
+                    if (_pozivi.isNotEmpty || _sobe.any((x) => x.$2?['faza'] != 'kraj')) const SizedBox(height: 6),
+                    IzazovKartica(
+                      izazov: _izazov,
+                      niz: _niz?['niz'] as int? ?? 0,
+                      nastavi: _izazovNastavak != null,
+                      onTap: _radim ? null : _dnevniIzazov,
                     ),
-                    const SizedBox(height: 16),
-                  ],
-                  // Redosled: dnevni izazov, brza igra, sa društvom, sam.
-                  IzazovKartica(
-                    izazov: _izazov,
-                    niz: _niz?['niz'] as int? ?? 0,
-                    nastavi: _izazovNastavak != null,
-                    sporedno: _dueliCekaju.isNotEmpty,
-                    onTap: _radim ? null : _dnevniIzazov,
-                  ),
-                  const SizedBox(height: 16),
-                  _DugmeIgre(
-                    key: const Key('brza-igra'),
-                    ikona: Icons.bolt,
-                    naslov: 'Brza igra',
-                    opis: 'Pronađi protivnika',
-                    // Jedno žuto dugme: dok dnevni izazov nije odigran, glavni je on.
-                    glavno: _izazov != null && _izazovNastavak == null,
-                    onTap: _radim ? null : _brzaIgra,
-                  ),
-                  const SizedBox(height: 10),
-                  _DugmeIgre(
-                    key: const Key('igraj-drustvo'),
-                    ikona: Icons.groups,
-                    naslov: 'Igraj sa društvom',
-                    opis: 'Napravi sobu i pozovi ekipu',
-                    onTap: _radim ? null : () => _novaIgra(),
-                  ),
-                  const SizedBox(height: 10),
-                  _DugmeIgre(
-                    key: const Key('igraj-sam'),
-                    ikona: Icons.person,
-                    naslov: 'Igraj sam',
-                    opis: '10 pitanja odmah, bez čekanja',
-                    onTap: _radim ? null : () => _novaIgra(solo: true),
-                  ),
-                  const SizedBox(height: 12),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.6,
-                    children: [
-                      Plocica(
-                        ikona: Icons.login,
-                        tekst: 'Uđi kodom',
-                        ispod: 'kod sobe ili prijatelja',
-                        onTap: _radim ? null : _udjiKodom,
-                      ),
-                      Plocica(
-                        ikona: Icons.group,
-                        tekst: 'Prijatelji',
-                        ispod: _pozivi.isEmpty
-                            ? 'pozovi ih u igru'
-                            : _pozivi.length == 1
-                            ? '1 poziv čeka'
-                            : '${_pozivi.length} poziva čeka',
-                        onTap: () =>
-                            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrijateljiEkran())),
-                      ),
-                      Plocica(
-                        key: const Key('pozovi-prijatelja'),
-                        ikona: Icons.person_add_alt_1,
-                        tekst: 'Pozovi u Kviz',
-                        ispod: 'link za instalaciju',
-                        onTap: _radim ? null : _pozoviPrijatelja,
-                      ),
-                      Plocica(
-                        ikona: Icons.emoji_events,
-                        tekst: 'Top lista',
-                        ispod: _izazov?['mesto'] != null ? 'izazov: ${_izazov!['mesto']}. mesto' : null,
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopEkran())),
+                    const SizedBox(height: 14),
+                    _DugmeIgre(
+                      key: const Key('brza-igra'),
+                      ikona: Icons.bolt,
+                      naslov: 'Brza igra',
+                      // Jedno žuto dugme: dok dnevni izazov nije odigran, glavni je on.
+                      glavno: _izazov != null && _izazovNastavak == null,
+                      onTap: _radim ? null : _brzaIgra,
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _DugmeIgre(
+                            key: const Key('igraj-drustvo'),
+                            ikona: Icons.groups,
+                            naslov: 'Sa društvom',
+                            malo: true,
+                            onTap: _radim ? null : () => _novaIgra(),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _DugmeIgre(
+                            key: const Key('igraj-sam'),
+                            ikona: Icons.person,
+                            naslov: 'Sam',
+                            malo: true,
+                            onTap: _radim ? null : () => _novaIgra(solo: true),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_sobe.any((x) => x.$2?['faza'] == 'kraj')) ...[
+                      const SizedBox(height: 6),
+                      Center(
+                        child: TextButton.icon(
+                          key: const Key('zavrsene-sobe'),
+                          onPressed: _zavrseneSobe,
+                          icon: const Icon(Icons.emoji_events, size: 18),
+                          label: Text('Završene sobe (${_sobe.where((x) => x.$2?['faza'] == 'kraj').length})'),
+                        ),
                       ),
                     ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Donji red: tri okrugla dugmeta, uvek vidljiva.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  KrugDugme(
+                    key: const Key('udji-kodom'),
+                    ikona: const Icon(Icons.login),
+                    tekst: 'Uđi kodom',
+                    onTap: _radim ? null : _udjiKodom,
+                  ),
+                  KrugDugme(
+                    key: const Key('prijatelji'),
+                    ikona: const Icon(Icons.group),
+                    tekst: 'Prijatelji',
+                    // Zahtevi za prijateljstvo i dueli koji čekaju (odgovara se na ekranu Prijatelji).
+                    broj: _zahtevi.length + _dueliCekaju.length,
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(MaterialPageRoute(builder: (_) => const PrijateljiEkran()))
+                            .then((_) => _ucitajPozive()),
+                  ),
+                  KrugDugme(
+                    key: const Key('top-lista'),
+                    ikona: const Icon(Icons.emoji_events),
+                    tekst: 'Top lista',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TopEkran())),
                   ),
                 ],
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// Završene sobe (24 h): donji panel sa spiskom; dodir otvara rezultate, kantica briše sa spiska.
+  Future<void> _zavrseneSobe() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, osvezi) {
+          final zavrsene = _sobe.where((x) => x.$2?['faza'] == 'kraj').toList();
+          return SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text('Završene sobe', textAlign: TextAlign.center, style: temaOd(c).naslov(velicina: 17)),
+                ),
+                for (final (soba, p) in zavrsene)
+                  VelikoDugme(
+                    ikona: Icons.emoji_events,
+                    tekst: _opisSobe(soba, p),
+                    zatamnjeno: true,
+                    onTap: () {
+                      Navigator.pop(c);
+                      _uSobu(soba.kod);
+                    },
+                    desno: IconButton(
+                      tooltip: 'Ukloni sa spiska',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () async {
+                        await _ukloniSobu(soba.kod);
+                        if (_sobe.every((x) => x.$2?['faza'] != 'kraj') && c.mounted) {
+                          Navigator.pop(c);
+                        } else {
+                          osvezi(() {});
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Poziv u sobu na vrhu početnog ekrana: avatar, "Ana te zove u igru", Uđi i X.
+class PozivBaner extends StatelessWidget {
+  const PozivBaner({super.key, required this.poziv, required this.udji, required this.skloni});
+  final Map<String, dynamic> poziv;
+  final VoidCallback? udji;
+  final VoidCallback skloni;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(t.zaobljenje + 2),
+        border: Border.all(color: t.primarna, width: 1.5),
+        gradient: LinearGradient(
+          colors: [Color.alphaBlend(t.primarna.withValues(alpha: .2), t.povrsina2), t.povrsina2],
+        ),
+      ),
+      child: Row(
+        children: [
+          Text(poziv['avatar'] as String? ?? '', style: const TextStyle(fontSize: 30)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${poziv['ime']} te zove u igru',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.naslov(velicina: 15, tezina: FontWeight.w800),
+                ),
+                Text(
+                  'Soba ${poziv['kod']}',
+                  style: t.tekstStil(velicina: 12.5, tezina: FontWeight.w600, boja: t.tekst.withValues(alpha: .7)),
+                ),
+              ],
+            ),
           ),
+          FilledButton(
+            onPressed: udji,
+            style: FilledButton.styleFrom(
+              backgroundColor: t.primarna,
+              foregroundColor: t.naPrimarnoj,
+              minimumSize: const Size(64, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+            ),
+            child: const Text('Uđi'),
+          ),
+          IconButton(tooltip: 'Skloni poziv', icon: const Icon(Icons.close, size: 20), onPressed: skloni),
         ],
       ),
     );
@@ -1103,7 +1148,7 @@ class _IzazovKarticaState extends State<IzazovKartica> {
     final String opis;
     if (!odigran) {
       naslov = '10 pitanja, ista za sve';
-      opis = 'Igra se jednom dnevno. Rezultat stiže ujutru.';
+      opis = 'Jednom dnevno. Rezultat stiže ujutru.';
     } else if (z['zavrsen'] != true && widget.nastavi) {
       naslov = 'Izazov je prekinut';
       opis = 'Vrati se odmah, partija još traje';
@@ -1112,10 +1157,12 @@ class _IzazovKarticaState extends State<IzazovKartica> {
       opis = 'Novi stiže za ${_doNovog()}';
     } else {
       naslov = '${z['poeni']} poena${z['mesto'] != null ? ' · ${z['mesto']}. mesto' : ''}';
-      opis = 'Novi izazov stiže za ${_doNovog()}';
+      opis = 'Novi za ${_doNovog()}';
     }
     final r = BorderRadius.circular(t.zaobljenje + 2);
-    return Container(
+    // Odigran izazov: cela kartica vodi na listu izazova (strelica desno), bez posebnog dugmeta.
+    final samoKartica = odigran && !widget.nastavi;
+    final kartica = Container(
       decoration: BoxDecoration(
         borderRadius: r,
         border: Border.all(color: t.primarna, width: 2),
@@ -1126,59 +1173,71 @@ class _IzazovKarticaState extends State<IzazovKartica> {
         ),
         boxShadow: t.senka,
       ),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'DNEVNI IZAZOV',
-                  style: t
-                      .tekstStil(velicina: 12, boja: t.istaknut, tezina: FontWeight.w900)
-                      .copyWith(letterSpacing: 2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'DNEVNI IZAZOV',
+                      style: t
+                          .tekstStil(velicina: 12, boja: t.istaknut, tezina: FontWeight.w900)
+                          .copyWith(letterSpacing: 2),
+                    ),
+                    if (widget.niz > 0) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: t.povrsina,
+                          borderRadius: BorderRadius.circular(t.zaobljenje == 0 ? 0 : 999),
+                        ),
+                        child: Text(
+                          '🔥 ${widget.niz}',
+                          semanticsLabel: '${dana(widget.niz)} zaredom',
+                          style: t.tekstStil(velicina: 12, tezina: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ),
-              if (widget.niz > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: t.povrsina,
-                    borderRadius: BorderRadius.circular(t.zaobljenje == 0 ? 0 : 999),
-                  ),
-                  child: Text(
-                    '🔥 ${dana(widget.niz)} zaredom',
-                    style: t.tekstStil(velicina: 12, tezina: FontWeight.w800),
-                  ),
+                const SizedBox(height: 4),
+                Text(naslov, style: t.naslov(velicina: 19, tezina: FontWeight.w800)),
+                Text(
+                  opis,
+                  style: t.tekstStil(velicina: 13, boja: slabo, tezina: FontWeight.w600),
                 ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(naslov, style: t.naslov(velicina: 19, tezina: FontWeight.w800)),
-          const SizedBox(height: 2),
-          Text(
-            opis,
-            style: t.tekstStil(velicina: 13, boja: slabo, tezina: FontWeight.w600),
-          ),
-          const SizedBox(height: 12),
-          Opacity(
-            opacity: widget.onTap == null ? .55 : 1,
-            child: TemaDugme(
-              glavno: (!odigran || widget.nastavi) && !widget.sporedno,
-              visina: 46,
-              poravnanje: MainAxisAlignment.center,
-              onTap: widget.onTap,
-              child: Text(
-                widget.nastavi
-                    ? 'Nastavi izazov'
-                    : odigran
-                    ? 'Pogledaj listu izazova'
-                    : 'Igraj izazov',
-              ),
+                if (!samoKartica) ...[
+                  const SizedBox(height: 10),
+                  Opacity(
+                    opacity: widget.onTap == null ? .55 : 1,
+                    child: TemaDugme(
+                      glavno: !widget.sporedno,
+                      visina: 46,
+                      poravnanje: MainAxisAlignment.center,
+                      onTap: widget.onTap,
+                      child: Text(widget.nastavi ? 'Nastavi izazov' : 'Igraj izazov'),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
+          if (samoKartica) Icon(Icons.chevron_right, size: 30, color: t.istaknut),
         ],
+      ),
+    );
+    if (!samoKartica) return kartica;
+    return Semantics(
+      button: true,
+      label: 'Lista izazova',
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(key: const Key('izazov-kartica'), borderRadius: r, onTap: widget.onTap, child: kartica),
       ),
     );
   }
@@ -1221,51 +1280,43 @@ class Plocica extends StatelessWidget {
   }
 }
 
-/// Veliko dugme za način igre na početnom ekranu: ikona, naslov i jedan red objašnjenja.
+/// Veliko dugme za način igre na početnom ekranu: ikona i naslov ([malo]: pola širine, centrirano).
 class _DugmeIgre extends StatelessWidget {
   const _DugmeIgre({
     super.key,
     required this.ikona,
     required this.naslov,
-    required this.opis,
     this.onTap,
     this.glavno = false,
+    this.malo = false,
   });
   final IconData ikona;
   final String naslov;
-  final String opis;
   final VoidCallback? onTap;
   final bool glavno;
+  final bool malo;
 
   @override
   Widget build(BuildContext context) {
+    final t = temaOd(context);
     return Opacity(
       opacity: onTap == null ? .55 : 1,
       child: TemaDugme(
         glavno: glavno,
-        // Zlatni okvir samo za glavnu akciju; sporedni izbori su mirni (bez okvira).
-        visina: 68,
+        visina: 62,
         onTap: onTap,
-        child: Row(
-          children: [
-            Icon(ikona, size: 28),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(naslov, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                  Text(
-                    opis,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        poravnanje: malo ? MainAxisAlignment.center : MainAxisAlignment.start,
+        // Pola širine: ceo red se po potrebi smanji (uski ekran, krupna slova), da se natpis ne seče.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(ikona, size: malo ? 24 : 28, color: glavno ? null : t.istaknut),
+              SizedBox(width: malo ? 8 : 14),
+              Text(naslov, maxLines: 1, style: t.naslov(velicina: malo ? 16 : 19, boja: glavno ? t.naPrimarnoj : null)),
+            ],
+          ),
         ),
       ),
     );

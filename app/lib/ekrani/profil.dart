@@ -29,8 +29,19 @@ class _ProfilEkranState extends State<ProfilEkran> {
       : mojNadimak();
   late final Future<bool> _prijava = Prijava.dostupna();
 
+  /// Novo ime mora da ima bar jedno slovo ili cifru (samo emoji se ne prepoznaje na listama).
+  /// Postojeće ime ostaje kakvo jeste, pa se avatar može menjati i bez novog imena.
+  String? get _greskaImena {
+    final ime = _ime.text.trim();
+    if (ime.isEmpty || ime == Api.i.nalog?.ime) return null;
+    return imaSlovo(ime) ? null : 'Ime mora da ima bar jedno slovo.';
+  }
+
   Future<void> _sacuvaj() async {
-    if (_ime.text.trim().isEmpty) return;
+    if (_ime.text.trim().isEmpty || _greskaImena != null) {
+      setState(() {});
+      return;
+    }
     setState(() => _radim = true);
     try {
       await Api.i.postaviIgraca(_ime.text.trim(), _avatar);
@@ -102,7 +113,12 @@ class _ProfilEkranState extends State<ProfilEkran> {
                 controller: _ime,
                 maxLength: 20,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Tvoje ime', border: OutlineInputBorder()),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Tvoje ime',
+                  border: const OutlineInputBorder(),
+                  errorText: _greskaImena,
+                ),
               ),
               const SizedBox(height: 8),
               const Text('Izaberi avatar'),
@@ -208,3 +224,6 @@ class _ProfilEkranState extends State<ProfilEkran> {
     );
   }
 }
+
+/// Ima li ime bar jedno slovo ili cifru (a ne samo emoji i znakove).
+bool imaSlovo(String ime) => RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(ime);
