@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'tema/vidzeti.dart';
 
 /// Brza igra sa nepoznatima: uključuje se u Podešavanjima (podrazumevano isključeno).
 /// Nema spiska ljudi na mreži: igrač ulazi u red, a server spoji 2 do 6 igrača u novu sobu,
@@ -343,20 +344,7 @@ Future<IshodBrze?> nadjiProtivnike(BuildContext context) async {
   // Niko nije na mreži (ili igrač ne želi da čeka): senka ili igra sam.
   final izbor = nestrpljiv
       ? 'senka'
-      : await showDialog<String>(
-          context: context,
-          builder: (c) => AlertDialog(
-            title: const Text('Trenutno nema nikog na mreži'),
-            content: const Text(
-              'Igraj protiv senke: to je snimljena partija pravog igrača na istim pitanjima. '
-              'Vidiš kad je odgovorio i ko je bio brži, kao da je tu.',
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(c, 'sam'), child: const Text('Igraj sam')),
-              FilledButton(onPressed: () => Navigator.pop(c, 'senka'), child: const Text('Igraj protiv senke')),
-            ],
-          ),
-        );
+      : await izborBezProtivnika(context);
   if (izbor == 'sam') return const IshodBrze(sam: true);
   if (izbor != 'senka') return null;
   try {
@@ -368,3 +356,80 @@ Future<IshodBrze?> nadjiProtivnike(BuildContext context) async {
     return null;
   }
 }
+
+/// Veliko dugme izbora u dijalogu brze igre: ikona, naslov i jedan red objašnjenja.
+class IzborIgre extends StatelessWidget {
+  const IzborIgre({
+    super.key,
+    required this.ikona,
+    required this.naslov,
+    required this.opis,
+    required this.onTap,
+    this.glavno = false,
+  });
+  final IconData ikona;
+  final String naslov;
+  final String opis;
+  final VoidCallback onTap;
+  final bool glavno;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return TemaDugme(
+      glavno: glavno,
+      okvir: glavno ? null : t.primarna,
+      visina: 64,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(ikona, size: 26),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(naslov, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                Text(opis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kad nema nikog na mreži: "senka", "sam" ili null (odustao).
+Future<String?> izborBezProtivnika(BuildContext context) => showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Trenutno nema nikog na mreži'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Ne moraš da čekaš. Izaberi kako igraš:'),
+            const SizedBox(height: 16),
+            IzborIgre(
+              key: const Key('brza-senka'),
+              ikona: Icons.people_alt,
+              naslov: 'Protiv senke',
+              opis: 'Snimljena partija pravog igrača na istim pitanjima',
+              glavno: true,
+              onTap: () => Navigator.pop(c, 'senka'),
+            ),
+            const SizedBox(height: 10),
+            IzborIgre(
+              key: const Key('brza-sam'),
+              ikona: Icons.person,
+              naslov: 'Igraj sam',
+              opis: '10 pitanja odmah, bez protivnika',
+              onTap: () => Navigator.pop(c, 'sam'),
+            ),
+          ],
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Odustani'))],
+      ),
+    );
