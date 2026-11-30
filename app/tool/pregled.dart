@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:kviz/api.dart';
 import 'package:kviz/ekrani/igra.dart';
 import 'package:kviz/main.dart';
+import 'package:kviz/nepoznati.dart';
 import 'package:kviz/tema.dart';
 
 Future<void> main() async {
@@ -22,6 +23,7 @@ Future<void> main() async {
         theme: t.themeData(),
         home: switch (q['ekran']) {
           'pitanje' || 'otkriveno' || 'kraj' => _Igra(q['ekran']!),
+          'opcije' || 'brza' => _SaProzorom(q['ekran']!),
           _ => const PocetnaEkran(),
         },
       ),
@@ -78,5 +80,50 @@ class _Igra extends StatelessWidget {
           ? Kraj(s: s, soba: soba, moderator: true, solo: false)
           : PitanjeView(s: s, soba: soba, sakriveno: const {}),
     );
+  }
+}
+
+/// Početni ekran sa otvorenim prozorom: opcije partije ili izbor kad nema protivnika.
+class _SaProzorom extends StatefulWidget {
+  const _SaProzorom(this.ekran);
+  final String ekran;
+  @override
+  State<_SaProzorom> createState() => _SaProzoromState();
+}
+
+class _SaProzoromState extends State<_SaProzorom> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.ekran == 'brza') {
+        izborBezProtivnika(context);
+        return;
+      }
+      final q = Uri.base.queryParameters;
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => OpcijeSheet(
+          opcije: {
+            'vreme': 20,
+            'pauza': 5,
+            'brojPitanja': 10,
+            'oblasti': <String>[],
+            'dzokeri': true,
+            if (q['napredno'] != null) 'tezina': 'lako',
+          },
+          soba: Soba('K7QX2M', Api.i.nalog!, povezi: false),
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.ekran == 'brza') return const PocetnaEkran();
+    final t = temaOd(context);
+    return KvizEkran(tema: t, naslov: 'Soba K7QX2M', body: const SizedBox());
   }
 }
