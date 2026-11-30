@@ -344,6 +344,23 @@ class Api {
     return (r['lista'] as List).cast<Map<String, dynamic>>();
   }
 
+  /// "Izazovi prijatelje": prijatelji iz kruga igraju ista pitanja protiv mog snimka; vraća broj poslatih.
+  Future<int> izazovi(int snimak, List<String> kome) async {
+    final r = _json(
+      await http.post(
+        Uri.parse('$server/api/dueli'),
+        headers: _zaglavlja,
+        body: jsonEncode({'snimak': snimak, 'kome': kome}),
+      ),
+    );
+    return r['poslato'] as int? ?? 0;
+  }
+
+  /// Dueli: "cekaju" (izazovi za mene: snimak, vreme, ime, avatar, pitanja) i "moji" (snimak, vreme,
+  /// poeni, igraci: ime, avatar, poeni ili null dok ne odigra).
+  Future<Map<String, dynamic>> dueli() async =>
+      _json(await http.get(Uri.parse('$server/api/dueli'), headers: _zaglavlja));
+
   /// Zove prijatelje u sobu; vraća koliko je poziva poslato.
   Future<int> pozovi(String kod, List<String> kome) async {
     final r = _json(

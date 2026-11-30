@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'azuriranje.dart';
+import 'ekrani/dueli.dart';
 import 'ekrani/igra.dart';
 import 'ekrani/podesavanja.dart';
 import 'ekrani/pozvan.dart';
@@ -446,6 +447,8 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
         builder: (_) => switch (tip) {
           'admin' => const AdminPrijaveEkran(),
           'prijatelj' => const PrijateljiEkran(),
+          'duel' => const DueliEkran(otvoriNovi: true),
+          'dueli' => const DueliEkran(),
           _ => const MojePrijaveEkran(),
         },
       ),
@@ -462,7 +465,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     final kod = podaci['kod'];
     if ((tip == 'poziv' || tip == 'soba') && kod is String && kod.length == 6) {
       await _uSobu(kod);
-    } else if (tip == 'prijava' || tip == 'admin' || tip == 'prijatelj') {
+    } else if (tip == 'prijava' || tip == 'admin' || tip == 'prijatelj' || tip == 'duel' || tip == 'dueli') {
       _otvoriEkran(tip!);
     } else {
       // Zahtev za prijateljstvo: odgovara se na početnom ekranu.

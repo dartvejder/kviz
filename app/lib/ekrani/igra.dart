@@ -15,6 +15,7 @@ import '../konfete.dart';
 import '../znacke.dart';
 import '../oblasti.dart';
 import '../ponavljanje.dart';
+import 'dueli.dart';
 import 'pregled.dart';
 import 'prijatelji.dart';
 
@@ -1686,14 +1687,36 @@ class _KrajState extends State<Kraj> {
           ),
           const SizedBox(height: 10),
         ],
-        // Duel "Pobedi moj rezultat": prijatelj igra ista pitanja protiv mog snimka.
+        // "Izazovi prijatelje": prijatelji igraju ista pitanja protiv mog rezultata, kad im odgovara.
         if (_mojSnimak != null && mene != null) ...[
-          TemaDugme(
-            poravnanje: MainAxisAlignment.center,
-            onTap: () => podeliDuel(context, _mojSnimak!, mene['poeni'] as int),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [Text('⚔️'), SizedBox(width: 8), Text('Izazovi prijatelja na duel')],
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(t.zaobljenje + 2),
+              border: Border.all(color: t.primarna, width: 1.5),
+              color: t.povrsina2,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Može li neko bolje?', style: t.naslov(velicina: 17, tezina: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(
+                  'Izazovi prijatelje na ista pitanja. Ne morate da igrate u isto vreme.',
+                  style: t.tekstStil(velicina: 13, boja: t.tekst.withValues(alpha: .8)),
+                ),
+                const SizedBox(height: 10),
+                TemaDugme(
+                  key: const Key('izazovi-prijatelje'),
+                  glavno: true,
+                  poravnanje: MainAxisAlignment.center,
+                  onTap: () => izazoviPrijatelje(context, _mojSnimak!, mene['poeni'] as int),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [Text('⚔️'), SizedBox(width: 8), Text('Izazovi prijatelje')],
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 10),

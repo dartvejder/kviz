@@ -279,3 +279,15 @@ CREATE TABLE IF NOT EXISTS izazov_pitanja (
   dan TEXT PRIMARY KEY,
   pitanja TEXT NOT NULL
 );
+
+-- Dueli "Izazovi prijatelje": koga sam izazvao na svoj snimak (senke.id) i njegov rezultat kad odigra.
+-- Isti red nastaje i kad neko odigra duel preko linka. Brišu se zajedno sa snimkom (30 dana).
+CREATE TABLE IF NOT EXISTS dueli (
+  snimak INTEGER NOT NULL,
+  igrac_id TEXT NOT NULL,
+  poslat INTEGER NOT NULL,
+  poeni INTEGER,
+  odigran INTEGER,
+  PRIMARY KEY (snimak, igrac_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS dueli_igrac ON dueli(igrac_id);

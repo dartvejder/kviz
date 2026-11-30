@@ -32,6 +32,7 @@ import {
   type Tezina,
   type Igrac,
   type Stanje,
+  porukaDuela,
 } from "./igra";
 import type { Env } from "./index";
 import { banka } from "./pitanja";
@@ -542,7 +543,10 @@ export class Soba extends DurableObject<Env> {
 
   private otkrij(s: Stanje) {
     const p = s.pitanja[s.trenutno];
-    const osnovno = bodujPitanje(p.tacan, s.odgovori, !s.izazov);
+    // Bonus za brzinu samo kad bar dva živa igrača igraju u isto vreme: ne u dnevnom izazovu,
+    // ne u igri sam (uvek bi bio "najbrži") i ne protiv senke ili u duelu (snimak se ne takmiči brzinom).
+    const zivih = s.igraci.filter((i) => i.uIgri && !i.senka).length;
+    const osnovno = bodujPitanje(p.tacan, s.odgovori, !s.izazov && !s.senka && zivih >= 2);
     const delta = primeniDupli(osnovno, s.dupli);
     zapamtiOdgovore(s);
     azurirajNizove(s.igraci, p.tacan, s.odgovori, osnovno);
@@ -653,18 +657,24 @@ export class Soba extends DurableObject<Env> {
         igraju.map((i, k) => [i.id, Number(rezultati[prviSnimak + k]?.meta.last_row_id ?? 0)]).filter(([, id]) => id),
       );
     }
-    // Duel: onaj ko je poslao izazov saznaje ishod.
+    // Duel: rezultat se pamti (poredak izazova), a onaj ko je poslao izazov saznaje ishod.
     const duel = s.senka?.duel;
     const ja = igraju[0];
-    if (duel && ja) {
-      const ishod = ja.poeni > duel.poeni ? "pobedio te je" : ja.poeni < duel.poeni ? "pobedio si" : "nerešeno je";
+    if (duel && ja && s.senka) {
       try {
-        await pushIgracima(this.env, [duel.igracId], "pozivi", {
-          naslov: "Duel je odigran ⚔️",
-          tekst: `${ja.avatar} ${ja.ime}: ${ja.poeni} : ${duel.poeni} (ti), ${ishod}.`,
-          podaci: { tip: "duel" },
-          tag: `duel-${s.kod}`,
-        });
+        await this.env.DB.prepare(
+          `INSERT INTO dueli (snimak, igrac_id, poslat, poeni, odigran) VALUES (?1, ?2, ?3, ?4, ?3)
+           ON CONFLICT (snimak, igrac_id) DO UPDATE SET poeni = excluded.poeni, odigran = excluded.odigran
+           WHERE dueli.odigran IS NULL`,
+        )
+          .bind(s.senka.id, ja.id, kraj, ja.poeni)
+          .run();
+      } catch {
+        // Poredak duela nije presudan za kraj partije.
+      }
+      try {
+        const snimak = s.igraci.find((i) => i.senka);
+        await pushIgracima(this.env, [duel.igracId], "pozivi", porukaDuela(ja, snimak?.poeni ?? duel.poeni, s.senka.id));
       } catch {
         // Push nije presudan.
       }
@@ -844,3 +854,4 @@ async function uspehPitanja(env: Env): Promise<Uspeh> {
   uspehKes = { do: Date.now() + 10 * 60 * 1000, uspeh };
   return uspeh;
 }
+

@@ -21,6 +21,7 @@ IconData ikonaPoruke(String? tip) => switch (tip) {
   'prijatelj' => Icons.people_outline,
   'prijava' => Icons.flag_outlined,
   'admin' => Icons.shield_outlined,
+  'duel' || 'dueli' => Icons.sports_kabaddi,
   _ => Icons.notifications_none,
 };
 
