@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:kviz/api.dart';
+import 'package:kviz/ekrani/dueli.dart';
 import 'package:kviz/ekrani/igra.dart';
 import 'package:kviz/main.dart';
 import 'package:kviz/nepoznati.dart';
@@ -24,6 +25,8 @@ Future<void> main() async {
         home: switch (q['ekran']) {
           'pitanje' || 'otkriveno' || 'kraj' => _Igra(q['ekran']!),
           'opcije' || 'brza' => _SaProzorom(q['ekran']!),
+          'kraj-sam' => const _Igra('kraj-sam'),
+          'duel' => const DuelPozivEkran(duel: {'snimak': 6, 'ime': 'Jelena', 'avatar': '🐼', 'pitanja': 10}),
           _ => const PocetnaEkran(),
         },
       ),
@@ -38,6 +41,25 @@ class _Igra extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final otkriveno = ekran == 'otkriveno';
+    final sam = ekran == 'kraj-sam';
+    if (sam) {
+      final s = {
+        'faza': 'kraj',
+        'kod': 'K7QX2M',
+        'moderatorId': 'ja',
+        'opcije': {'vreme': 20, 'pauza': 5, 'brojPitanja': 10, 'oblasti': [], 'dzokeri': true},
+        'snimci': {'ja': 6},
+        'igraci': [
+          {'id': 'ja', 'ime': 'Marko', 'avatar': '🦊', 'poeni': 24, 'tacnih': 8, 'uIgri': true},
+        ],
+      };
+      final soba = Soba('K7QX2M', Api.i.nalog!, povezi: false);
+      return KvizEkran(
+        tema: temaOd(context),
+        naslov: 'Igraj sam',
+        body: Kraj(s: s, soba: soba, moderator: true, solo: true),
+      );
+    }
     final s = {
       'faza': ekran,
       'kod': 'K7QX2M',

@@ -1586,7 +1586,7 @@ class _KrajState extends State<Kraj> {
             textAlign: TextAlign.center,
           ),
           Text(
-            '${igraci.first['tacnih']} tačnih od ${(widget.s['pitanje'] as Map?)?['ukupno'] ?? ''}'.trim(),
+            '${igraci.first['tacnih']} tačnih od ${(widget.s['pitanje'] as Map?)?['ukupno'] ?? (widget.s['opcije'] as Map?)?['brojPitanja'] ?? ''}'.trim(),
             style: t.tekstStil(velicina: 15),
             textAlign: TextAlign.center,
           ),
@@ -1732,7 +1732,7 @@ class _KrajState extends State<Kraj> {
           )
         else if (widget.moderator || widget.s['nasumicna'] == true)
           TemaDugme(
-            glavno: true,
+            glavno: _mojSnimak == null,
             poravnanje: MainAxisAlignment.center,
             onTap: () => widget.soba.posalji(widget.solo ? {'t': 'pokreni'} : {'t': 'ponovo'}),
             child: Text(widget.solo ? 'Još jednom' : 'Revanš'),
