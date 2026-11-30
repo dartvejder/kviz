@@ -7,7 +7,7 @@ import { PrijavaGreska, proveriIdToken, type PrijavaEnv, type Provajder } from "
 import { spisakTema, tema } from "./teme";
 import { banka } from "./pitanja";
 import { NAJVISE_PORUKA, SQL_NEPROCITANO, ZIVOT_PORUKE, zaAplikaciju, type RedPoruke } from "./poruke";
-import { ispravanPushToken, jutarnjiPush, PLATFORME, pushIgracima, satUBeogradu, vecernjiPush, type PushEnv } from "./push";
+import { ispravanPushToken, jutarnjiPush, PLATFORME, pushIgracima, satUBeogradu, type PushEnv } from "./push";
 import { mojePrijave, type RedPrijave } from "./prijave";
 import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, noviLicniKod, par } from "./krug";
 import { nadimak, validanNadimak } from "./nadimci";
@@ -1364,10 +1364,6 @@ export default {
   // Cron u 6:00 i 7:00 UTC: jedan od ta dva je 8:00 u Beogradu (zimsko i letnje vreme).
   // Cron u 18:00 i 19:00 UTC: jedan od ta dva je 20:00 u Beogradu ("Kviz veče").
   async scheduled(_ctrl: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    if (satUBeogradu() === 20) {
-      ctx.waitUntil(vecernjiPush(env));
-      return;
-    }
     if (satUBeogradu() !== 8) return;
     ctx.waitUntil(
       (async () => {
