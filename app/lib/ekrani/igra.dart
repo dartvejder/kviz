@@ -64,7 +64,6 @@ class _IgraEkranState extends State<IgraEkran> {
   String? _faza;
   int? _pitanje;
   bool _prelazim = false;
-  bool _opcijePonudjene = false;
   bool _linkPrihvacen = false;
 
   /// Posle ulaska preko linka: onaj ko je podelio link ulazi u moj krug prijatelja.
@@ -126,18 +125,7 @@ class _IgraEkranState extends State<IgraEkran> {
           _linkPrihvacen = true;
           _prihvatiLink();
         }
-        if (widget.nova && !_opcijePonudjene && m['faza'] == 'cekaonica' && m['moderatorId'] == Api.i.nalog!.id) {
-          _opcijePonudjene = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            showModalBottomSheet(
-              context: context,
-              isScrollControlled: true,
-              useSafeArea: true,
-              builder: (_) => OpcijeSheet(opcije: m['opcije'] as Map<String, dynamic>, soba: _soba),
-            );
-          });
-        }
+        // Nova soba se otvara odmah (čekaonica sa kodom i pozivom); opcije se menjaju tu, dok ekipa stiže.
         // "Vežbaj sam" i izazov: soba se odmah pokreće.
         if ((widget.solo || widget.izazov) && !_soloPokrenut && m['faza'] == 'cekaonica') {
           _soloPokrenut = true;
@@ -288,7 +276,7 @@ extension on _IgraEkranState {
     if (widget.solo) return broj == null ? 'Igraj sam' : 'Sam · $broj';
     if (s?['faza'] == 'kraj') return 'Kraj partije';
     if ((s?['senka'] as Map?)?['duel'] == true) return broj == null ? 'Duel' : 'Duel · $broj';
-    if (s?['senka'] != null) return broj == null ? 'Protiv senke' : 'Senka · $broj';
+    if (s?['senka'] != null) return broj == null ? 'Protiv snimka' : 'Snimak · $broj';
     if (s?['nasumicna'] == true) return broj == null ? 'Brza igra' : 'Brza · $broj';
     return broj == null ? 'Soba ${widget.kod}' : 'Pitanje $broj';
   }
@@ -396,7 +384,7 @@ class Cekaonica extends StatelessWidget {
                   ],
                   Text(
                     s['senka'] != null
-                        ? 'Igraš protiv senke: snimljene partije pravog igrača na istim pitanjima. '
+                        ? 'Igraš protiv snimka: ranije odigrane partije pravog igrača na istim pitanjima. '
                               'Odgovara onda kad je odgovorio i on.'
                         : 'Brza igra sa nepoznatima: svi igraju pod nadimkom, prava imena se ne vide. '
                               'Partija kreće sama čim su bar dvojica u sobi.',
@@ -812,7 +800,7 @@ class _OpcijeSheetState extends State<OpcijeSheet> {
               });
               Navigator.pop(context);
             },
-            child: const Text('Sačuvaj'),
+            child: const Text('Primeni'),
           ),
         ],
       ),
@@ -1441,6 +1429,21 @@ class _KrajState extends State<Kraj> {
     }
   }
 
+  /// Revanš u duelu: odmah nova partija sam; na njenom kraju "Izazovi prijatelje" šalje ista pitanja.
+  Future<void> _revans(BuildContext context) async {
+    final nav = Navigator.of(context);
+    final poruke = ScaffoldMessenger.of(context);
+    try {
+      final kod = await Api.i.novaSoba();
+      poruke.showSnackBar(
+        const SnackBar(content: Text('Odigraj ova pitanja, pa na kraju izaberi „Izazovi prijatelje“.')),
+      );
+      await nav.pushReplacement(MaterialPageRoute(builder: (_) => IgraEkran(kod: kod, solo: true)));
+    } on Exception catch (e) {
+      poruke.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1474,10 +1477,12 @@ class _KrajState extends State<Kraj> {
       final a = (timovi[0]['prosek'] as num), b = (timovi[1]['prosek'] as num);
       pobednikTimova = a == b ? 'Nerešeno!' : 'Pobedili su ${a > b ? 'Plavi' : 'Crveni'}!';
     }
+    final duel = (widget.s['senka'] as Map?)?['duel'] == true;
+    final pobeda = duel && mene != null && igraci.every((i) => i == mene || (i['poeni'] as int) < (mene['poeni'] as int));
     return Stack(
       children: [
         _listaKraja(context, t, igraci, viseIgraca, timovi, pobednikTimova, nove),
-        if (viseIgraca && !_konfeteGotove)
+        if (viseIgraca && !_konfeteGotove && (!duel || pobeda))
           Positioned.fill(child: Konfete(boje: [t.istaknut, t.primarna, t.tacno, const Color(0xFFE5484D)])),
       ],
     );
@@ -1529,13 +1534,19 @@ class _KrajState extends State<Kraj> {
     final nereseno = viseIgraca && timovi == null && prvi.length > 1;
     final mene = igraci.where((i) => i['id'] == Api.i.nalog?.id).firstOrNull;
     final ukupnoPitanja = (widget.s['pitanje'] as Map?)?['ukupno'];
+    // Duel sa prijateljem: veliki rezultat jedan naspram drugog umesto postolja.
+    final duel = (widget.s['senka'] as Map?)?['duel'] == true && mene != null && igraci.length == 2;
+    final protivnik = duel ? igraci.firstWhere((i) => i != mene) : null;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const SizedBox(height: 8),
+        if (duel)
+          DuelRezultat(ja: mene, on: protivnik!, ukupno: ukupnoPitanja as int?)
+        else
         Text(
-          nereseno ? 'Nerešeno!' : 'Kraj!',
-          style: t.naslov(velicina: 40, boja: t.logoBoja, senke: t.logoSenke),
+          nereseno ? 'Nerešeno!' : 'Partija završena!',
+          style: t.naslov(velicina: 34, boja: t.logoBoja, senke: t.logoSenke),
           textAlign: TextAlign.center,
         ),
         if (pobednikTimova != null) ...[
@@ -1568,7 +1579,7 @@ class _KrajState extends State<Kraj> {
               ),
             ),
           ),
-        if (igraci.isNotEmpty && viseIgraca && timovi == null)
+        if (igraci.isNotEmpty && viseIgraca && timovi == null && !duel)
           Text(
             nereseno
                 ? (prvi.length == 2
@@ -1617,8 +1628,8 @@ class _KrajState extends State<Kraj> {
               );
             },
           ),
-        if (viseIgraca) Postolje(igraci: igraci.take(3).toList(), mesta: mesta.take(3).toList(), poeni: 'poeni'),
-        if (viseIgraca && mene != null) ...[
+        if (viseIgraca && !duel) Postolje(igraci: igraci.take(3).toList(), mesta: mesta.take(3).toList(), poeni: 'poeni'),
+        if (viseIgraca && mene != null && !duel) ...[
           const SizedBox(height: 12),
           Row(
             children: [
@@ -1723,19 +1734,27 @@ class _KrajState extends State<Kraj> {
         ],
         if (widget.izazov)
           Text('Sledeći izazov stiže u ponoć.', textAlign: TextAlign.center, style: t.tekstStil(velicina: 14))
+        else if (duel)
+          TemaDugme(
+            key: const Key('duel-revans'),
+            glavno: true,
+            poravnanje: MainAxisAlignment.center,
+            onTap: () => _revans(context),
+            child: const Text('Izazovi na revanš'),
+          )
         else if (widget.s['senka'] != null)
           TemaDugme(
             glavno: true,
             poravnanje: MainAxisAlignment.center,
             onTap: () => _novaSenka(context),
-            child: const Text('Igraj protiv nove senke'),
+            child: const Text('Igraj protiv novog snimka'),
           )
         else if (widget.moderator || widget.s['nasumicna'] == true)
           TemaDugme(
             glavno: _mojSnimak == null,
             poravnanje: MainAxisAlignment.center,
             onTap: () => widget.soba.posalji(widget.solo ? {'t': 'pokreni'} : {'t': 'ponovo'}),
-            child: Text(widget.solo ? 'Još jednom' : 'Revanš'),
+            child: Text(widget.solo ? 'Igraj ponovo' : 'Revanš'),
           )
         else
           Text(
@@ -1743,7 +1762,10 @@ class _KrajState extends State<Kraj> {
             textAlign: TextAlign.center,
             style: t.tekstStil(velicina: 14),
           ),
-        if (!widget.solo && !widget.izazov) ...[const SizedBox(height: 12), ReakcijeTraka(soba: widget.soba)],
+        if (!widget.solo && !widget.izazov && widget.s['senka'] == null) ...[
+          const SizedBox(height: 12),
+          ReakcijeTraka(soba: widget.soba),
+        ],
         const SizedBox(height: 10),
         Row(
           children: [
@@ -1765,7 +1787,7 @@ class _KrajState extends State<Kraj> {
               child: TemaDugme(
                 poravnanje: MainAxisAlignment.center,
                 onTap: () => Navigator.of(context).pop(),
-                child: const Text('Izađi'),
+                child: const Text('Početna'),
               ),
             ),
           ],
@@ -2051,3 +2073,103 @@ class _TrenutakTraka extends StatelessWidget {
     );
   }
 }
+
+
+/// Kraj duela: ishod krupno, dva rezultata jedan naspram drugog (brojevi rastu od nule), razlika ispod.
+class DuelRezultat extends StatefulWidget {
+  const DuelRezultat({super.key, required this.ja, required this.on, this.ukupno});
+  final Map<String, dynamic> ja;
+  final Map<String, dynamic> on;
+  final int? ukupno;
+
+  @override
+  State<DuelRezultat> createState() => _DuelRezultatState();
+}
+
+class _DuelRezultatState extends State<DuelRezultat> {
+  @override
+  void initState() {
+    super.initState();
+    final razlika = (widget.ja['poeni'] as int) - (widget.on['poeni'] as int);
+    Future.delayed(const Duration(milliseconds: 1100), () {
+      if (!mounted) return;
+      razlika > 0 ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    final moji = widget.ja['poeni'] as int, njegovi = widget.on['poeni'] as int;
+    final razlika = moji - njegovi;
+    final ishod = razlika > 0 ? 'Pobeda!' : razlika < 0 ? 'Poraz' : 'Nerešeno!';
+    final ispod = razlika == 0
+        ? 'Izjednačeni ste. Ko će u revanšu?'
+        : razlika > 0
+        ? 'Razlika: ${_poena(razlika)} u tvoju korist!'
+        : 'Razlika: ${_poena(-razlika)} za ${widget.on['ime']}.';
+    Widget strana(Map<String, dynamic> i, String ime, bool pobednik) => Expanded(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 1000),
+        curve: Curves.easeOutCubic,
+        builder: (context, v, _) => Column(
+          children: [
+            Transform.scale(
+              scale: pobednik ? 1 + .18 * v : 1,
+              child: Container(
+                width: 76,
+                height: 76,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: t.povrsina2,
+                  border: Border.all(color: pobednik ? t.istaknut : t.tekst.withValues(alpha: .3), width: 3),
+                  boxShadow: pobednik ? [BoxShadow(color: t.istaknut.withValues(alpha: .45 * v), blurRadius: 24)] : null,
+                ),
+                child: Text('${i['avatar']}', style: const TextStyle(fontSize: 40)),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(ime, style: t.naslov(velicina: 17, tezina: FontWeight.w800), overflow: TextOverflow.ellipsis),
+            Text(
+              '${((i['poeni'] as int) * v).round()}',
+              style: t.naslov(velicina: 48, boja: pobednik ? t.istaknut : t.tekst),
+            ),
+            Text(
+              '🎯 ${i['tacnih']}${widget.ukupno != null ? '/${widget.ukupno}' : ''} tačnih',
+              style: t.tekstStil(velicina: 14, boja: t.tekst.withValues(alpha: .8)),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Column(
+      key: const Key('duel-rezultat'),
+      children: [
+        Text(
+          'DUEL ZAVRŠEN',
+          style: t.tekstStil(velicina: 13, boja: t.istaknut, tezina: FontWeight.w900).copyWith(letterSpacing: 2),
+        ),
+        Text(ishod, style: t.naslov(velicina: 46, boja: t.logoBoja, senke: t.logoSenke)),
+        const SizedBox(height: 18),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            strana(widget.ja, 'Ti', razlika >= 0 && razlika != 0),
+            Padding(
+              padding: const EdgeInsets.only(top: 26),
+              child: Text(':', style: t.naslov(velicina: 30, boja: t.tekst.withValues(alpha: .6))),
+            ),
+            strana(widget.on, '${widget.on['ime']}', razlika < 0),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(ispod, textAlign: TextAlign.center, style: t.naslov(velicina: 17, tezina: FontWeight.w700)),
+        const SizedBox(height: 18),
+      ],
+    );
+  }
+}
+
+String _poena(int n) => n % 10 == 1 && n % 100 != 11 ? '$n poen' : '$n poena';

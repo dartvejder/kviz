@@ -55,7 +55,7 @@ const straneUvoda = [
     '🎲',
     'Ekipa nije na vezi?',
     'Dodirni „Brza igra“ i odigraj partiju sa nepoznatima. Tamo igraš pod nadimkom (npr. Brzi Soko), pravo ime se ne vidi, '
-        'a prijatelji postajete tek kad prihvatiš zahtev. Ako niko nije na mreži, igraš protiv senke: snimljene partije pravog igrača. '
+        'a prijatelji postajete tek kad prihvatiš zahtev. Ako niko nije na mreži, igraš protiv snimka: ranije odigrane partije pravog igrača. '
         'Dodirom na ime igrača možeš da ga ukloniš, blokiraš ili prijaviš.',
   ),
   StranaUvoda(

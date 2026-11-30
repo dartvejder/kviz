@@ -25,7 +25,21 @@ Future<void> main() async {
         home: switch (q['ekran']) {
           'pitanje' || 'otkriveno' || 'kraj' => _Igra(q['ekran']!),
           'opcije' || 'brza' => _SaProzorom(q['ekran']!),
-          'kraj-sam' => const _Igra('kraj-sam'),
+          'kraj-sam' || 'kraj-duel' => _Igra(q['ekran']!),
+          'duel-kartica' => Builder(
+            builder: (c) => KvizEkran(
+              tema: temaOd(c),
+              naslov: 'Početna (deo)',
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  DuelKartica(duel: const {'ime': 'Ana', 'avatar': '🐼', 'pitanja': 10}, jos: 2, prihvati: () {}, svi: () {}),
+                  const SizedBox(height: 16),
+                  IzazovKartica(izazov: null, niz: 3, sporedno: true, onTap: () {}),
+                ],
+              ),
+            ),
+          ),
           'duel' => const DuelPozivEkran(duel: {'snimak': 6, 'ime': 'Jelena', 'avatar': '🐼', 'pitanja': 10}),
           _ => const PocetnaEkran(),
         },
@@ -42,6 +56,26 @@ class _Igra extends StatelessWidget {
   Widget build(BuildContext context) {
     final otkriveno = ekran == 'otkriveno';
     final sam = ekran == 'kraj-sam';
+    if (ekran == 'kraj-duel') {
+      final s = {
+        'faza': 'kraj',
+        'kod': 'K7QX2M',
+        'nasumicna': true,
+        'senka': {'ime': 'Ana', 'avatar': '🐼', 'duel': true},
+        'opcije': {'vreme': 15, 'pauza': 5, 'brojPitanja': 10, 'oblasti': [], 'dzokeri': true},
+        'pitanje': {'ukupno': 10},
+        'igraci': [
+          {'id': 'ja', 'ime': 'Marko', 'avatar': '🦊', 'poeni': 27, 'tacnih': 9, 'uIgri': true},
+          {'id': 's', 'ime': 'Ana', 'avatar': '🐼', 'poeni': 24, 'tacnih': 8, 'uIgri': true, 'senka': true},
+        ],
+      };
+      final soba = Soba('K7QX2M', Api.i.nalog!, povezi: false);
+      return KvizEkran(
+        tema: temaOd(context),
+        naslov: 'Duel',
+        body: Kraj(s: s, soba: soba, moderator: false, solo: false),
+      );
+    }
     if (sam) {
       final s = {
         'faza': 'kraj',

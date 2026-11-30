@@ -184,10 +184,32 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     } catch (_) {
       // Bez interneta: ostaje prethodni spisak.
     }
+    await _ucitajDuele();
   }
 
   /// Zahtevi za prijateljstvo posle brze igre (samo avatar i nadimak).
   List<Map<String, dynamic>> _zahtevi = [];
+
+  /// Izazovi prijatelja koji čekaju da ih odigram (kartica na vrhu početnog ekrana).
+  List<Map<String, dynamic>> _dueliCekaju = [];
+
+  Future<void> _ucitajDuele() async {
+    try {
+      final d = await Api.i.dueli().timeout(const Duration(seconds: 6));
+      if (mounted) setState(() => _dueliCekaju = (d['cekaju'] as List).cast<Map<String, dynamic>>());
+    } catch (_) {
+      // Bez interneta: ostaje prethodni spisak.
+    }
+  }
+
+  Future<void> _otvoriDuel({bool svi = false}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => svi || _dueliCekaju.isEmpty ? const DueliEkran() : DuelPozivEkran(duel: _dueliCekaju.first),
+      ),
+    );
+    await _ucitajDuele();
+  }
 
   Future<void> _odgovori(Map<String, dynamic> z, bool prihvati) async {
     final poruke = ScaffoldMessenger.of(context);
@@ -452,7 +474,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
           _ => const MojePrijaveEkran(),
         },
       ),
-    );
+    ).then((_) => _ucitajDuele());
   }
 
   /// Zvonce: lista obaveštenja; dodir na obaveštenje vodi u sobu ili na ekran o kom je reč.
@@ -844,11 +866,21 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                       ),
                     const SizedBox(height: 12),
                   ],
+                  if (_dueliCekaju.isNotEmpty) ...[
+                    DuelKartica(
+                      duel: _dueliCekaju.first,
+                      jos: _dueliCekaju.length - 1,
+                      prihvati: _radim ? null : () => _otvoriDuel(),
+                      svi: () => _otvoriDuel(svi: true),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   // Redosled: dnevni izazov, brza igra, sa društvom, sam.
                   IzazovKartica(
                     izazov: _izazov,
                     niz: _niz?['niz'] as int? ?? 0,
                     nastavi: _izazovNastavak != null,
+                    sporedno: _dueliCekaju.isNotEmpty,
                     onTap: _radim ? null : _dnevniIzazov,
                   ),
                   const SizedBox(height: 16),
@@ -856,8 +888,9 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                     key: const Key('brza-igra'),
                     ikona: Icons.bolt,
                     naslov: 'Brza igra',
-                    opis: 'Odmah, sa drugim igračima',
-                    glavno: true,
+                    opis: 'Pronađi protivnika',
+                    // Jedno žuto dugme: dok dnevni izazov nije odigran, glavni je on.
+                    glavno: _izazov != null && _izazovNastavak == null,
                     onTap: _radim ? null : _brzaIgra,
                   ),
                   const SizedBox(height: 10),
@@ -932,8 +965,83 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
 String dana(int n) => n % 10 == 1 && n % 100 != 11 ? '$n dan' : '$n dana';
 
 /// Velika kartica dnevnog izazova na početnom ekranu: niz dana, današnji rezultat, vreme do novog.
+/// Izazov prijatelja koji čeka: "Ana te izaziva!" sa dugmetom za igru, iznad dnevnog izazova.
+class DuelKartica extends StatelessWidget {
+  const DuelKartica({super.key, required this.duel, required this.jos, required this.prihvati, required this.svi});
+  final Map<String, dynamic> duel;
+
+  /// Koliko još izazova čeka posle ovog.
+  final int jos;
+  final VoidCallback? prihvati;
+  final VoidCallback svi;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    final slabo = t.tekst.withValues(alpha: .78);
+    final pitanja = duel['pitanja'] ?? 10;
+    return Container(
+      key: const Key('duel-kartica'),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(t.zaobljenje + 2),
+        border: Border.all(color: t.primarna, width: 2),
+        color: Color.alphaBlend(t.primarna.withValues(alpha: .14), t.povrsina2),
+        boxShadow: t.senka,
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text('${duel['avatar']}', style: const TextStyle(fontSize: 34)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${duel['ime']} te izaziva!',
+                      style: t.naslov(velicina: 19, tezina: FontWeight.w800),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      '$pitanja pitanja${jos > 0 ? ' · još ${jos == 1 ? 'jedan izazov čeka' : '$jos izazova čeka'}' : ' · igraš kad ti odgovara'}',
+                      style: t.tekstStil(velicina: 13, boja: slabo, tezina: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TemaDugme(
+            key: const Key('duel-pocetna'),
+            glavno: true,
+            visina: 46,
+            poravnanje: MainAxisAlignment.center,
+            onTap: prihvati,
+            child: const Text('Prihvati izazov'),
+          ),
+          TextButton(onPressed: svi, child: const Text('Svi izazovi')),
+        ],
+      ),
+    );
+  }
+}
+
 class IzazovKartica extends StatefulWidget {
-  const IzazovKartica({super.key, required this.izazov, required this.niz, this.onTap, this.nastavi = false});
+  const IzazovKartica({
+    super.key,
+    required this.izazov,
+    required this.niz,
+    this.onTap,
+    this.nastavi = false,
+    this.sporedno = false,
+  });
+
+  /// Iznad je kartica izazova prijatelja sa svojim žutim dugmetom: ovo dugme tada nije glavno.
+  final bool sporedno;
 
   /// Prekinut izazov u koji još može da se vrati.
   final bool nastavi;
@@ -1057,7 +1165,7 @@ class _IzazovKarticaState extends State<IzazovKartica> {
           Opacity(
             opacity: widget.onTap == null ? .55 : 1,
             child: TemaDugme(
-              glavno: !odigran || widget.nastavi,
+              glavno: (!odigran || widget.nastavi) && !widget.sporedno,
               visina: 46,
               poravnanje: MainAxisAlignment.center,
               onTap: widget.onTap,
@@ -1104,7 +1212,7 @@ class Plocica extends StatelessWidget {
                 ispod!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: t.tekstStil(velicina: 12, tezina: FontWeight.w600, boja: t.naPovrsini.withValues(alpha: .75)),
+                style: t.tekstStil(velicina: 13, tezina: FontWeight.w600, boja: t.naPovrsini.withValues(alpha: .85)),
               ),
           ],
         ),
@@ -1131,12 +1239,11 @@ class _DugmeIgre extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = temaOd(context);
     return Opacity(
       opacity: onTap == null ? .55 : 1,
       child: TemaDugme(
         glavno: glavno,
-        okvir: glavno ? null : t.primarna,
+        // Zlatni okvir samo za glavnu akciju; sporedni izbori su mirni (bez okvira).
         visina: 68,
         onTap: onTap,
         child: Row(
@@ -1153,7 +1260,7 @@ class _DugmeIgre extends StatelessWidget {
                     opis,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
