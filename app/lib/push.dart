@@ -65,7 +65,9 @@ class Push {
 
   bool _ekran(RemoteMessage m) {
     final tip = m.data['tip'];
-    if (tip != 'prijava' && tip != 'admin' && tip != 'prijatelj' && tip != 'vece') return false;
+    if (tip != 'prijava' && tip != 'admin' && tip != 'prijatelj' && tip != 'vece' && tip != 'duel' && tip != 'dueli') {
+      return false;
+    }
     _ekrani.add(tip as String);
     return true;
   }

@@ -74,7 +74,7 @@ const kratakUvod = [
     '🎤',
     'Da vidimo šta znaš!',
     'Preko 9.000 pitanja iz 18 oblasti. Svi dobijaju isto pitanje u isto vreme. '
-        'Tačan odgovor donosi poene, a najbrži dobija i bonus. Pogađanje se ne isplati!',
+        'Tačan odgovor donosi poene, a kad igrate zajedno uživo, najbrži dobija i bonus. Pogađanje se ne isplati!',
     bodovi: true,
   ),
   StranaUvoda(

@@ -1,5 +1,5 @@
 // Kviz server: HTTP API (/api) i WebSocket za sobe (/ws/KOD).
-import { KOD_REGEX, RAZLOZI_PRIJAVE, ZNACKE, noviKod, type Senka } from "./igra";
+import { KOD_REGEX, RAZLOZI_PRIJAVE, ZNACKE, noviKod, poeniBezBonusa, type Senka } from "./igra";
 import { minVerzija } from "./verzija";
 import { danas, nizDana, pocetakPerioda } from "./period";
 import { stranicaPozivnice, upitPoziva, wellKnown } from "./pozivnica";
@@ -119,6 +119,9 @@ async function sakrijIme(env: Env, id: string) {
 const ZIVOT_SOBE = 24 * 60 * 60 * 1000;
 /** Snimci za igru protiv senke važe 30 dana. */
 const ZIVOT_SENKE = 30 * 24 * 60 * 60 * 1000;
+/** Izazov prijatelju se nudi 7 dana (link "Pobedi moj rezultat" radi dok traje snimak). */
+const ROK_DUELA = 7 * 24 * 60 * 60 * 1000;
+
 /** "Nedavni igrači" iz brze igre: poslednjih 7 dana. */
 const NEDAVNO = 7 * 24 * 60 * 60 * 1000;
 /** Koliko različitih prijava za ime sakriva ime igrača. */
@@ -560,6 +563,12 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     // { id }: duel, tačno taj snimak (poslao ga je prijatelj linkom "Pobedi moj rezultat").
     const telo = (await req.json().catch(() => ({}))) as { id?: unknown };
     const duelId = typeof telo.id === "number" && Number.isInteger(telo.id) ? telo.id : null;
+    if (duelId !== null) {
+      const vec = await env.DB.prepare("SELECT 1 AS da FROM dueli WHERE snimak = ? AND igrac_id = ? AND odigran IS NOT NULL")
+        .bind(duelId, ja.id)
+        .first();
+      if (vec) return greska("Ovaj duel si već odigrao.", 409);
+    }
     const r = await env.DB.prepare(
       `SELECT s.id, s.igrac_id, s.nadimak, s.avatar, s.pitanja, s.odgovori, s.vreme, s.poeni, i.ime, i.avatar AS pravi_avatar
        FROM senke s JOIN igraci i ON i.id = s.igrac_id
@@ -591,7 +600,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       pitanja: JSON.parse(r.pitanja),
       odgovori: JSON.parse(r.odgovori),
       vreme: r.vreme,
-      ...(duelId !== null ? { duel: { igracId: r.igrac_id, ime: r.ime, poeni: r.poeni } } : {}),
+      ...(duelId !== null ? { duel: { igracId: r.igrac_id, ime: r.ime, poeni: poeniBezBonusa(r.odgovori) } } : {}),
     };
     const kod = await novaSoba(env, { moderatorId: ja.id, senka });
     if (!kod) return greska("Pokušaj ponovo.", 503);
@@ -812,6 +821,84 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if ((n?.n ?? 0) >= PRIJAVA_ZA_IME) await sakrijIme(env, id);
     }
     return json({ prijavljeno: true }, 201);
+  }
+
+  // "Izazovi prijatelje": prijatelji iz kruga igraju ista pitanja protiv mog snimka (senke.id), svako
+  // kad stigne. Svaki dobija push; ja dobijam push kad neko završi (soba.ts). Izazov se vidi 7 dana.
+  if (put === "/api/dueli" && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const telo = (await req.json().catch(() => ({}))) as { snimak?: unknown; kome?: unknown };
+    const snimak = typeof telo.snimak === "number" && Number.isInteger(telo.snimak) ? telo.snimak : null;
+    const kome = Array.isArray(telo.kome) ? [...new Set(telo.kome.filter((x): x is string => typeof x === "string"))].slice(0, 30) : [];
+    if (snimak === null || !kome.length) return greska("Izaberi koga izazivaš.", 400);
+    const moj = await env.DB.prepare("SELECT pitanja FROM senke WHERE id = ? AND igrac_id = ? AND kraj > ?")
+      .bind(snimak, ja.id, Date.now() - ZIVOT_SENKE)
+      .first<{ pitanja: string }>();
+    if (!moj) return greska("Ova partija je istekla.", 404);
+    const uKrugu = await env.DB.prepare(`SELECT id FROM (${KRUG}) WHERE id IN (${kome.map((_, i) => `?${i + 2}`).join(",")})`)
+      .bind(ja.id, ...kome)
+      .all<{ id: string }>();
+    const ok = uKrugu.results.map((r) => r.id).filter((id) => id !== ja.id);
+    if (!ok.length) return greska("Možeš da izazoveš samo prijatelje iz svog kruga.", 400);
+    const sad = Date.now();
+    const upisi = await env.DB.batch(
+      ok.map((id) => env.DB.prepare("INSERT OR IGNORE INTO dueli (snimak, igrac_id, poslat) VALUES (?, ?, ?)").bind(snimak, id, sad)),
+    );
+    // Push samo onima koji ovaj izazov još nisu dobili.
+    const novi = ok.filter((_, k) => (upisi[k]?.meta.changes ?? 0) > 0);
+    const broj = (JSON.parse(moj.pitanja) as unknown[]).length;
+    ctx.waitUntil(
+      pushIgracima(env, novi, "pozivi", {
+        naslov: `${ja.avatar} ${ja.ime} te izaziva!`,
+        tekst: `Možeš li bolje? Čeka te ${broj} pitanja, igraš kad ti odgovara.`,
+        podaci: { tip: "duel", snimak: String(snimak) },
+        tag: `duel-${snimak}`,
+      }),
+    );
+    return json({ poslato: ok.length }, 201);
+  }
+
+  // Dueli: izazovi koji čekaju mene (7 dana) i moji izazovi sa poretkom svih koje sam izazvao.
+  if (put === "/api/dueli" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const sad = Date.now();
+    const [cekaju, moji] = await env.DB.batch([
+      env.DB.prepare(
+        `SELECT d.snimak, d.poslat, i.ime, i.avatar, s.poeni, s.pitanja FROM dueli d
+         JOIN senke s ON s.id = d.snimak JOIN igraci i ON i.id = s.igrac_id
+         WHERE d.igrac_id = ? AND d.odigran IS NULL AND d.poslat > ? ORDER BY d.poslat DESC LIMIT 20`,
+      ).bind(ja.id, sad - ROK_DUELA),
+      env.DB.prepare(
+        `SELECT s.id, s.kraj, s.odgovori FROM senke s WHERE s.igrac_id = ? AND s.kraj > ?
+         AND EXISTS (SELECT 1 FROM dueli d WHERE d.snimak = s.id) ORDER BY s.kraj DESC LIMIT 10`,
+      ).bind(ja.id, sad - ZIVOT_SENKE),
+    ]);
+    const mojiRedovi = moji.results as { id: number; kraj: number; odgovori: string }[];
+    const ucesnici = mojiRedovi.length
+      ? (
+          await env.DB.prepare(
+            `SELECT d.snimak, d.poeni, d.odigran, d.poslat, i.ime, i.avatar FROM dueli d JOIN igraci i ON i.id = d.igrac_id
+             WHERE d.snimak IN (${mojiRedovi.map(() => "?").join(",")})`,
+          )
+            .bind(...mojiRedovi.map((r) => r.id))
+            .all<{ snimak: number; poeni: number | null; odigran: number | null; poslat: number; ime: string; avatar: string }>()
+        ).results
+      : [];
+    return json({
+      cekaju: (cekaju.results as { snimak: number; poslat: number; ime: string; avatar: string; pitanja: string }[]).map(
+        (r) => ({ snimak: r.snimak, vreme: r.poslat, ime: r.ime, avatar: r.avatar, pitanja: (JSON.parse(r.pitanja) as unknown[]).length }),
+      ),
+      moji: mojiRedovi.map((m) => ({
+        snimak: m.id,
+        vreme: m.kraj,
+        poeni: poeniBezBonusa(m.odgovori),
+        igraci: ucesnici
+          .filter((u) => u.snimak === m.id && (u.odigran !== null || u.poslat > sad - ROK_DUELA))
+          .map((u) => ({ ime: u.ime, avatar: u.avatar, poeni: u.odigran !== null ? u.poeni : null })),
+      })),
+    });
   }
 
   // Poziv prijateljima u moju sobu: vidi se na njihovom početnom ekranu 24 sata.
@@ -1292,6 +1379,7 @@ export default {
         await env.DB.prepare("DELETE FROM poruke WHERE vreme < ?").bind(Date.now() - ZIVOT_PORUKE).run();
         // Snimci za igru protiv senke stariji od 30 dana.
         await env.DB.prepare("DELETE FROM senke WHERE kraj < ?").bind(Date.now() - ZIVOT_SENKE).run();
+        await env.DB.prepare("DELETE FROM dueli WHERE snimak NOT IN (SELECT id FROM senke)").run();
         await env.DB.prepare("DELETE FROM odlozeni WHERE vreme < ?").bind(Date.now() - ODLOZENI_ROK).run();
       })(),
     );
