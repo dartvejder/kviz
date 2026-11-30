@@ -5,10 +5,13 @@ import '../pozivnica.dart';
 import '../tema.dart';
 import 'dueli.dart';
 import 'igra.dart';
+import 'profil.dart' show imaSlovo;
 import 'top.dart' show partija;
 
 /// Krug prijatelja: ljudi sa kojima si igrao i oni koji su prihvatili tvoj link (ili ti njihov).
-/// Izabrani dobijaju poziv u novu sobu. Meni pored imena: ukloni, blokiraj, prijavi.
+/// Gore tri okrugla dugmeta (Dodaj, Nedavni, Dueli), pa zahtevi za prijateljstvo ako ih ima,
+/// pa spisak: dodir na red označava prijatelja, a dugme na dnu pravi sobu i šalje im poziv.
+/// Meni pored imena: međusobni skor, ukloni, blokiraj, prijavi.
 class PrijateljiEkran extends StatefulWidget {
   const PrijateljiEkran({super.key});
   @override
@@ -18,6 +21,33 @@ class PrijateljiEkran extends StatefulWidget {
 class _PrijateljiEkranState extends State<PrijateljiEkran> {
   late Future<List<Map<String, dynamic>>> _lista = Api.i.prijatelji();
 
+  /// Zahtevi za prijateljstvo iz brze igre (odgovara se ovde).
+  List<Map<String, dynamic>> _zahtevi = [];
+
+  /// Koliko duela čeka da ih odigram (značka na dugmetu Dueli).
+  int _dueli = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ucitajSporedno();
+  }
+
+  Future<void> _ucitajSporedno() async {
+    try {
+      final z = await Api.i.zahtevi().timeout(const Duration(seconds: 6));
+      if (mounted) setState(() => _zahtevi = z);
+    } catch (_) {
+      // Bez interneta: bez zahteva.
+    }
+    try {
+      final d = await Api.i.dueli().timeout(const Duration(seconds: 6));
+      if (mounted) setState(() => _dueli = (d['cekaju'] as List).length);
+    } catch (_) {
+      // Bez interneta: bez značke.
+    }
+  }
+
   void _osvezi() => setState(() => _lista = Api.i.prijatelji());
 
   Future<void> _dodaj(BuildContext c) async {
@@ -25,6 +55,20 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
     try {
       final link = await Api.i.licniLink();
       if (c.mounted) await podeliLicniLink(c, link);
+    } on Exception catch (e) {
+      poruke.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Future<void> _odgovori(Map<String, dynamic> z, bool prihvati) async {
+    final poruke = ScaffoldMessenger.of(context);
+    setState(() => _zahtevi = _zahtevi.where((x) => x['id'] != z['id']).toList());
+    try {
+      final p = await Api.i.odgovoriNaZahtev(z['id'] as String, prihvati: prihvati);
+      if (p != null) {
+        poruke.showSnackBar(SnackBar(content: Text('${p['avatar']} ${p['ime']} je sada u tvom krugu prijatelja.')));
+        _osvezi();
+      }
     } on Exception catch (e) {
       poruke.showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -57,98 +101,200 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
   @override
   Widget build(BuildContext context) {
     final t = temaOd(context);
+    final dugmad = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Builder(
+            builder: (c) => KrugDugme(
+              key: const Key('dodaj-prijatelja'),
+              ikona: const Icon(Icons.person_add),
+              tekst: 'Dodaj',
+              glavno: true,
+              onTap: () => _dodaj(c),
+            ),
+          ),
+          const SizedBox(width: 22),
+          KrugDugme(
+            key: const Key('nedavni-igraci'),
+            ikona: const Icon(Icons.history),
+            tekst: 'Nedavni',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NedavniEkran())),
+          ),
+          const SizedBox(width: 22),
+          KrugDugme(
+            key: const Key('dueli'),
+            ikona: const Text('⚔️'),
+            tekst: 'Dueli',
+            broj: _dueli,
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DueliEkran()));
+              _ucitajSporedno();
+            },
+          ),
+        ],
+      ),
+    );
     return KvizEkran(
       tema: t,
       naslov: 'Prijatelji',
-      body: FutureBuilder(
-        future: _lista,
-        builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text('${snap.error}'));
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final lista = snap.data!;
-          final dodaj = Builder(
-            builder: (c) => TextButton.icon(
-              onPressed: () => _dodaj(c),
-              icon: const Icon(Icons.person_add),
-              label: const Text('Dodaj prijatelja (pošalji link)'),
-            ),
-          );
-          final nedavni = TextButton.icon(
-            key: const Key('nedavni-igraci'),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NedavniEkran())),
-            icon: const Icon(Icons.history),
-            label: const Text('Nedavni igrači iz brze igre'),
-          );
-          final dueli = TextButton.icon(
-            key: const Key('dueli'),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DueliEkran())),
-            icon: const Text('⚔️'),
-            label: const Text('Dueli'),
-          );
-          if (lista.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+      body: Column(
+        children: [
+          dugmad,
+          for (final z in _zahtevi) _Zahtev(z: z, odgovori: (da) => _odgovori(z, da)),
+          Expanded(
+            child: FutureBuilder(
+              future: _lista,
+              builder: (context, snap) {
+                if (snap.hasError) return Center(child: Text('${snap.error}'));
+                if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                final lista = snap.data!;
+                if (lista.isEmpty) return const _PrazanKrug();
+                return Column(
                   children: [
-                    const Text(
-                      'Tvoj krug prijatelja je prazan. U njemu su svi sa kojima odigraš partiju i svi koji '
-                      'prihvate tvoj link (Viber, WhatsApp...). Samo njih možeš da zoveš odavde i samo njih '
-                      'vidiš na top listi.',
-                      textAlign: TextAlign.center,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: Text(
+                        'Označi koga zoveš u igru',
+                        textAlign: TextAlign.center,
+                        style: t.tekstStil(
+                          velicina: 13.5,
+                          tezina: FontWeight.w600,
+                          boja: t.tekst.withValues(alpha: .7),
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    dodaj,
-                    nedavni,
-                    dueli,
+                    Expanded(
+                      child: ListaPrijatelja(
+                        lista: lista,
+                        izabrani: _izabrani,
+                        promena: () => setState(() {}),
+                        meni: (p) async {
+                          if (await meniIgraca(context, p, prijatelj: true)) {
+                            _izabrani.remove(p['id']);
+                            _osvezi();
+                          }
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Opacity(
+                        opacity: _izabrani.isEmpty ? .55 : 1,
+                        child: TemaDugme(
+                          key: const Key('pozovi-u-igru'),
+                          glavno: true,
+                          visina: 56,
+                          poravnanje: MainAxisAlignment.center,
+                          onTap: _izabrani.isEmpty || _radim ? null : _pozovi,
+                          child: Text(
+                            _izabrani.isEmpty ? 'Pozovi u igru' : 'Pozovi u igru (${_izabrani.length})',
+                            style: t.naslov(velicina: 17, boja: t.naPrimarnoj),
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
-                ),
-              ),
-            );
-          }
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(
-                  'Izaberi koga zoveš. Dobiće obaveštenje i poziv na početnom ekranu.',
-                  textAlign: TextAlign.center,
-                  style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w500),
-                ),
-              ),
-              Wrap(alignment: WrapAlignment.center, children: [dodaj, nedavni, dueli]),
-              Expanded(
-                child: ListaPrijatelja(
-                  lista: lista,
-                  izabrani: _izabrani,
-                  promena: () => setState(() {}),
-                  meni: (p) async {
-                    if (await meniIgraca(context, p, prijatelj: true)) {
-                      _izabrani.remove(p['id']);
-                      _osvezi();
-                    }
-                  },
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: TemaDugme(
-                  glavno: true,
-                  poravnanje: MainAxisAlignment.center,
-                  onTap: _izabrani.isEmpty || _radim ? null : _pozovi,
-                  child: Text(_izabrani.isEmpty ? 'Izaberi prijatelje' : 'Nova igra i pozovi (${_izabrani.length})'),
-                ),
-              ),
-            ],
-          );
-        },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Spisak prijatelja sa kvačicama.
+/// Zahtev za prijateljstvo iz brze igre: avatar, nadimak, odbij / prihvati.
+class _Zahtev extends StatelessWidget {
+  const _Zahtev({required this.z, required this.odgovori});
+  final Map<String, dynamic> z;
+  final void Function(bool) odgovori;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(t.primarna.withValues(alpha: .14), t.povrsina2),
+        borderRadius: BorderRadius.circular(t.zaobljenje),
+        border: Border.all(color: t.primarna, width: 1.5),
+      ),
+      child: Row(
+        children: [
+          Text(z['avatar'] as String? ?? '', style: const TextStyle(fontSize: 28)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  z['ime'] as String? ?? 'Igrač',
+                  overflow: TextOverflow.ellipsis,
+                  style: t.naslov(velicina: 15, tezina: FontWeight.w800),
+                ),
+                Text(
+                  'želi da ti bude prijatelj',
+                  style: t.tekstStil(velicina: 12.5, tezina: FontWeight.w600, boja: t.tekst.withValues(alpha: .7)),
+                ),
+              ],
+            ),
+          ),
+          IconButton(tooltip: 'Odbij', icon: const Icon(Icons.close), onPressed: () => odgovori(false)),
+          IconButton.filled(
+            tooltip: 'Prihvati',
+            style: IconButton.styleFrom(backgroundColor: t.primarna, foregroundColor: t.naPrimarnoj),
+            icon: const Icon(Icons.check),
+            onPressed: () => odgovori(true),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Prazan krug prijatelja: kratko objašnjenje (dugme Dodaj je odmah iznad).
+class _PrazanKrug extends StatelessWidget {
+  const _PrazanKrug();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('🦊 🐼', style: TextStyle(fontSize: 44)),
+            const SizedBox(height: 12),
+            Text('Kviz je zabavniji u društvu!', textAlign: TextAlign.center, style: t.naslov(velicina: 18)),
+            const SizedBox(height: 8),
+            Text(
+              'Pošalji link preko dugmeta Dodaj. Ovde će biti i svi sa kojima odigraš partiju.',
+              textAlign: TextAlign.center,
+              style: t.tekstStil(velicina: 14, tezina: FontWeight.w600, boja: t.tekst.withValues(alpha: .75)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ime za prikaz: ime koje je samo emoji prikazuje se krupnije, da ne liči na sitnu sličicu.
+Widget imeIgraca(KvizTema t, String ime, {double velicina = 16}) => Text(
+  ime,
+  maxLines: 1,
+  overflow: TextOverflow.ellipsis,
+  style: t.naslov(velicina: imaSlovo(ime) ? velicina : velicina + 6, tezina: FontWeight.w800),
+);
+
+/// Spisak prijatelja kao kartice: dodir bilo gde na kartici označava prijatelja
+/// (zlatan okvir i kvačica), tri tačke otvaraju meni.
 class ListaPrijatelja extends StatelessWidget {
   const ListaPrijatelja({
     super.key,
@@ -172,32 +318,90 @@ class ListaPrijatelja extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = temaOd(context);
     final ponudi = lista.where((p) => !(vecTu?.contains(p['id']) ?? false)).toList();
+    final r = BorderRadius.circular(t.zaobljenje);
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       itemCount: ponudi.length,
       itemBuilder: (context, k) {
         final p = ponudi[k];
         final id = p['id'] as String;
         final n = p['partija'] as int? ?? 0;
-        return Row(
-          children: [
-            Expanded(
-              child: CheckboxListTile(
-                value: izabrani.contains(id),
-                onChanged: (da) {
-                  da == true ? izabrani.add(id) : izabrani.remove(id);
+        final iz = izabrani.contains(id);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Semantics(
+            checked: iz,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: r,
+                onTap: () {
+                  iz ? izabrani.remove(id) : izabrani.add(id);
                   promena();
                 },
-                secondary: Text(p['avatar'], style: const TextStyle(fontSize: 28)),
-                title: Text(p['ime']),
-                subtitle: Text(
-                  n > 0 ? 'Zajedno: ${partija(n)}' : 'Prijatelj preko linka',
-                  style: t.tekstStil(velicina: 12.5),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  constraints: const BoxConstraints(minHeight: 60),
+                  padding: EdgeInsets.fromLTRB(12, 6, meni == null ? 12 : 0, 6),
+                  decoration: BoxDecoration(
+                    borderRadius: r,
+                    color: iz ? Color.alphaBlend(t.primarna.withValues(alpha: .14), t.povrsina2) : t.povrsina2,
+                    border: Border.all(
+                      color: iz ? t.primarna : (t.ivica ?? t.tekst.withValues(alpha: .12)),
+                      width: iz ? 1.8 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 40,
+                        child: Text(
+                          p['avatar'] as String? ?? '',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 28),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            imeIgraca(t, p['ime'] as String? ?? ''),
+                            if (n > 0)
+                              Text(
+                                '${partija(n)} zajedno',
+                                style: t.tekstStil(
+                                  velicina: 12.5,
+                                  tezina: FontWeight.w600,
+                                  boja: t.tekst.withValues(alpha: .65),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: iz ? t.primarna : null,
+                          border: Border.all(color: iz ? t.primarna : t.tekst.withValues(alpha: .35), width: 2),
+                        ),
+                        child: iz ? Icon(Icons.check, size: 17, color: t.naPrimarnoj) : null,
+                      ),
+                      if (meni != null)
+                        IconButton(
+                          tooltip: 'Više',
+                          icon: Icon(Icons.more_vert, color: t.tekst.withValues(alpha: .6)),
+                          onPressed: () => meni!(p),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-            if (meni != null) IconButton(tooltip: 'Više', icon: const Icon(Icons.more_vert), onPressed: () => meni!(p)),
-          ],
+          ),
         );
       },
     );
@@ -279,56 +483,41 @@ Future<bool> meniIgraca(
   final ime = igrac['ime'] as String? ?? 'Igrač';
   final izbor = await showModalBottomSheet<String>(
     context: context,
-    builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: Text(igrac['avatar'] as String? ?? '', style: const TextStyle(fontSize: 28)),
-            title: Text(ime),
-            // Međusobni skor: partije u kojima ste oboje igrali.
-            subtitle: prijatelj
-                ? FutureBuilder(
-                    future: Api.i.medjusobno(id),
-                    builder: (_, snap) {
-                      final m = snap.data;
-                      if (m == null) return const Text(' ');
-                      final n = m['partija'] as int? ?? 0;
-                      if (n == 0) return const Text('Još niste igrali zajedno.');
-                      return Text('Zajedno ${partija(n)} · pobede: ti ${m['ja']}, $ime ${m['on']}');
-                    },
-                  )
-                : null,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (c) {
+      final t = temaOd(c);
+      final crveno = t.svetla ? const Color(0xFFC62828) : const Color(0xFFFF7B74);
+      Widget akcija(IconData ikona, String tekst, String vrednost, {bool opasno = false}) => ListTile(
+        leading: Icon(ikona, color: opasno ? crveno : t.tekst.withValues(alpha: .8)),
+        title: Text(tekst, style: t.tekstStil(velicina: 16, boja: opasno ? crveno : null)),
+        onTap: () => Navigator.pop(c, vrednost),
+      );
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(igrac['avatar'] as String? ?? '', style: const TextStyle(fontSize: 54)),
+              const SizedBox(height: 4),
+              imeIgraca(t, ime, velicina: 22),
+              // Međusobni skor: partije u kojima ste oboje igrali.
+              if (prijatelj)
+                FutureBuilder(
+                  future: Api.i.medjusobno(id),
+                  builder: (_, snap) => MedjusobniSkor(m: snap.data, ime: ime),
+                ),
+              const SizedBox(height: 8),
+              if (zahtevIzSobe != null) akcija(Icons.person_add, 'Pošalji zahtev za prijateljstvo', 'zahtev'),
+              if (prijatelj) akcija(Icons.person_remove, 'Ukloni iz prijatelja', 'ukloni'),
+              akcija(Icons.block, 'Blokiraj', 'blokiraj', opasno: true),
+              akcija(Icons.flag, 'Prijavi igrača', 'prijavi', opasno: true),
+            ],
           ),
-          if (zahtevIzSobe != null)
-            ListTile(
-              leading: const Icon(Icons.person_add),
-              title: const Text('Pošalji zahtev za prijateljstvo'),
-              subtitle: const Text('Kad prihvati, videćete puna imena i bićete u istom krugu.'),
-              onTap: () => Navigator.pop(c, 'zahtev'),
-            ),
-          if (prijatelj)
-            ListTile(
-              leading: const Icon(Icons.person_remove),
-              title: const Text('Ukloni iz prijatelja'),
-              subtitle: const Text('Ne vidite se više na listama i ne možete da se zovete.'),
-              onTap: () => Navigator.pop(c, 'ukloni'),
-            ),
-          ListTile(
-            leading: const Icon(Icons.block),
-            title: const Text('Blokiraj'),
-            subtitle: const Text('Kao uklanjanje, a uz to ne može da uđe u tvoje sobe.'),
-            onTap: () => Navigator.pop(c, 'blokiraj'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.flag),
-            title: const Text('Prijavi igrača'),
-            subtitle: const Text('Uvredljivo ime ili ponašanje'),
-            onTap: () => Navigator.pop(c, 'prijavi'),
-          ),
-        ],
-      ),
-    ),
+        ),
+      );
+    },
   );
   if (izbor == null || !context.mounted) return false;
   try {
@@ -354,7 +543,11 @@ Future<bool> meniIgraca(
       );
       if (razlog == null) return false;
       await Api.i.prijaviIgraca(id, razlog, '');
-      poruke.showSnackBar(const SnackBar(content: Text('Hvala, prijava je poslata (vidi Podešavanja → Moje prijave). Možeš i da ga blokiraš.')));
+      poruke.showSnackBar(
+        const SnackBar(
+          content: Text('Hvala, prijava je poslata (vidi Podešavanja → Moje prijave). Možeš i da ga blokiraš.'),
+        ),
+      );
       return false;
     }
     final blok = izbor == 'blokiraj';
@@ -550,6 +743,105 @@ class _NedavniEkranState extends State<NedavniEkran> {
           );
         },
       ),
+    );
+  }
+}
+
+/// Međusobni skor u meniju prijatelja: broj zajedničkih partija, pobede kao krupni brojevi i traka.
+class MedjusobniSkor extends StatelessWidget {
+  const MedjusobniSkor({super.key, required this.m, required this.ime});
+
+  /// Odgovor servera ({partija, ja, on}); null dok se učitava.
+  final Map<String, dynamic>? m;
+  final String ime;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    final slabo = t.tekst.withValues(alpha: .68);
+    final m = this.m;
+    if (m == null) return const SizedBox(height: 22);
+    final n = m['partija'] as int? ?? 0;
+    if (n == 0) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          'Još niste igrali zajedno',
+          style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w600, boja: slabo),
+        ),
+      );
+    }
+    final ja = m['ja'] as int? ?? 0, on = m['on'] as int? ?? 0;
+    final ukupno = ja + on;
+    Widget broj(int b, String ko, {bool moj = false}) => Column(
+      children: [
+        Text('$b', style: t.naslov(velicina: 30, boja: moj ? t.istaknut : t.tekst)),
+        Text(
+          ko,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: t.tekstStil(velicina: 12.5, boja: slabo),
+        ),
+      ],
+    );
+    return Column(
+      children: [
+        Text(
+          '${partija(n)} zajedno',
+          style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w600, boja: slabo),
+        ),
+        Container(
+          margin: const EdgeInsets.fromLTRB(8, 14, 8, 0),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+          decoration: BoxDecoration(
+            color: t.povrsina2,
+            borderRadius: BorderRadius.circular(t.zaobljenje + 2),
+            border: Border.all(color: t.ivica ?? t.tekst.withValues(alpha: .12)),
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(alignment: Alignment.centerLeft, child: broj(ja, 'Ti', moj: true)),
+                  ),
+                  Text(
+                    'POBEDE',
+                    style: t.tekstStil(velicina: 12, boja: slabo, tezina: FontWeight.w800).copyWith(letterSpacing: 1.5),
+                  ),
+                  Expanded(
+                    child: Align(alignment: Alignment.centerRight, child: broj(on, ime)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: SizedBox(
+                  height: 8,
+                  child: ukupno == 0
+                      ? ColoredBox(color: t.tekst.withValues(alpha: .15))
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (ja > 0)
+                              Expanded(
+                                flex: ja,
+                                child: ColoredBox(color: t.istaknut),
+                              ),
+                            if (on > 0)
+                              Expanded(
+                                flex: on,
+                                child: ColoredBox(color: t.tekst.withValues(alpha: .5)),
+                              ),
+                          ],
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
