@@ -1255,7 +1255,8 @@ class _PitanjeViewState extends State<PitanjeView> {
 
     final stil = t.tekstStil(velicina: 13, tezina: FontWeight.w700, boja: t.tekst.withValues(alpha: .85));
     final sledece = otkriveno
-        ? (((p['krajU'] as int) + ((widget.s['opcije'] as Map)['pauza'] as int? ?? 5) * 1000 - sad) / 1000).ceil()
+        // Server šalje stvarnu pauzu (duža kad pitanje ima opis); stariji server samo opciju.
+        ? (((p['krajU'] as int) + (p['pauza'] as int? ?? (widget.s['opcije'] as Map)['pauza'] as int? ?? 5) * 1000 - sad) / 1000).ceil()
         : 0;
     final odgovorilo = igraci.where((i) => i['uIgri'] == true && i['odgovorio'] == true).length;
     final igraju = igraci.where((i) => i['uIgri'] == true).length;
@@ -1373,6 +1374,8 @@ class _PitanjeViewState extends State<PitanjeView> {
         else
           for (var k = 0; k < opcije.length; k++)
             Padding(padding: const EdgeInsets.only(bottom: 10), child: odgovor(k)),
+        // Posle otkrivanja: kratak opis tačnog odgovora (isti kao u pregledu posle partije).
+        if (otkriveno && p['opis'] is String) OpisOtkrivanja(opis: p['opis'] as String),
         if (dzokeri && uIgri && !otkriveno)
           Padding(
             padding: const EdgeInsets.only(top: 6, bottom: 12),
@@ -2756,6 +2759,50 @@ class _NovaSoloState extends State<NovaSolo> {
             const CircularProgressIndicator(),
             const SizedBox(height: 16),
             Text('Pripremam pitanja…', style: t.tekstStil(velicina: 15, tezina: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kratak opis tačnog odgovora tokom pauze posle otkrivanja: blago uklizne odozdo.
+class OpisOtkrivanja extends StatelessWidget {
+  const OpisOtkrivanja({super.key, required this.opis});
+  final String opis;
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(opis),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOutCubic,
+      builder: (c, v, child) => Opacity(
+        opacity: v,
+        child: Transform.translate(offset: Offset(0, 12 * (1 - v)), child: child),
+      ),
+      child: Container(
+        key: const Key('opis-otkrivanja'),
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 2, bottom: 8),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: t.panel,
+          borderRadius: BorderRadius.circular(t.zaobljenje),
+          border: Border.all(color: t.tekst.withValues(alpha: .08)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.lightbulb_outline, size: 20, color: t.tekst.withValues(alpha: .65)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                opis,
+                style: t.tekstStil(velicina: 14, tezina: FontWeight.w500, boja: t.tekst.withValues(alpha: .9)),
+              ),
+            ),
           ],
         ),
       ),

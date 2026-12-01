@@ -2,6 +2,8 @@
 // WebSocket hibernacija: stanje je uvek u storage-u, ne samo u memoriji.
 import { DurableObject } from "cloudflare:workers";
 import {
+  opisPitanja,
+  DODATAK_ZA_OPIS,
   smeDalje,
   IZAZOV_OPCIJE,
   PODRAZUMEVANE_OPCIJE,
@@ -50,8 +52,13 @@ import { nadimak } from "./nadimci";
 import { verzijaAplikacije } from "./verzija";
 import { NAJVISE_NASUMICNA } from "./red";
 
-/** Pauza posle otkrivanja odgovora; starije sobe nemaju opciju pa važi 5 s. */
-const pauzaMs = (s: { opcije: { pauza?: number } }) => (s.opcije.pauza ?? 5) * 1000;
+/**
+ * Pauza posle otkrivanja odgovora (sekunde); starije sobe nemaju opciju pa važi 5 s.
+ * Kad pitanje ima kratak opis, pauza je duža za DODATAK_ZA_OPIS, da stigne da se pročita.
+ */
+const pauzaS = (s: Stanje) =>
+  (s.opcije.pauza ?? 5) + (opisPitanja(s.pitanja[s.trenutno]?.id) ? DODATAK_ZA_OPIS : 0);
+const pauzaMs = (s: Stanje) => pauzaS(s) * 1000;
 const ZIVOT_SOBE = 24 * 60 * 60 * 1000;
 const PROZIVKA = 60_000;
 const MAX_IGRACA = 30;
@@ -892,6 +899,9 @@ export class Soba extends DurableObject<Env> {
                         .map(([k, v]) => [k, v.izbor]),
                     ),
                     poeni: s.poslednjiPoeni,
+                    // Stvarna pauza do sledećeg pitanja (duža kad ima opisa) i sam opis.
+                    pauza: pauzaS(s),
+                    ...(opisPitanja(p.id) ? { opis: opisPitanja(p.id) } : {}),
                   }
                 : {}),
             }
