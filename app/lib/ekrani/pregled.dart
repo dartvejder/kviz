@@ -135,6 +135,29 @@ class _PitanjeKartica extends StatelessWidget {
                   ],
                 ),
               ),
+            if (p['opis'] is String)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 6, bottom: 4, right: 8),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                decoration: BoxDecoration(
+                  color: t.tekst.withValues(alpha: .06),
+                  borderRadius: BorderRadius.circular(t.zaobljenje),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.lightbulb_outline, size: 18, color: slabo),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        p['opis'] as String,
+                        style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w500, boja: t.tekst.withValues(alpha: .85)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (stranice.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4, bottom: 4, right: 8),
