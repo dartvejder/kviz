@@ -60,6 +60,7 @@ class _PitanjeKartica extends StatelessWidget {
     final igrao = odgovori.containsKey(ja);
     final tacnoIh = odgovori.values.where((v) => v == tacan).length;
     final slabo = t.tekst.withValues(alpha: .7);
+    final stranice = ((p['vikipedija'] as List?) ?? const []).cast<String>();
     final status = !igrao
         ? null
         : moj == null
@@ -85,13 +86,14 @@ class _PitanjeKartica extends StatelessWidget {
                     style: t.tekstStil(velicina: 13, tezina: FontWeight.w700, boja: status?.$2 ?? slabo),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Pročitaj više',
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.menu_book_outlined, size: 20, color: slabo),
-                  onPressed: () =>
-                      launchUrl(vikipedija(p['tekst'] as String, opcije[tacan]), mode: LaunchMode.externalApplication),
-                ),
+                if (stranice.isEmpty)
+                  IconButton(
+                    tooltip: 'Pročitaj više',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.menu_book_outlined, size: 20, color: slabo),
+                    onPressed: () =>
+                        launchUrl(vikipedija(p['tekst'] as String, opcije[tacan]), mode: LaunchMode.externalApplication),
+                  ),
                 IconButton(
                   tooltip: 'Prijavi loše pitanje',
                   visualDensity: VisualDensity.compact,
@@ -133,6 +135,24 @@ class _PitanjeKartica extends StatelessWidget {
                   ],
                 ),
               ),
+            if (stranice.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 4, right: 8),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final s in stranice)
+                      ActionChip(
+                        avatar: Icon(Icons.menu_book_outlined, size: 16, color: slabo),
+                        label: Text(latinica(s), style: t.tekstStil(velicina: 13, tezina: FontWeight.w600)),
+                        tooltip: 'Pročitaj na Vikipediji',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => launchUrl(stranicaVikipedije(s), mode: LaunchMode.externalApplication),
+                      ),
+                  ],
+                ),
+              ),
             if (odgovori.length > 1)
               Text(
                 'Tačno odgovorilo: $tacnoIh od ${odgovori.length}',
@@ -150,6 +170,37 @@ class _PitanjeKartica extends StatelessWidget {
 Uri vikipedija(String pitanje, String odgovor) {
   final recima = RegExp(r'\p{L}{3,}', unicode: true).hasMatch(odgovor);
   return Uri.https('sr.wikipedia.org', '/w/index.php', {'search': recima ? odgovor : pitanje, 'variant': 'sr-el'});
+}
+
+/// Proverena stranica na Vikipediji na srpskom, latinicom.
+Uri stranicaVikipedije(String naslov) => Uri.https('sr.wikipedia.org', '/sr-el/${naslov.replaceAll(' ', '_')}');
+
+const _cirilica = {
+  'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'ђ': 'đ', 'е': 'e', 'ж': 'ž', 'з': 'z', 'и': 'i',
+  'ј': 'j', 'к': 'k', 'л': 'l', 'љ': 'lj', 'м': 'm', 'н': 'n', 'њ': 'nj', 'о': 'o', 'п': 'p', 'р': 'r',
+  'с': 's', 'т': 't', 'ћ': 'ć', 'у': 'u', 'ф': 'f', 'х': 'h', 'ц': 'c', 'ч': 'č', 'џ': 'dž', 'ш': 'š',
+};
+
+/// Naslov sa Vikipedije (ćirilica) za prikaz latinicom.
+String latinica(String tekst) {
+  final b = StringBuffer();
+  final slova = tekst.runes.map(String.fromCharCode).toList();
+  for (var i = 0; i < slova.length; i++) {
+    final z = slova[i];
+    final malo = z.toLowerCase();
+    final l = _cirilica[malo];
+    if (l == null) {
+      b.write(z);
+    } else if (z == malo) {
+      b.write(l);
+    } else {
+      // Veliko Lj/Nj/Dž: sve velikim slovima samo ako je i sledeće slovo veliko.
+      final sledece = i + 1 < slova.length ? slova[i + 1] : '';
+      final svaVelika = sledece.isNotEmpty && sledece != sledece.toLowerCase();
+      b.write(svaVelika ? l.toUpperCase() : l[0].toUpperCase() + l.substring(1));
+    }
+  }
+  return b.toString();
 }
 
 const _razlozi = {

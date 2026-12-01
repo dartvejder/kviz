@@ -1,5 +1,9 @@
 // Čista logika igre, bez Cloudflare API-ja, da može da se testira.
 import { nadimak } from "./nadimci";
+import stranice from "../vikipedija.json";
+
+/** Stranice na Vikipediji po id-ju pitanja (vikipedija.json, pravi scripts/vikipedija-pregledac.js). */
+const vikipedija = stranice as Record<string, string[]>;
 
 export const BODOVI = { tacan: 3, najbrzi: 1, netacan: -1 } as const;
 
@@ -65,6 +69,8 @@ export interface PitanjePregleda {
   tacan: number;
   /** Izbor svakog igrača (null = bez odgovora). */
   odgovori: Record<string, number | null>;
+  /** Proverene stranice na sr.wikipedia (naslov kako stoji na Vikipediji), prva je glavna tema pitanja. */
+  vikipedija?: string[];
 }
 
 export interface Pitanje {
@@ -384,6 +390,7 @@ export function pregledPartije(s: Stanje): PitanjePregleda[] {
     opcije: p.opcije,
     tacan: p.tacan,
     odgovori: Object.fromEntries(igraju.map((i) => [i.id, s.istorija?.[i.id]?.[k] ?? null])),
+    ...(vikipedija[p.id] ? { vikipedija: vikipedija[p.id] } : {}),
   }));
 }
 
