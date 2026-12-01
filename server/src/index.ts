@@ -215,7 +215,7 @@ async function napraviIgraca(env: Env, ime: string, avatar: string, robot = fals
 
 async function novaSoba(
   env: Env,
-  init: { moderatorId: string; izazov?: string; opcije?: unknown; senka?: Senka; ponovi?: number[] },
+  init: { moderatorId: string; izazov?: string; opcije?: unknown; senka?: Senka; ponovi?: number[]; sam?: boolean },
 ): Promise<string | null> {
   for (let pokusaj = 0; pokusaj < 5; pokusaj++) {
     const kod = noviKod();
@@ -1277,12 +1277,12 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
     // { opcije }: npr. tema nedelje (jedna oblast); { ponovi }: pitanja koja nisam znao.
-    const telo = (await req.json().catch(() => ({}))) as { opcije?: unknown; ponovi?: unknown };
+    const telo = (await req.json().catch(() => ({}))) as { opcije?: unknown; ponovi?: unknown; sam?: unknown };
     const ponovi = Array.isArray(telo.ponovi)
       ? [...new Set(telo.ponovi.filter((x): x is number => Number.isInteger(x)))].slice(0, 15)
       : undefined;
     const opcije = telo.opcije && typeof telo.opcije === "object" ? telo.opcije : undefined;
-    const kod = await novaSoba(env, { moderatorId: ja.id, opcije, ponovi });
+    const kod = await novaSoba(env, { moderatorId: ja.id, opcije, ponovi, sam: telo.sam === true });
     if (kod) return json({ kod, link: `https://kviz.dartchat.trade/i/${kod}` }, 201);
     return greska("Pokušaj ponovo.", 503);
   }
