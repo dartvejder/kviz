@@ -657,3 +657,69 @@ Koja devojčica je pisala dnevnik krijući se u Amsterdamu?|Ana Frank|Sofi Šol|
 Koji nemački industrijalac je spasao preko 1.000 Jevreja?|Oskar Šindler|Albert Šper|Fridrih Krup|Klaus fon Štaufenberg
 Koji grad je trpeo opsadu od 872 dana u Drugom svetskom ratu?|Lenjingrad|Staljingrad|Moskva|Sevastopolj
 Kako se zvalo suđenje nacističkim vođama posle rata?|Nirnberški proces|Tokijski proces|Haški tribunal|Berlinski proces
+Koji rimski car rođen u Sirmijumu je ubijen jer je vojnike terao da sade vinograde?|Prob|Dioklecijan|Galerije|Aurelijan
+Koji vizantijski car je poginuo pri padu Carigrada 1453?|Konstantin XI Paleolog|Justinijan|Jovan VIII Paleolog|Aleksije Komnin
+Koji engleski kralj je poginuo u bici kod Hejstingsa 1066?|Harold II|Vilijam Osvajač|Edvard Ispovednik|Ričard Lavljeg Srca
+Koje dve kuće su se borile u Ratu ruža?|Jork i Lankaster|Tjudor i Stjuart|Burbon i Habzburg|Vindzor i Hanover
+Ko je bio prvi kralj iz dinastije Tjudor?|Henri VII|Henri VIII|Elizabeta I|Ričard III
+Koja zemlja je u Krimskom ratu bila uz Britaniju i Francusku protiv Rusije?|Osmansko carstvo|Austrija|Pruska|Švedska
+Kako se zvala bomba bačena na Nagasaki?|Debeljko (Fat Man)|Mališa (Little Boy)|Car-bomba|Trinity
+Kako se zvala bomba bačena na Hirošimu?|Mališa (Little Boy)|Debeljko (Fat Man)|Trinity|Enola Gej
+Kako se zvalo snabdevanje Zapadnog Berlina avionima 1948–1949?|Berlinski vazdušni most|Maršalov plan|Operacija Overlord|Gvozdena zavesa
+Ko je u Fultonu 1946. rekao da se preko Evrope spustila „gvozdena zavesa”?|Vinston Čerčil|Hari Truman|Josif Staljin|Šarl de Gol
+U kojoj bici 1395. je poginuo Kraljević Marko, kao turski vazal?|Na Rovinama|Na Kosovu|Na Marici|Kod Nikopolja
+Koji grčki istoričar je napisao istoriju Peloponeskog rata?|Tukidid|Herodot|Ksenofont|Plutarh
+Kako se zvao konj koga je car Kaligula navodno hteo da postavi za konzula?|Incitatus|Bukefal|Marengo|Pegaz
+Koji napad 793. se uzima kao početak vikinškog doba?|Napad na manastir Lindisfarn|Opsada Pariza|Osvajanje Dablina|Napad na Kijev
+Koji poljski kralj je 1683. odbranio Beč od Turaka?|Jan Sobjeski|Stefan Batori|Žigmund III|Vladislav Varnenčik
+Kako se zove ustanak srpskih dobrovoljaca 1788. pod Koča Anđelkovićem?|Kočina krajina|Prvi srpski ustanak|Seča knezova|Hadži-Prodanova buna
+Kako se zvao prvi ustav Kraljevine Srba, Hrvata i Slovenaca, donet 1921?|Vidovdanski|Sretenjski|Oktroisani|Septembarski
+Koja zemlja je 1974. izvela invaziju na severni deo Kipra?|Turska|Grčka|Velika Britanija|Egipat
+Koji papa je bio poreklom iz Poljske?|Jovan Pavle II|Benedikt XVI|Pije XII|Jovan XXIII
+Koji grad je bio prestonica Japana pre Tokija, više od hiljadu godina?|Kjoto|Osaka|Nara|Kamakura
+Kako se zvao period zatvaranja Japana od sveta (1639–1853)?|Sakoku|Meiđi|Šogunat|Edo
+Koji američki komodor je 1853. „otvorio” Japan dolaskom crnih brodova?|Metju Peri|Džordž Djui|Džon Pol Džons|Dejvid Faragat
+Koja kineska dinastija je sagradila najveći deo Kineskog zida kakav danas vidimo?|Ming|Ćin|Han|Tang
+Kako se zvao poslednji car Kine?|Pu Ji|Ćin Ši Huang|Kangsi|Mao Cedung
+Koji indijski vladar je posle krvave bitke prihvatio budizam i odrekao se nasilja?|Ašoka|Akbar|Šah Džahan|Babur
+Koji mogulski car je podigao Tadž Mahal?|Šah Džahan|Akbar|Babur|Aurangzeb
+Ko je bio vođa Inka koga je zarobio i pogubio Fransisko Pizaro?|Ataualpa|Montezuma|Pačakuti|Tupak Amaru
+Ko je predvodio oslobođenje većeg dela Južne Amerike od Španije?|Simon Bolivar|Če Gevara|Fidel Kastro|Emilijano Sapata
+Ko je bio prvi premijer nezavisne Indije?|Džavaharlal Nehru|Mahatma Gandi|Indira Gandi|Radživ Gandi
+Koje godine je Nelson Mandela izašao iz zatvora?|1990.|1985.|1994.|1980.
+Na kom ostrvu je Nelson Mandela proveo najveći deo zatvorskih godina?|Roben Ajlend|Alkatraz|Sveta Jelena|Goli otok
+Kako se zvao brod kojim su engleski hodočasnici stigli u Ameriku 1620?|Mejflauer|Santa Marija|Bigl|Endeavor
+Kako se zvao Kolumbov najveći brod na prvom putovanju?|Santa Marija|Ninja|Pinta|Viktorija
+Koji brod Magelanove ekspedicije je jedini oplovio svet i vratio se 1522?|Viktorija|Trinidad|Santa Marija|San Antonio
+Koji engleski kralj je potpisao Magna kartu?|Džon bez Zemlje|Ričard Lavlje Srce|Henri VIII|Edvard I
+Kako se zove vez dug 70 metara koji prikazuje normansko osvajanje Engleske?|Tapiserija iz Bajea|Lejdi i jednorog|Tapiserija iz Ruana|Gobelen iz Pariza
+Koji mir je 1648. završio Tridesetogodišnji rat?|Vestfalski mir|Karlovački mir|Utrehtski mir|Bečki mir
+Koji mir je 1699. posle Bečkog rata potpisan između Turske i Austrije?|Karlovački mir|Požarevački mir|Beogradski mir|Svištovski mir
+Koji mir je 1739. vratio Beograd Turcima?|Beogradski mir|Požarevački mir|Karlovački mir|Svištovski mir
+Koji mir je 1718. dao Beograd i severnu Srbiju Austriji?|Požarevački mir|Karlovački mir|Beogradski mir|Bukureštanski mir
+Koji austrijski general je 1789. zauzeo Beograd?|Ernst Gideon Laudon|Eugen Savojski|Radecki|Hadik
+U kom parku je ubijen knez Mihailo Obrenović?|U Košutnjaku|U Topčideru|Na Kalemegdanu|U Tašmajdanu
+Koja dinastija je došla na srpski presto posle Majskog prevrata 1903?|Karađorđevići|Obrenovići|Nemanjići|Petrovići
+Koji grad je Srbija dobila na Berlinskom kongresu 1878?|Niš|Skoplje|Novi Pazar|Vidin
+Koji front je probijen u septembru 1918. i oslobodio Srbiju?|Solunski front|Drinski front|Sremski front|Galipoljski front
+Na kom ostrvu se oporavljala srpska vojska posle povlačenja preko Albanije?|Krfu|Kritu|Malti|Rodosu
+Koje godine je potpisana Krfska deklaracija o stvaranju zajedničke države?|1917.|1916.|1918.|1915.
+Koji je datum demonstracija u Beogradu protiv pristupanja Trojnom paktu 1941?|27. mart|6. april|25. mart|1. maj
+Koji je bio prvi slobodni grad u okupiranoj Evropi u jesen 1941?|Užice|Kragujevac|Čačak|Valjevo
+U kom gradu u Srbiji su Nemci u oktobru 1941. streljali hiljade ljudi, uključujući đake?|Kragujevcu|Kraljevu|Nišu|Šapcu
+Kako se zvala operacija savezničkog izvlačenja pilota iz Srbije 1944?|Halijard|Overlord|Market Garden|Barbarosa
+U kom gradu je 1961. održana prva konferencija Pokreta nesvrstanih?|Beogradu|Kairu|Džakarti|Nju Delhiju
+Koje godine je bila Majska revolucija studenata u Parizu?|1968.|1967.|1970.|1972.
+Ko je bio vođa sindikata „Solidarnost” u Poljskoj?|Leh Valensa|Vojćeh Jaruzelski|Karol Vojtila|Tadeuš Mazovjecki
+Ko je ukinuo kmetstvo u Rusiji 1861?|Aleksandar II|Nikolaj I|Aleksandar III|Nikolaj II
+Kojom tehnikom je Petar Veliki terao plemiće na modernizaciju, uvodeći porez na šta?|Na bradu|Na šešire|Na prozore|Na konje
+Kako se zvala tajna policija u carskoj Rusiji pod Ivanom Groznim?|Opričnina|Čeka|Ohrana|NKVD
+Koliko je dana trajala Napoleonova vladavina posle bega sa Elbe?|Sto|Hiljadu|Trideset|Godinu
+U kojoj bici je Napoleon pobedio Austriju i Rusiju 1805, poznatoj kao bitka tri cara?|Kod Austerlica|Kod Vaterloa|Kod Lajpciga|Kod Borodina
+Koja bitka 1813. je poznata kao „Bitka naroda”?|Bitka kod Lajpciga|Bitka kod Vaterloa|Bitka kod Austerlica|Bitka kod Borodina
+Koji britanski admiral je poginuo u pobedi kod Trafalgara 1805?|Horacio Nelson|Vojvoda od Velingtona|Frensis Drejk|Džejms Kuk
+Ko je predvodio britansku vojsku kod Vaterloa?|Vojvoda od Velingtona|Horacio Nelson|Vinston Čerčil|Oliver Kromvel
+Koja kraljica je nazvana „Krvava Meri”?|Marija I Tjudor|Marija Stjuart|Elizabeta I|Ana Bolen
+Koji američki predsednik je kupio Luizijanu od Francuske?|Tomas Džeferson|Džordž Vašington|Džon Adams|Džejms Medison
+Kako se zvala pobuna kolonista 1773. kada je čaj bačen u more?|Bostonska čajanka|Bostonski masakr|Opijumski rat|Šejsova pobuna
+Ko je osnovao mongolsku dinastiju Juan u Kini?|Kublaj-kan|Džingis-kan|Tamerlan|Atila

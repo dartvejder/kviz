@@ -504,3 +504,52 @@ Koji pisac je pravim imenom Žan-Batist Poklen?|Molijer|Volter|Rasin|Stendal
 Koja književnica je pisala pod pseudonimom Žorž Sand?|Amandina Diden|Meri En Evans|Šarlota Bronte|Karen Bliksen
 Koja književnica je pisala pod pseudonimom Džordž Eliot?|Meri En Evans|Amandina Diden|Emili Bronte|Džejn Ostin
 Kojim pseudonimom se potpisivao pisac Aleksej Peškov?|Maksim Gorki|Anton Čehov|Andrej Beli|Aleksandar Grin
+Kojom rečenicom počinje roman „Mobi Dik”?|„Zovite me Išmael.”|„Bilo je to najbolje doba.”|„Sve srećne porodice liče jedna na drugu.”|„U početku beše reč.”
+Kako se zove dama Don Kihotovog srca?|Dulsineja|Dorotea|Lusinda|Marsela
+Kako se zove stariji brat Šerloka Holmsa?|Majkroft|Šerinford|Džon|Sebastijan
+Na kom vodopadu se Šerlok Holms bori sa profesorom Morijartijem?|Rajhenbahu|Nijagari|Viktorijinim vodopadima|Rajnskom vodopadu
+Kako se zove sluga Filijasa Foga u „Put oko sveta za 80 dana”?|Paspartu|Fiks|Planše|Petko
+Iz koje zemlje je bio Brem Stoker, pisac „Drakule”?|Irske|Engleske|Škotske|Rumunije
+Kako se zove advokat koji brani crnca u romanu „Ubiti pticu rugalicu”?|Atikus Finč|Bu Radli|Tom Robinson|Džem Finč
+Kako se zove glavni junak „Lovca u žitu”?|Holden Kolfild|Džej Getsbi|Holden Finč|Nik Karavej
+Kako se zove glavni junak Orvelovog romana „1984”?|Vinston Smit|Veliki Brat|O’Brajen|Emanuel Goldštajn
+Kako se zove svinja koja preuzme vlast na „Životinjskoj farmi”?|Napoleon|Snoubol|Skviler|Bokser
+Sa kog asteroida dolazi Mali princ?|B-612|B-52|X-15|A-380
+Kako se zvao Luis Kerol, pisac „Alise u zemlji čuda”, pravim imenom?|Čarls Dodžson|Čarls Darvin|Luis Stivenson|Edvard Lir
+Kako se Mark Tven zvao pravim imenom?|Semjuel Klemens|Henri Tomas|Vilijam Porter|Tom Sojer
+Kako se zove glavni junak Kamijevog romana „Stranac”?|Merso|Rije|Kalinjin|Sizif
+Kako se zove ponosni gospodin u koga se zaljubljuje Elizabet u „Ponosu i predrasudi”?|Darsi|Bingli|Vikam|Rodžester
+Kako se zove junak romana „Orkanski visovi”?|Hitklif|Rodžester|Darsi|Linton
+Ko u „Božanstvenoj komediji” vodi Dantea kroz raj?|Beatriče|Vergilije|Homer|Petrarka
+Kako se zove žena Otela u Šekspirovoj drami?|Desdemona|Ofelija|Kordelija|Porcija
+Koji roman Milorada Pavića je objavljen u „muškom” i „ženskom” primerku?|Hazarski rečnik|Predeo slikan čajem|Unutrašnja strana vetra|Zvezdani plašt
+Ko je napisao roman „Crveni petao leti prema nebu”?|Miodrag Bulatović|Mihailo Lalić|Branko Ćopić|Dobrica Ćosić
+Ko je napisao roman „Sitničarnica »Kod srećne ruke«”?|Goran Petrović|Milorad Pavić|Svetislav Basara|Vladimir Pištalo
+Tokom kog rata se odvija Hemingvejev roman „Za kim zvono zvoni”?|Španskog građanskog rata|Prvog svetskog rata|Drugog svetskog rata|Korejskog rata
+Koji norveški pisac je dobio Nobelovu nagradu za književnost 2023?|Jun Fose|Karl Uve Knausgor|Ju Nesbe|Knut Hamsun
+Koji ruski pisac je 1958. bio primoran da odbije Nobelovu nagradu?|Boris Pasternak|Aleksandar Solženjicin|Mihail Šolohov|Ivan Bunjin
+Kako se zove žena koja sa bratom Metjuom usvaja Anu iz Zelenih zabata?|Marila Katbert|Rejčel Lind|Dajana Beri|Džozefina Beri
+Na kom kanadskom ostrvu se odvija „Ana iz Zelenih zabata”?|Ostrvu Princa Edvarda|Vankuveru|Njufaundlendu|Ostrvu Baffin
+Kako se zove Pipin konj?|Mali Čika|Sivac|Bucko|Gospodin Nilson
+Kako se zove odbegli rob koji sa Hakom Finom plovi Misisipijem?|Džim|Tom|Džo|Sem
+Kako se zove franjevac-detektiv u „Imenu ruže”?|Vilijam od Baskervila|Adso od Melka|Horhe od Burgosa|Bernardo Gi
+Kako se zove Remarkov roman o ratnim veteranima posle Prvog svetskog rata, nastavak „Na zapadu ništa novo”?|Povratak|Tri ratna druga|Trijumfalna kapija|Iskra života
+Koja drama Antona Čehova se završava zvukom sekire koja seče drveće?|Višnjik|Galeb|Ujka Vanja|Tri sestre
+Kako se zove Tolstojeva junakinja koja se baca pod voz?|Ana Karenjina|Nataša Rostova|Sonja Marmeladova|Tatjana Larina
+Kako se zove kit kog lovi kapetan Ahab?|Mobi Dik|Moko Dik|Beli Džek|Levijatan
+Kako se zove pripovedač u romanu „Mobi Dik”?|Išmael|Ahab|Kvikeg|Starbak
+Kako se zove brod kapetana Ahaba?|Pekod|Nautilus|Hispanjola|Baunti
+Na kom brodu junaci plove u „Ostrvu s blagom”?|Hispanjola|Pekod|Nautilus|Pekvod
+Kako se zove jednonogi gusar u „Ostrvu s blagom”?|Long Džon Silver|Kapetan Kuka|Kapetan Flint|Bili Bons
+Kako se zove podmornica kapetana Nema?|Nautilus|Pekod|Hispanjola|Argo
+Koliko dana je Filijas Fog imao da obiđe svet?|80|60|100|40
+Kako se zove sluga Filijasa Foga?|Pasparu|Sančo Pansa|Petko|Planše
+Koliko krugova ima pakao u Danteovoj „Božanstvenoj komediji”?|Devet|Sedam|Dvanaest|Pet
+Koliko priča ima „Dekameron”?|Sto|Hiljadu|Deset|Pedeset
+Kako se zove Tom Sojerov drug, sin pijanice?|Hakelberi Fin|Džim|Beki Ečer|Sid
+Kako se zove ribar iz Hemingvejeve priče „Starac i more”?|Santjago|Manolin|Pedro|Huan
+Kako se zove Robinzonov pratilac na ostrvu?|Petko|Pasparu|Džim|Kvikeg
+Ko je napisao „Ajvenho”?|Volter Skot|Robert Luis Stivenson|Čarls Dikens|Aleksandar Dima
+Ko je napisao dramu „Vilhelm Tel”?|Fridrih Šiler|Johan Volfgang Gete|Hajnrih fon Klajst|Bertolt Breht
+Ko je napisao „Pigmalion”, po kome je nastala „Moja draga dama”?|Bernard Šo|Oskar Vajld|Noel Kauard|Vilijam Batler Jejts
+Ko je napisao „Besnilo”?|Borislav Pekić|Danilo Kiš|Milorad Pavić|Dobrica Ćosić

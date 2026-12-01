@@ -687,3 +687,42 @@ Kako se zove poznata kiša meteora u avgustu?|Perseidi|Leonidi|Geminidi|Orionidi
 Kako se zove kosmička jedinica za udaljenost Zemlja–Sunce?|Astronomska jedinica|Svetlosna godina|Parsek|Kiloparsek
 Šta meri svetlosna godina?|Udaljenost|Vreme|Brzinu|Sjaj
 Koliko je približno jedna svetlosna godina?|9,5 biliona km|1 milion km|150 miliona km|300.000 km
+Koji element ima hemijski simbol Sn?|Kalaj|Srebro|Sumpor|Silicijum
+Koji element ima hemijski simbol Sb?|Antimon|Stroncijum|Sumpor|Srebro
+Koji element je nazvan po Dmitriju Mendeljejevu?|Mendeljevijum|Nobelijum|Ajnštajnijum|Rutenijum
+Koji element je nazvan po Mariji i Pjeru Kiri?|Kirijum|Polonijum|Radijum|Francijum
+Koji element je nazvan po starom imenu Francuske (Galija)?|Galijum|Francijum|Germanijum|Polonijum
+Kako se zove jedinica za radioaktivnost?|Bekerel|Kiri|Sivert|Grej
+Ko je prvi izmerio brzinu svetlosti, posmatrajući Jupiterov mesec Io (1676)?|Ole Remer|Galileo Galilej|Isak Njutn|Kristijan Hajgens
+Koji je najveći mesec Plutona?|Haron|Titan|Triton|Ganimed
+Koji je najveći mesec Neptuna?|Triton|Titan|Haron|Io
+Kako se zove crvena džinovska zvezda na ramenu Oriona?|Betelgez|Rigel|Sirijus|Aldebaran
+Kako se zove najsjajnija zvezda u sazvežđu Orion?|Rigel|Betelgez|Sirijus|Vega
+Kako se zvala misija koja je prva spustila letelicu na kometu (2014)?|Rozeta|Vojadžer|Kasini|Džuno
+Koliko otprilike iznosi Ojlerov broj e?|2,718|3,142|1,618|1,414
+Koliko otprilike iznosi kvadratni koren iz 2?|1,414|1,732|1,618|2,236
+Koliko je 0! (faktorijel od nule)?|1|0|Nije definisano|Beskonačno
+Kako se zove trougao čije su sve tri strane različite?|Raznostranični|Jednakokraki|Jednakostranični|Pravougli
+Kako se zove ugao veći od 90°, a manji od 180°?|Tup|Oštar|Prav|Opružen
+Koliko dijagonala ima šestougao?|9|6|12|8
+Kako se zove broj koji je jednak zbiru svojih delilaca, kao 6 = 1 + 2 + 3?|Savršen broj|Prost broj|Prijateljski broj|Kvadratni broj
+Kako se zove ploča na kojoj se Zemljina kora pomera, po teoriji tektonike?|Litosferna ploča|Kontinent|Omotač|Jezgro
+Kako se zove naprava za merenje vazdušnog pritiska?|Barometar|Termometar|Higrometar|Anemometar
+Kako se zove naprava za merenje brzine vetra?|Anemometar|Barometar|Higrometar|Seizmograf
+Kako se zove naprava za merenje vlažnosti vazduha?|Higrometar|Barometar|Anemometar|Altimetar
+Kako se zove eksperiment Ota fon Gerikea sa dve polulopte koje konji nisu mogli da razdvoje?|Magdeburške polulopte|Toričelijeva cev|Paskalova bure|Njutnovo klatno
+Kako se zove klatno koje pokazuje da se Zemlja okreće?|Fukoovo klatno|Njutnovo klatno|Galilejevo klatno|Hajgensovo klatno
+Šta tvrdi Arhimedov zakon?|Telo u tečnosti gubi težinu koliko teži istisnuta tečnost|Sila je masa puta ubrzanje|Svaka akcija ima reakciju|Energija se ne gubi
+Koji element ima najvišu tačku topljenja među metalima?|Volfram|Gvožđe|Titan|Platina
+Koji gas je drugi po zastupljenosti u Zemljinoj atmosferi?|Kiseonik|Azot|Argon|Ugljen-dioksid
+Koje je hemijsko ime sode bikarbone?|Natrijum-hidrogenkarbonat|Natrijum-hlorid|Kalcijum-karbonat|Natrijum-hidroksid
+Šta je suvi led?|Čvrst ugljen-dioksid|Zaleđen azot|Zaleđena voda bez vazduha|Zaleđen kiseonik
+Koja planeta ima najviše poznatih meseci?|Saturn|Jupiter|Uran|Neptun
+Kako se zove ogromna oluja na Jupiteru?|Velika crvena pega|Velika tamna pega|Oko Jupitera|Crveni vihor
+Kako se zove tačka orbite u kojoj je Zemlja najbliža Suncu?|Perihel|Afel|Perigej|Apogej
+Kako se zove obrazac grananja u prirodi koji se ponavlja na sve manjim razmerama?|Fraktal|Spirala|Mozaik|Simetrala
+Koliko iznosi zbir uglova u petouglu?|540°|360°|720°|450°
+Kako se zove geometrijsko telo sa šest kvadratnih strana?|Kocka|Kvadar|Piramida|Prizma
+Kako se zove pravilno telo sa četiri trougaone strane?|Tetraedar|Oktaedar|Kocka|Piramida sa kvadratnom osnovom
+Kako se zove skala za jačinu zemljotresa po oštećenjima koje izaziva?|Merkalijeva|Rihterova|Boforova|Mosova
+Koji je najčešći mineral u Zemljinoj kori?|Feldspat|Kvarc|Kalcit|Liskun
