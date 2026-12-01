@@ -172,6 +172,18 @@ describe("pregled posle partije", () => {
     expect(p[1].odgovori).toEqual({ a: 1, b: 0 });
     expect("c" in p[0].odgovori).toBe(false);
   });
+
+  it("dodaje proverene stranice sa Vikipedije kad ih pitanje ima", () => {
+    const s = novoStanje("ABCDEF", "a", 0);
+    s.igraci = [{ id: "a", ime: "A", avatar: "🦊", spreman: true, uIgri: true, poeni: 0, tacnih: 0 }];
+    s.pitanja = [
+      { id: 1, oblast: "Istorija", tekst: "Koje godine je počeo Prvi svetski rat?", opcije: ["1914.", "1912.", "1918.", "1939."], tacan: 0 },
+      { id: 99999999, oblast: "Sport", tekst: "P2", opcije: ["a", "b", "c", "d"], tacan: 0 },
+    ];
+    const p = pregledPartije(s);
+    expect(p[0].vikipedija).toEqual(["Први светски рат"]);
+    expect("vikipedija" in p[1]).toBe(false);
+  });
 });
 
 describe("niz dana izazova", () => {

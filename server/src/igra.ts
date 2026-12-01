@@ -2,7 +2,7 @@
 import { nadimak } from "./nadimci";
 import stranice from "../vikipedija.json";
 
-/** Stranice na Vikipediji po id-ju pitanja (vikipedija.json, pravi scripts/vikipedija.mjs). */
+/** Stranice na Vikipediji po id-ju pitanja (vikipedija.json, pravi scripts/vikipedija-pregledac.js). */
 const vikipedija = stranice as Record<string, string[]>;
 
 export const BODOVI = { tacan: 3, najbrzi: 1, netacan: -1 } as const;
