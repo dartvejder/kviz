@@ -292,6 +292,6 @@ describe("opis posle otkrivanja", () => {
     expect(opisPitanja(8315)).toMatch(/Marko Nikolić/);
     expect(opisPitanja(99999999)).toBeUndefined();
     expect(opisPitanja(undefined)).toBeUndefined();
-    expect(DODATAK_ZA_OPIS).toBe(3);
+    expect(DODATAK_ZA_OPIS).toBe(0);
   });
 });

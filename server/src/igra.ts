@@ -12,8 +12,8 @@ const opisi = kratkiOpisi as Record<string, string>;
 /** Kratak opis pitanja (ili undefined). Prikazuje se i posle otkrivanja odgovora u partiji. */
 export const opisPitanja = (id: number | undefined): string | undefined => (id == null ? undefined : opisi[id]);
 
-/** Pauza posle otkrivanja je za toliko duža kad pitanje ima opis, da stigne da se pročita. */
-export const DODATAK_ZA_OPIS = 3;
+/** Pauza posle otkrivanja je za toliko duža kad pitanje ima opis (vlasnik: 0, pauza ostaje 5 s). */
+export const DODATAK_ZA_OPIS = 0;
 
 export const BODOVI = { tacan: 3, najbrzi: 1, netacan: -1 } as const;
 
