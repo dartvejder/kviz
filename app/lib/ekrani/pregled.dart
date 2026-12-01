@@ -60,7 +60,9 @@ class _PitanjeKartica extends StatelessWidget {
     final igrao = odgovori.containsKey(ja);
     final tacnoIh = odgovori.values.where((v) => v == tacan).length;
     final slabo = t.tekst.withValues(alpha: .7);
-    final stranice = ((p['vikipedija'] as List?) ?? const []).cast<String>();
+    // Kratak opis ima prednost; bez njega idu stranice sa Vikipedije, a bez njih pretraga.
+    final opis = p['opis'] as String?;
+    final stranice = opis != null ? const <String>[] : ((p['vikipedija'] as List?) ?? const []).cast<String>();
     final status = !igrao
         ? null
         : moj == null
@@ -86,7 +88,7 @@ class _PitanjeKartica extends StatelessWidget {
                     style: t.tekstStil(velicina: 13, tezina: FontWeight.w700, boja: status?.$2 ?? slabo),
                   ),
                 ),
-                if (stranice.isEmpty)
+                if (opis == null && stranice.isEmpty)
                   IconButton(
                     tooltip: 'Pročitaj više',
                     visualDensity: VisualDensity.compact,
@@ -135,7 +137,7 @@ class _PitanjeKartica extends StatelessWidget {
                   ],
                 ),
               ),
-            if (p['opis'] is String)
+            if (opis != null)
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.only(top: 6, bottom: 4, right: 8),
@@ -151,7 +153,7 @@ class _PitanjeKartica extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        p['opis'] as String,
+                        opis,
                         style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w500, boja: t.tekst.withValues(alpha: .85)),
                       ),
                     ),
