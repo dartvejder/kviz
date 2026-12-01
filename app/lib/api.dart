@@ -498,6 +498,10 @@ class Api {
     return (r['lista'] as List).cast<Map<String, dynamic>>();
   }
 
+  /// Ko je sada u Kvizu: {prijatelji: [{id, ime, avatar}], ostali: [{avatar, nadimak}], skriveni: n}.
+  Future<Map<String, dynamic>> prisutni() async =>
+      _json(await http.get(Uri.parse('$server/api/prisutni'), headers: _zaglavlja).timeout(const Duration(seconds: 8)));
+
   Future<void> odustaniBrza() async {
     _json(await http.delete(Uri.parse('$server/api/brza'), headers: _zaglavlja));
   }
@@ -548,6 +552,13 @@ class Soba {
   int _pokusaj = 0;
   Map<String, dynamic>? poslednje;
 
+  /// Da li je veza sa sobom živa (stiglo je stanje posle poslednjeg povezivanja).
+  final povezan = ValueNotifier<bool>(true);
+
+  /// Odgovor (i džoker) poslat dok veze nije bilo: šalje se ponovo posle povezivanja ako je isto
+  /// pitanje još otvoreno. Ranije se takav odgovor tiho gubio i igrač je dobijao 0 poena.
+  final _naCekanju = <Map<String, dynamic>>[];
+
   /// Razlika sat servera − lokalni sat, da tajmer bude tačan.
   int pomakSata = 0;
 
@@ -575,6 +586,13 @@ class Soba {
         if (m['t'] == 'stanje') {
           pomakSata = (m['sad'] as int) - DateTime.now().millisecondsSinceEpoch;
           poslednje = m;
+          _stanjaPrimljeno++;
+          if (!povezan.value) {
+            povezan.value = true;
+            _posaljiNaCekanju(m);
+          } else if (m['faza'] != 'pitanje') {
+            _naCekanju.clear();
+          }
         }
         _stanja.add(m);
       },
@@ -586,6 +604,7 @@ class Soba {
 
   void _ponovo(WebSocketChannel k) {
     if (_zatvoreno) return;
+    povezan.value = false;
     final kod = k.closeCode;
     if (kod == 4000 || kod == 4001) {
       _stanja.add({'t': 'zatvoreno', 'kod': kod});
@@ -597,10 +616,74 @@ class Soba {
     });
   }
 
-  void posalji(Map<String, dynamic> m) => _kanal?.sink.add(jsonEncode(m));
+  /// Ako posle odgovora za nekoliko sekundi ne stigne nijedno stanje, veza je verovatno mrtva
+  /// (telefon je izgubio mrežu, a to još ne zna): povezuje se ponovo umesto da čeka.
+  Timer? _cuvar;
+  int _stanjaPrimljeno = 0;
+
+  void posalji(Map<String, dynamic> m) {
+    // Odgovor i džoker se pamte do sledećeg pitanja, za slučaj prekida veze.
+    if (m['t'] == 'odgovor' || m['t'] == 'dzoker') {
+      _naCekanju.removeWhere((x) => x['pitanje'] != m['pitanje']);
+      _naCekanju.add(m);
+      final pre = _stanjaPrimljeno;
+      _cuvar?.cancel();
+      if (_kanal != null) {
+        _cuvar = Timer(const Duration(seconds: 4), () {
+          if (!_zatvoreno && _stanjaPrimljeno == pre && povezan.value) povezSeOpet();
+        });
+      }
+    }
+    if (!povezan.value) return;
+    try {
+      _kanal?.sink.add(jsonEncode(m));
+    } catch (_) {
+      // Veza se upravo zatvara; odgovor ostaje na čekanju.
+    }
+  }
+
+  /// Napušta trenutnu vezu (možda mrtvu) i odmah otvara novu.
+  @visibleForTesting
+  void povezSeOpet() {
+    final stari = _kanal;
+    povezan.value = false;
+    _kanal = null;
+    try {
+      stari?.sink.close();
+    } catch (_) {}
+    _povezi();
+  }
+
+  /// Posle ponovnog povezivanja: pošalji odgovor (i džokere) koje server nije primio, ako je isto
+  /// pitanje još otvoreno. Server odbija duplikat, pa je bezbedno i kad je prvo slanje ipak stiglo.
+  void _posaljiNaCekanju(Map<String, dynamic> stanje) {
+    final zaSlanje = zaPonovnoSlanje(_naCekanju, stanje, ja.id);
+    _naCekanju
+      ..clear()
+      ..addAll(zaSlanje);
+    for (final m in zaSlanje) {
+      try {
+        _kanal?.sink.add(jsonEncode(m));
+      } catch (_) {}
+    }
+  }
+
+  /// Koje od poruka na čekanju treba poslati ponovo za ovo stanje sobe.
+  @visibleForTesting
+  static List<Map<String, dynamic>> zaPonovnoSlanje(
+    List<Map<String, dynamic>> naCekanju,
+    Map<String, dynamic> stanje,
+    String mojId,
+  ) {
+    final p = stanje['pitanje'] as Map<String, dynamic>?;
+    final ja = (stanje['igraci'] as List?)?.cast<Map<String, dynamic>>().where((i) => i['id'] == mojId).firstOrNull;
+    if (stanje['faza'] != 'pitanje' || p == null || ja?['odgovorio'] == true) return [];
+    return naCekanju.where((m) => m['pitanje'] == p['n']).toList();
+  }
 
   void zatvori() {
     _zatvoreno = true;
+    _cuvar?.cancel();
     _kanal?.sink.close();
     _stanja.close();
   }

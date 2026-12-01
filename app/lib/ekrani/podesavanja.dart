@@ -212,10 +212,10 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Igram i sa nepoznatima'),
+            title: const Text('Dostupan za brzu igru'),
             subtitle: const Text(
-              'Brza igra sa nepoznatima. Igra se pod nadimkom, pravo ime se ne vidi, '
-              'a prijatelji postajete tek kad oboje prihvatite zahtev.',
+              'Dok si na početnom ekranu, nepoznati te vide pod nadimkom i možeš da uskočiš kad neko traži partiju. '
+              'Pravo ime se ne vidi, a prijatelji postajete tek kad oboje prihvatite zahtev.',
             ),
             value: Nepoznati.i.ukljuceno,
             onChanged: (v) async {

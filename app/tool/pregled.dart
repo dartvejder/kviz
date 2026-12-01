@@ -11,6 +11,8 @@ import 'package:kviz/main.dart';
 import 'package:kviz/nepoznati.dart';
 import 'package:kviz/tema.dart';
 import 'package:kviz/tokom_igre.dart';
+import 'package:kviz/prisustvo.dart';
+import 'package:kviz/u_kvizu.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,7 +23,11 @@ Future<void> main() async {
     TokomIgre.i.dodaj(const Propusteno(tekst: 'Hrabri Lav je sada u tvom krugu prijatelja.', avatar: '🦁'));
     TokomIgre.i.dodaj(const Propusteno(tekst: 'Jelena te zove u sobu K4PR9T', kod: 'K4PR9T'));
   }
-  Api.i.nalog = Nalog(id: 'ja', token: 'x', ime: 'Marko', avatar: '🦊');
+  Api.i.nalog = Nalog(id: 'ja', token: 'x', ime: 'Marko', avatar: '🦊')..nadimak = 'Lukavi Ris';
+  if (q['u'] != null) {
+    Nepoznati.i.ukljuceno = q['dostupan'] != '0';
+    Prisustvo.i.broj.value = int.parse(q['u']!);
+  }
   runApp(
     TemaScope(
       builder: (c, t) => MaterialApp(
@@ -29,7 +35,7 @@ Future<void> main() async {
         theme: t.themeData(),
         home: switch (q['ekran']) {
           'pitanje' || 'otkriveno' || 'kraj' => _Igra(q['ekran']!),
-          'opcije' || 'brza' || 'trazenje' => _SaProzorom(q['ekran']!),
+          'opcije' || 'brza' || 'trazenje' || 'ko-je-tu' || 'trazi' => _SaProzorom(q['ekran']!),
           'kraj-sam' || 'kraj-duel' => _Igra(q['ekran']!),
           'duel-kartica' => Builder(
             builder: (c) => KvizEkran(
@@ -123,7 +129,7 @@ class _Igra extends StatelessWidget {
           'dzokeri': {'pola': q2['pola'] != '0'},
         },
         {'id': 'b', 'ime': 'Stefan', 'avatar': '🦉', 'poeni': 31, 'tacnih': 5, 'uIgri': true, 'odgovorio': true},
-        {'id': 'c', 'ime': 'Ana', 'avatar': '🐢', 'poeni': 22, 'tacnih': 4, 'uIgri': true},
+        {'id': 'c', 'ime': 'Ana', 'avatar': '🐢', 'poeni': 22, 'tacnih': 4, 'uIgri': true, 'povezan': q2['veza'] != '0'},
       ],
       'pitanje': {
         'n': 3,
@@ -145,7 +151,18 @@ class _Igra extends StatelessWidget {
       naslov: 'Soba K7QX2M',
       body: ekran == 'kraj'
           ? Kraj(s: s, soba: soba, moderator: true, solo: false)
-          : PitanjeView(s: s, soba: soba, sakriveno: const {}),
+          : Stack(
+              children: [
+                Positioned.fill(child: PitanjeView(s: s, soba: soba, sakriveno: const {})),
+                if (q2['ja_veza'] == '0')
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 14,
+                    child: VezaTraka(povezan: ValueNotifier(false), kasnjenje: Duration.zero),
+                  ),
+              ],
+            ),
     );
   }
 }
@@ -165,6 +182,32 @@ class _SaProzoromState extends State<_SaProzorom> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.ekran == 'brza') {
         izborBezProtivnika(context);
+        return;
+      }
+      if (widget.ekran == 'ko-je-tu') {
+        prikaziKoJeTu(
+          context,
+          ucitaj: () async => {
+            'prijatelji': [
+              {'id': 'f1', 'ime': 'Jelena', 'avatar': '🐼'},
+              {'id': 'f2', 'ime': 'Stefan', 'avatar': '🦉'},
+            ],
+            'ostali': [
+              {'avatar': '🦁', 'nadimak': 'Hrabri Lav'},
+              {'avatar': '🐬', 'nadimak': 'Veseli Delfin'},
+            ],
+            'skriveni': 1,
+          },
+          onPozovi: (_) {},
+          onBrza: () {},
+        );
+        return;
+      }
+      if (widget.ekran == 'trazi') {
+        nekoTrazi(
+          context,
+          Trazenje(k: 'x', avatar: '🦁', nadimak: 'Hrabri Lav', istice: DateTime.now().add(const Duration(seconds: 11))),
+        );
         return;
       }
       if (widget.ekran == 'trazenje') {
@@ -203,7 +246,7 @@ class _SaProzoromState extends State<_SaProzorom> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.ekran == 'brza' || widget.ekran == 'trazenje') return const PocetnaEkran();
+    if (const ['brza', 'trazenje', 'ko-je-tu', 'trazi'].contains(widget.ekran)) return const PocetnaEkran();
     final t = temaOd(context);
     return KvizEkran(tema: t, naslov: 'Soba K7QX2M', body: const SizedBox());
   }
