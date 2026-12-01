@@ -13,7 +13,7 @@ import 'uredjaj.dart';
 /// Puni ga [ucitajOznakuVerzije] na startu.
 String oznakaVerzije = '';
 
-const server = String.fromEnvironment('KVIZ_SERVER', defaultValue: 'https://kviz.dartchat.trade');
+const server = String.fromEnvironment('KVIZ_SERVER', defaultValue: 'https://kviz.dartbyte.app');
 
 const avatari = [
   '🦊',

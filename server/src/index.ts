@@ -2,7 +2,7 @@
 import { KOD_REGEX, SLOT_REGEX, RAZLOZI_PRIJAVE, ZNACKE, noviKod, poeniBezBonusa, type Senka } from "./igra";
 import { minVerzija } from "./verzija";
 import { danas, nizDana, pocetakPerioda } from "./period";
-import { stranicaPozivnice, upitPoziva, wellKnown, type InfoPoziva } from "./pozivnica";
+import { domenZa, NOVI_DOMEN, pocetna, stranicaPozivnice, upitPoziva, wellKnown, type InfoPoziva } from "./pozivnica";
 import { PrijavaGreska, proveriIdToken, type PrijavaEnv, type Provajder } from "./prijava";
 import { spisakTema, tema } from "./teme";
 import { banka } from "./pitanja";
@@ -273,10 +273,17 @@ class Zabranjen extends Error {}
 async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
   const put = url.pathname;
+  const domen = domenZa(url.hostname);
+  const nov = url.hostname === NOVI_DOMEN;
+  // kviz.dartbyte.app ceo ide na Worker: početna i politika privatnosti (ostaje na GitHub Pages).
+  if (nov && req.method === "GET" && (put === "/" || put === "/index.html")) return pocetna(env.JAVNO === "1");
+  if (nov && (put === "/privacy" || put === "/privacy.html")) {
+    return Response.redirect("https://dartvejder.github.io/kviz/privacy.html", 302);
+  }
   const staticno =
     wellKnown(put) ??
     (req.method === "GET" && /^\/[ipd]\//.test(put)
-      ? stranicaPozivnice(put, url.search, await infoPoziva(env, put), env.JAVNO === "1")
+      ? stranicaPozivnice(put, url.search, await infoPoziva(env, put), env.JAVNO === "1", nov)
       : null);
   if (staticno) {
     // Ko otvori pozivnicu u pregledaču verovatno tek instalira igru: posle instalacije
@@ -294,7 +301,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const r = await env.DB.prepare("SELECT put, vreme FROM odlozeni WHERE ip = ?").bind(kljuc).first<{ put: string; vreme: number }>();
     if (!r || Date.now() - r.vreme > ODLOZENI_ROK) return json({ link: null });
     await env.DB.prepare("DELETE FROM odlozeni WHERE ip = ?").bind(kljuc).run();
-    return json({ link: `https://kviz.dartchat.trade${r.put}` });
+    return json({ link: `https://${domen}${r.put}` });
   }
 
   if (req.method === "OPTIONS") {
@@ -819,7 +826,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       r = await env.DB.prepare("SELECT kod FROM licni_linkovi WHERE igrac_id = ?").bind(ja.id).first<{ kod: string }>();
     }
     if (!r) return greska("Pokušaj ponovo.", 503);
-    return json({ kod: r.kod, link: `https://kviz.dartchat.trade/p/${r.kod}` });
+    return json({ kod: r.kod, link: `https://${domen}/p/${r.kod}` });
   }
 
   // Uklonjeni i blokirani: spisak, novo uklanjanje (blok = i ne ulazi u moje sobe), vraćanje.
@@ -1372,7 +1379,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       : undefined;
     const opcije = telo.opcije && typeof telo.opcije === "object" ? telo.opcije : undefined;
     const kod = await novaSoba(env, { moderatorId: ja.id, opcije, ponovi, sam: telo.sam === true });
-    if (kod) return json({ kod, link: `https://kviz.dartchat.trade/i/${kod}` }, 201);
+    if (kod) return json({ kod, link: `https://${domen}/i/${kod}` }, 201);
     return greska("Pokušaj ponovo.", 503);
   }
 

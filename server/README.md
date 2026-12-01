@@ -1,6 +1,6 @@
 # Kviz server
 
-Cloudflare Worker na `kviz.dartchat.trade/api/*` i `/ws/*`, jedan Durable
+Cloudflare Worker na `kviz.dartbyte.app` (ceo domen) i na starom `kviz.dartchat.trade/api/*` i `/ws/*`, jedan Durable
 Object (`Soba`) po sobi, D1 baza `kviz`.
 
 - `src/igra.ts` – bodovanje (+3 tačan, +2 najbrži tačan, −1 netačan), opcije, mešanje
@@ -44,7 +44,7 @@ npx wrangler dev
 ## Dart Chat
 
 Direktna veza sa Dart Chatom je ukinuta 2026-11-28. Stare putanje `/api/dartchat/*` vraćaju 410.
-Pozivnica je običan link `https://kviz.dartchat.trade/i/KOD` i deli se iz bilo koje aplikacije.
+Pozivnica je običan link `https://kviz.dartbyte.app/i/KOD` (stari `kviz.dartchat.trade` i dalje radi) i deli se iz bilo koje aplikacije.
 
 Postavljanje radi `.github/workflows/server.yml` na main grani (tajna
 `CLOUDFLARE_API_TOKEN`).

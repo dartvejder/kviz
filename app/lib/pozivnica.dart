@@ -4,10 +4,16 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 
-/// Kratak link za pozivnicu u sobu: https://kviz.dartchat.trade/i/KOD/S. [slot] je slovo onoga ko
+/// Domen linkova koje aplikacija deli (studio Dartbyte).
+const domenLinkova = 'kviz.dartbyte.app';
+
+/// Linkovi sa oba domena otvaraju aplikaciju; stari kviz.dartchat.trade dele starije verzije.
+bool _nasDomen(Uri uri) => uri.host == domenLinkova || uri.host == 'kviz.dartchat.trade';
+
+/// Kratak link za pozivnicu u sobu: https://kviz.dartbyte.app/i/KOD/S. [slot] je slovo onoga ko
 /// deli link u toj sobi: ko uđe preko njega, postaje mu prijatelj (bez slova: moderatoru).
 String linkPozivnice(String kod, {String? slot}) =>
-    'https://kviz.dartchat.trade/i/$kod${slot != null && _slot.hasMatch(slot) ? '/$slot' : ''}';
+    'https://$domenLinkova/i/$kod${slot != null && _slot.hasMatch(slot) ? '/$slot' : ''}';
 
 final _slot = RegExp(r'^[A-HJ-NP-Z2-9]$');
 
@@ -45,7 +51,7 @@ Future<void> podeliPozivnicu(BuildContext context, String kod, {String? slot}) =
 /// Link duela "Pobedi moj rezultat" (snimak partije [snimak]).
 String linkDuela(int snimak, {String? od, String? licni}) {
   final upit = {'od': ?od, 'l': ?licni};
-  return Uri.https('kviz.dartchat.trade', '/d/$snimak', upit.isEmpty ? null : upit).toString();
+  return Uri.https(domenLinkova, '/d/$snimak', upit.isEmpty ? null : upit).toString();
 }
 
 /// Deli duel: prijatelj igra ista pitanja i vidi moje odgovore uživo, ja dobijam push sa ishodom.
@@ -85,18 +91,18 @@ Future<void> podeliLicniLink(BuildContext context, String link) {
   );
 }
 
-/// Kod sobe iz linka https://kviz.dartchat.trade/i/KOD, ili null.
+/// Kod sobe iz linka https://kviz.dartbyte.app/i/KOD, ili null.
 String? kodIzLinka(Uri uri) {
-  if (uri.host != 'kviz.dartchat.trade') return null;
+  if (!_nasDomen(uri)) return null;
   final s = uri.pathSegments;
   if (s.length < 2 || s[0] != 'i') return null;
   final kod = s[1].toUpperCase();
   return RegExp(r'^[A-HJ-NP-Z2-9]{6}$').hasMatch(kod) ? kod : null;
 }
 
-/// Kod ličnog linka https://kviz.dartchat.trade/p/KOD, ili null.
+/// Kod ličnog linka https://kviz.dartbyte.app/p/KOD, ili null.
 String? licniIzLinka(Uri uri) {
-  if (uri.host != 'kviz.dartchat.trade') return null;
+  if (!_nasDomen(uri)) return null;
   final s = uri.pathSegments;
   if (s.length < 2 || s[0] != 'p') return null;
   final kod = s[1].toUpperCase();
@@ -124,7 +130,7 @@ Pozivnica? pozivnicaIzLinka(Uri uri) {
   final licni = licniIzLinka(uri);
   if (licni != null) return Pozivnica.licni(licni);
   final s = uri.pathSegments;
-  if (uri.host == 'kviz.dartchat.trade' && s.length >= 2 && s[0] == 'd') {
+  if (_nasDomen(uri) && s.length >= 2 && s[0] == 'd') {
     final id = int.tryParse(s[1]);
     if (id == null) return null;
     final l = uri.queryParameters['l']?.toUpperCase();

@@ -6,12 +6,17 @@ account_id = "1787c5e5402c2c9bb99cfc08b5d52df7"
 # Promenljive upisane u Cloudflare (npr. MIN_ANDROID, MIN_IOS) ostaju posle svakog postavljanja.
 keep_vars = true
 
-# kviz.dartchat.trade/api/* i /ws/* idu na Worker; ostalo služi Pages.
+# kviz.dartbyte.app (studio Dartbyte) ceo ide na Worker kao Custom Domain, dodat ručno u Cloudflare-u
+# (Workers > kviz-server > Settings > Domains & Routes). Namerno nije ovde: token za GitHub deploy
+# nema prava na zonu dartbyte.app, a wrangler ne dira Custom Domain koji nije u ovom spisku.
+# Stari kviz.dartchat.trade ostaje za postojeće verzije aplikacije: /api/*, /ws/*, linkovi i
+# .well-known idu na Worker, ostalo služi Pages.
 routes = [
   { pattern = "kviz.dartchat.trade/api/*", zone_name = "dartchat.trade" },
   { pattern = "kviz.dartchat.trade/ws/*", zone_name = "dartchat.trade" },
   { pattern = "kviz.dartchat.trade/i/*", zone_name = "dartchat.trade" },
   { pattern = "kviz.dartchat.trade/p/*", zone_name = "dartchat.trade" },
+  { pattern = "kviz.dartchat.trade/d/*", zone_name = "dartchat.trade" },
   { pattern = "kviz.dartchat.trade/.well-known/*", zone_name = "dartchat.trade" }
 ]
 
