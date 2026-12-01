@@ -38,6 +38,7 @@ Future<void> main() async {
   await Obavestenja.i.ucitaj();
   await Push.i.ucitaj();
   await Nepoznati.i.ucitaj();
+  await ucitajOznakuVerzije();
   runApp(const KvizApp());
 }
 

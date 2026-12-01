@@ -22,6 +22,16 @@ String? adresaZaAzuriranje(Map<String, dynamic> odgovor, String platforma, int b
   return build < min ? adresa : null;
 }
 
+/// Pamti platformu i build (npr. android-2115) za WebSocket adresu sobe.
+Future<void> ucitajOznakuVerzije() async {
+  if (!Platform.isAndroid && !Platform.isIOS) return;
+  try {
+    final info = await PackageInfo.fromPlatform();
+    final build = int.tryParse(info.buildNumber) ?? 0;
+    if (build > 0) oznakaVerzije = '${Platform.isAndroid ? 'android' : 'ios'}-$build';
+  } catch (_) {}
+}
+
 /// Pita server da li ovaj build sme da igra. Bez interneta ili na grešku pušta dalje.
 Future<String?> proveriVerziju() async {
   if (!Platform.isAndroid && !Platform.isIOS) return null;

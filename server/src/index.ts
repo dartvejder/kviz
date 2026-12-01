@@ -1470,6 +1470,8 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     zaglavlja.set("X-Igrac-Ime", encodeURIComponent(ja.ime));
     zaglavlja.set("X-Igrac-Avatar", encodeURIComponent(ja.avatar));
     if (ja.nadimak) zaglavlja.set("X-Igrac-Nadimak", encodeURIComponent(ja.nadimak));
+    // Verzija aplikacije (?v=android-2115) ide u rezultat partije, bez dodatnog upisa u bazu.
+    zaglavlja.set("X-Verzija", url.searchParams.get("v") ?? "");
     const soba = env.SOBA.get(env.SOBA.idFromName(kod));
     return soba.fetch(new Request("https://soba/ws", { headers: zaglavlja }));
   }

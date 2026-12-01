@@ -47,6 +47,7 @@ import { uRed, type Uspeh } from "./banka";
 import { nizDana } from "./period";
 import { pushIgracima } from "./push";
 import { nadimak } from "./nadimci";
+import { verzijaAplikacije } from "./verzija";
 import { NAJVISE_NASUMICNA } from "./red";
 
 /** Pauza posle otkrivanja odgovora; starije sobe nemaju opciju pa važi 5 s. */
@@ -277,6 +278,11 @@ export class Soba extends DurableObject<Env> {
         igrac.avatar = avatar;
         // Sobe od pre kratkih linkova.
         igrac.s ??= noviSlot(s.igraci);
+      }
+      const verzija = verzijaAplikacije(req.headers.get("X-Verzija"));
+      if (verzija) {
+        igrac.platforma = verzija.platforma;
+        igrac.build = verzija.build;
       }
       if (!s.moderatorId) s.moderatorId = id;
       if (s.opcije.timovi) rasporediUTimove(s.igraci);
@@ -667,13 +673,9 @@ export class Soba extends DurableObject<Env> {
         s.pitanja.length,
       ),
       ...igraju.map((i) =>
-        this.env.DB.prepare("INSERT INTO rezultati (igra_id, igrac_id, poeni, tacnih, kraj) VALUES (?, ?, ?, ?, ?)").bind(
-          igraId,
-          i.id,
-          i.poeni,
-          i.tacnih,
-          kraj,
-        ),
+        this.env.DB.prepare(
+          "INSERT INTO rezultati (igra_id, igrac_id, poeni, tacnih, kraj, platforma, build) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ).bind(igraId, i.id, i.poeni, i.tacnih, kraj, i.platforma ?? null, i.build ?? null),
       ),
       ...igraju.flatMap((i) =>
         Object.entries(i.poOblasti ?? {}).map(([oblast, [t, u]]) =>

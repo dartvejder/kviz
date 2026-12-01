@@ -46,6 +46,9 @@ export interface Igrac {
   /** Brza igra sa nepoznatima: nadimak sa liste, jedinstven u sobi (pravo ime se ne prikazuje). */
   nadimak?: string;
   avatar: string;
+  /** Platforma i build aplikacije (upisuje se uz rezultat partije; ne šalje se drugim igračima). */
+  platforma?: "android" | "ios";
+  build?: number;
   spreman: boolean;
   uIgri: boolean; // igra trenutnu partiju (kasnilci čekaju revanš)
   poeni: number;
