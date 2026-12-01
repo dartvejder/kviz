@@ -154,6 +154,13 @@ class _Igra extends StatelessWidget {
           : Stack(
               children: [
                 Positioned.fill(child: PitanjeView(s: s, soba: soba, sakriveno: const {})),
+                if (q2['trenutak'] == '1')
+                  const Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 24,
+                    child: Center(child: TrenutakTraka(tr: Trenutak('🧠', 'Jedini si znao!'))),
+                  ),
                 if (q2['ja_veza'] == '0')
                   Positioned(
                     left: 12,

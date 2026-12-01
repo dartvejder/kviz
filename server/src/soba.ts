@@ -33,6 +33,7 @@ import {
   type Igrac,
   type Stanje,
   porukaDuela,
+  NE_ZNAM,
   pauziraj,
   nastavi,
 } from "./igra";
@@ -60,6 +61,8 @@ interface Prikljucak {
 
 export class Soba extends DurableObject<Env> {
   private stanje: Stanje | null = null;
+  /** "Igraj sam": pitanja izabrana pri pravljenju sobe (samo u memoriji, za prvu partiju). */
+  private pripremljena: ReturnType<Soba["izaberiPitanja"]> | null = null;
   /** Poslednja reakcija po igraču (u memoriji), da se ne zatrpa soba. */
   private reakcije = new Map<string, number>();
 
@@ -151,7 +154,8 @@ export class Soba extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/init" && req.method === "POST") {
-      const { kod, moderatorId, izazov, opcije, nasumicna, senka, ponovi } = (await req.json()) as {
+      const { kod, moderatorId, izazov, opcije, nasumicna, senka, ponovi, sam } = (await req.json()) as {
+        sam?: boolean;
         kod: string;
         moderatorId: string;
         nasumicna?: boolean;
@@ -195,6 +199,14 @@ export class Soba extends DurableObject<Env> {
       await this.ctx.storage.put("oblasti", sveOblasti);
       // Opcije prethodne sobe ("Igraj ponovo"); moderator ih menja u čekaonici.
       if (opcije && !izazov && !nasumicna && !senka && !ponovi?.length) s.opcije = ispravneOpcije({ ...PODRAZUMEVANE_OPCIJE, ...opcije } as never, sveOblasti);
+      if (sam && !nasumicna && !senka) {
+        // "Igraj sam": pitanja se biraju već sada (dok se aplikacija povezuje), a partija kreće čim se poveže.
+        s.sam = true;
+        if (!izazov && !s.ponovi?.length) {
+          this.pripremljena = this.izaberiPitanja([moderatorId], s.opcije.oblasti, s.opcije.brojPitanja, s.opcije.tezina ?? "sve");
+          this.pripremljena.catch(() => (this.pripremljena = null));
+        }
+      }
       await this.sacuvaj(s);
       return new Response("ok");
     }
@@ -244,6 +256,11 @@ export class Soba extends DurableObject<Env> {
       par[1].serializeAttachment({ igracId: id } satisfies Prikljucak);
       // Igra sam: vratio se posle prekida veze, sat nastavlja.
       nastavi(s, Date.now());
+      // "Igraj sam": kreće odmah, bez čekaonice i bez posebne poruke "pokreni" iz aplikacije.
+      if (s.sam && id === s.moderatorId && s.faza === "cekaonica" && !s.pitanja.length) {
+        s.igraci.find((i) => i.id === id)!.spreman = true;
+        if (!(await this.pokreni(s))) s.faza = "cekaonica";
+      }
       await this.sacuvaj(s);
       this.posaljiSvima(s);
       return new Response(null, { status: 101, webSocket: par[0] });
@@ -348,7 +365,7 @@ export class Soba extends DurableObject<Env> {
         if (s.faza !== "pitanje" || !igrac.uIgri || igracId in s.odgovori) return;
         if (m.pitanje !== s.trenutno) return;
         const izbor = Number(m.izbor);
-        if (!Number.isInteger(izbor) || izbor < 0 || izbor > 3) return;
+        if (!Number.isInteger(izbor) || izbor < NE_ZNAM || izbor > 3) return;
         const sad = Date.now();
         if (sad > s.krajPitanja) return;
         s.odgovori[igracId] = { izbor, vreme: sad - s.pocetakPitanja };
@@ -485,7 +502,8 @@ export class Soba extends DurableObject<Env> {
       ? zadata.map((id) => banka.poId.get(id)).filter((z) => !!z).map((z) => uRed(z!))
       : s.izazov
       ? await this.pitanjaIzazova(s.izazov, brojPitanja)
-      : await this.izaberiPitanja(igraju.map((i) => i.id), oblasti, brojPitanja, s.opcije.tezina ?? "sve");
+      : await (this.uzmiPripremljena() ??
+          this.izaberiPitanja(igraju.map((i) => i.id), oblasti, brojPitanja, s.opcije.tezina ?? "sve"));
     if (pitanja.length < Math.min(s.ponovi ? 1 : 5, brojPitanja)) return false;
     delete s.sledeca;
     for (const i of s.igraci) {
@@ -534,6 +552,12 @@ export class Soba extends DurableObject<Env> {
     const r = await db.prepare("SELECT pitanja FROM izazov_pitanja WHERE dan = ?").bind(dan).first<{ pitanja: string }>();
     const ids = r ? (JSON.parse(r.pitanja) as number[]) : pitanja.map((p) => p.id);
     return ids.map((id) => banka.poId.get(id)).filter((z) => !!z).map((z) => uRed(z!));
+  }
+
+  private uzmiPripremljena() {
+    const p = this.pripremljena;
+    this.pripremljena = null;
+    return p;
   }
 
   private async izaberiPitanja(igraci: string[], oblasti: string[], broj: number, tezina: Tezina) {
@@ -819,7 +843,12 @@ export class Soba extends DurableObject<Env> {
               ...(otkriveno
                 ? {
                     tacan: p.tacan,
-                    odgovori: Object.fromEntries(Object.entries(s.odgovori).map(([k, v]) => [k, v.izbor])),
+                    // "Ne znam" se ne prikazuje kao izbor (isto kao bez odgovora).
+                    odgovori: Object.fromEntries(
+                      Object.entries(s.odgovori)
+                        .filter(([, v]) => v.izbor !== NE_ZNAM)
+                        .map(([k, v]) => [k, v.izbor]),
+                    ),
                     poeni: s.poslednjiPoeni,
                   }
                 : {}),

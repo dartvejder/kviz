@@ -748,6 +748,11 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   }
 
   Future<void> _novaIgra({bool solo = false}) async {
+    if (solo) {
+      // Ekran se otvara odmah; soba i pitanja se spremaju dok se on prikazuje.
+      await Navigator.of(context).push(NovaSolo.ruta());
+      return;
+    }
     setState(() => _radim = true);
     try {
       final kod = await Api.i.novaSoba();

@@ -219,12 +219,13 @@ class Api {
   }
 
   /// Nova soba. [opcije]: npr. tema nedelje (jedna oblast); [ponovi]: pitanja koja nisam znao.
-  Future<String> novaSoba({Map<String, dynamic>? opcije, List<int>? ponovi}) async {
+  /// [sam]: "Igraj sam" (server odmah bira pitanja i partija kreće čim se aplikacija poveže).
+  Future<String> novaSoba({Map<String, dynamic>? opcije, List<int>? ponovi, bool sam = false}) async {
     final r = _json(
       await http.post(
         Uri.parse('$server/api/sobe'),
         headers: _zaglavlja,
-        body: jsonEncode({'opcije': ?opcije, 'ponovi': ?ponovi}),
+        body: jsonEncode({'opcije': ?opcije, 'ponovi': ?ponovi, if (sam) 'sam': true}),
       ),
     );
     return r['kod'];

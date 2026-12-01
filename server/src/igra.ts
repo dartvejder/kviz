@@ -73,7 +73,11 @@ export interface Pitanje {
   tacan: number; // indeks tačne u opcije
 }
 
+/** "Ne znam": igrač preskače pitanje (0 poena, bez minusa), partija ne čeka na njega. */
+export const NE_ZNAM = -1;
+
 export interface Odgovor {
+  /** 0-3, ili NE_ZNAM. */
   izbor: number;
   vreme: number; // ms od početka pitanja
 }
@@ -113,6 +117,8 @@ export interface Stanje {
   startU?: number;
   /** Igra protiv senke: snimak partije drugog igrača (ista pitanja, njegovi odgovori i vremena). */
   senka?: Senka;
+  /** "Igraj sam" iz nove aplikacije: partija kreće čim se igrač poveže (bez čekaonice i dodatnog zahteva). */
+  sam?: boolean;
   /** Igra sam: aplikacija je u pozadini (poziv, druga aplikacija) od ovog trenutka; 0 = ne. */
   pauzaOd?: number;
 }
@@ -253,7 +259,9 @@ export function bodujPitanje(
   let najbrzi: string | null = null;
   let najbrzeVreme = Infinity;
   for (const [id, o] of Object.entries(odgovori)) {
-    if (o.izbor === tacan) {
+    if (o.izbor === NE_ZNAM) {
+      delta[id] = 0;
+    } else if (o.izbor === tacan) {
       delta[id] = BODOVI.tacan;
       if (o.vreme < najbrzeVreme) {
         najbrzeVreme = o.vreme;
@@ -352,7 +360,9 @@ export function zapamtiOdgovore(s: Stanje) {
   for (const i of s.igraci) {
     if (!i.uIgri) continue;
     const niz = (s.istorija[i.id] ??= []);
-    niz[s.trenutno] = s.odgovori[i.id]?.izbor ?? null;
+    // "Ne znam" se pamti kao bez odgovora (pregled, senka, "Ponovi šta nisi znao").
+    const izbor = s.odgovori[i.id]?.izbor;
+    niz[s.trenutno] = izbor === undefined || izbor === NE_ZNAM ? null : izbor;
     s.vremena ??= {};
     (s.vremena[i.id] ??= [])[s.trenutno] = s.odgovori[i.id]?.vreme ?? 0;
   }

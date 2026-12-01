@@ -248,10 +248,11 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
               Positioned(
                 left: 16,
                 right: 16,
-                top: 84,
+                // Dole, u praznom delu ispod "Sledeće pitanje": ne pokriva poene ni pitanje.
+                bottom: 24,
                 child: IgnorePointer(
                   child: Center(
-                    child: _TrenutakTraka(key: ValueKey(_trenutak!.$1), tr: _trenutak!.$2),
+                    child: TrenutakTraka(key: ValueKey(_trenutak!.$1), tr: _trenutak!.$2),
                   ),
                 ),
               ),
@@ -1216,6 +1217,26 @@ class _PitanjeViewState extends State<PitanjeView> {
               ],
             ),
           ),
+        // "Ne znam": preskače pitanje bez minusa (0 poena); partija ne čeka na mene.
+        if (mogu)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: TextButton.icon(
+              key: const Key('ne-znam'),
+              onPressed: () => _odgovori(-1, n),
+              style: TextButton.styleFrom(
+                foregroundColor: t.tekst.withValues(alpha: .85),
+                minimumSize: const Size.fromHeight(44),
+              ),
+              icon: const Icon(Icons.skip_next_rounded),
+              label: Text('Ne znam · dalje (0 poena)', style: t.tekstStil(velicina: 14, tezina: FontWeight.w700)),
+            ),
+          ),
+        if (!otkriveno && _mojIzbor == -1 && igraju <= 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('Preskočeno, 0 poena', textAlign: TextAlign.center, style: stil),
+          ),
         if (!otkriveno && _mojIzbor != null && igraju > 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -1942,8 +1963,8 @@ Trenutak? trenutakOtkrivanja(Map<String, dynamic> s, String ja) {
 }
 
 /// Poruka trenutka koja iskoči na vrhu ekrana i nestane.
-class _TrenutakTraka extends StatelessWidget {
-  const _TrenutakTraka({super.key, required this.tr});
+class TrenutakTraka extends StatelessWidget {
+  const TrenutakTraka({super.key, required this.tr});
   final Trenutak tr;
 
   @override
@@ -2456,6 +2477,69 @@ class _VezaTrakaState extends State<VezaTraka> {
                   ),
                 ),
               ),
+      ),
+    );
+  }
+}
+
+
+/// "Igraj sam": ekran se otvara odmah (sa "Pripremam pitanja…"), a soba se pravi u pozadini.
+/// Ranije se čekao odgovor servera na početnom ekranu, pa je dugme delovalo kao da ne radi.
+class NovaSolo extends StatefulWidget {
+  const NovaSolo({super.key, this.napravi});
+
+  /// Za testove: umesto servera.
+  final Future<String> Function()? napravi;
+
+  static Route<void> ruta() => MaterialPageRoute(builder: (_) => const NovaSolo());
+
+  @override
+  State<NovaSolo> createState() => _NovaSoloState();
+}
+
+class _NovaSoloState extends State<NovaSolo> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _napravi());
+  }
+
+  Future<void> _napravi() async {
+    final nav = Navigator.of(context);
+    final poruke = ScaffoldMessenger.of(context);
+    try {
+      final kod = await (widget.napravi ?? () => Api.i.novaSoba(sam: true))();
+      if (!mounted) return;
+      // Bez animacije prelaza: isti ekran, samo stižu pitanja.
+      nav.pushReplacement(
+        PageRouteBuilder<void>(
+          pageBuilder: (_, _, _) => IgraEkran(kod: kod, solo: true),
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+        ),
+      );
+    } on Exception catch (e) {
+      if (!mounted) return;
+      poruke.showSnackBar(SnackBar(content: Text('$e')));
+      nav.pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return KvizEkran(
+      tema: t,
+      naslov: 'Igraj sam',
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            Text('Pripremam pitanja…', style: t.tekstStil(velicina: 15, tezina: FontWeight.w700)),
+          ],
+        ),
       ),
     );
   }
