@@ -12,6 +12,15 @@ const OTISCI = [
   "40:41:AA:EE:36:72:60:96:4E:3C:6F:DA:42:1F:1B:39:19:C2:AB:8E:00:9A:81:BA:A1:9F:3B:F0:86:8D:F6:67", // naš ključ
 ];
 
+/** Stari domen: svaka verzija aplikacije ga otvara (Android App Links, iPhone Universal Links). */
+export const STARI_DOMEN = "kviz.dartchat.trade";
+/** Novi domen studija Dartbyte: linkovi koje nove verzije aplikacije dele. */
+export const NOVI_DOMEN = "kviz.dartbyte.app";
+
+/** Domen za linkove u odgovoru servera: isti onaj na koji je aplikacija poslala zahtev
+ *  (stare verzije aplikacije prepoznaju samo stari domen). */
+export const domenZa = (host: string) => (host === NOVI_DOMEN ? NOVI_DOMEN : STARI_DOMEN);
+
 const PLAY = `https://play.google.com/store/apps/details?id=${PAKET}`;
 // Dok je igra u testiranju: Play prijava za testere (samo za mejlove sa spiska) i javni TestFlight link.
 const PLAY_TESTERI = `https://play.google.com/apps/testing/${PAKET}`;
@@ -164,11 +173,17 @@ export function wellKnown(put: string): Response | null {
 }
 
 /** Stranica za onoga ko nema aplikaciju (ili ko otvori link u pregledaču). */
-export function stranicaPozivnice(put: string, upit = "", info: InfoPoziva = {}, javno = false): Response | null {
+export function stranicaPozivnice(
+  put: string,
+  upit = "",
+  info: InfoPoziva = {},
+  javno = false,
+  nov = false,
+): Response | null {
   const l = put.match(/^\/p\/([A-Za-z0-9]{8})\/?$/);
-  if (l) return licniLink(l[1].toUpperCase(), javno);
+  if (l) return licniLink(l[1].toUpperCase(), javno, nov);
   const d = put.match(/^\/d\/(\d{1,12})\/?$/);
-  if (d) return duelStrana(d[1], upitPoziva(upit), javno);
+  if (d) return duelStrana(d[1], upitPoziva(upit), javno, nov);
   const m = put.match(/^\/i\/([A-Za-z0-9]{6})(?:\/([A-Za-z0-9]))?\/?$/);
   if (!m) return null;
   const kod = m[1].toUpperCase();
@@ -185,7 +200,7 @@ export function stranicaPozivnice(put: string, upit = "", info: InfoPoziva = {},
     const dugme = akuzativ(ime) ? `Dodaj ${esc(akuzativ(ime)!)} za prijatelja` : "Dodaj za prijatelja";
     const dodaj = info.licniOd
       ? `<a class="dugme a" href="${intent(`/p/${info.licniOd}`)}">${dugme}</a>
-<a class="dugme i" href="https://kviz.dartchat.trade/p/${info.licniOd}">${dugme}</a>
+<a class="dugme i" href="https://${STARI_DOMEN}/p/${info.licniOd}">${dugme}</a>
 <p class="pod" style="font-size:13px">Otvara Kviz. Posle se zovete u igru jednim dodirom.</p>`
       : "";
     return strana({
@@ -211,14 +226,23 @@ ${instalacija(komeDativ(ime), javno, "Pa ponovo dodirni ovaj link.")}`,
 <p class="pod">Pitanja iz opšte kulture. Ko zna više?</p>
 ${cekaRed}
 <a class="dugme a" href="${intent(put2)}">Otvori Kviz</a>
+${iphoneOtvori(put2, nov)}
 ${instalacija(komeDativ(ime), javno, "Pa ponovo dodirni ovaj link: soba te čeka.")}
 <div class="kod a i">Ako se ništa ne otvori: u Kvizu „Uđi kodom” <b>${kod}</b></div>`,
   });
 }
 
-/** Android: otvori aplikaciju, a bez nje Google Play. */
+/** Android: otvori aplikaciju, a bez nje Google Play. Stari domen, jer ga otvara svaka verzija aplikacije. */
 const intent = (put: string) =>
-  `intent://kviz.dartchat.trade${put}#Intent;scheme=https;package=${PAKET};S.browser_fallback_url=${encodeURIComponent(PLAY)};end`;
+  `intent://${STARI_DOMEN}${put}#Intent;scheme=https;package=${PAKET};S.browser_fallback_url=${encodeURIComponent(PLAY)};end`;
+
+/**
+ * iPhone na novom domenu: starije verzije aplikacije ne znaju za kviz.dartbyte.app, a link na drugi
+ * domen (stari) otvara aplikaciju iz Safarija. Na starom domenu nema dugmeta (link na isti domen
+ * ne otvara aplikaciju).
+ */
+const iphoneOtvori = (put: string, nov: boolean) =>
+  nov ? `<a class="dugme i" href="https://${STARI_DOMEN}${put}">Otvori Kviz</a>` : "";
 
 /** Samo poznati parametri poziva (od, l), bezbedno za link u stranici. */
 export function upitPoziva(upit: string): string {
@@ -231,7 +255,7 @@ export function upitPoziva(upit: string): string {
 }
 
 /** Stranica ličnog linka "Dodaj me u Kviz" za onoga ko nema aplikaciju. */
-function licniLink(kod: string, javno: boolean): Response | null {
+function licniLink(kod: string, javno: boolean, nov: boolean): Response | null {
   if (!LICNI_REGEX.test(kod)) return null;
   return strana({
     naslov: "Dodaj me za prijatelja u Kvizu opšte kulture!",
@@ -240,13 +264,14 @@ function licniLink(kod: string, javno: boolean): Response | null {
 <h1>Postani mi prijatelj u Kvizu!</h1>
 <p class="pod">Zovemo se u igru jednim dodirom i takmičimo na top listi prijatelja.</p>
 <a class="dugme a" href="${intent(`/p/${kod}`)}">Otvori Kviz</a>
+${iphoneOtvori(`/p/${kod}`, nov)}
 ${instalacija("onome ko te zove", javno, "Pa ponovo dodirni ovaj link.")}
 <div class="kod a i">Ili u Kvizu „Uđi kodom” upiši <b>${kod}</b></div>`,
   });
 }
 
 /** Stranica duela "Pobedi moj rezultat" za onoga ko otvori link u pregledaču. */
-function duelStrana(id: string, dalje: string, javno: boolean): Response {
+function duelStrana(id: string, dalje: string, javno: boolean, nov: boolean): Response {
   return strana({
     naslov: "Pobedi moj rezultat u Kvizu opšte kulture! ⚔️",
     opis: "Ista pitanja, isto vreme. Videćeš moje odgovore uživo.",
@@ -254,6 +279,20 @@ function duelStrana(id: string, dalje: string, javno: boolean): Response {
 <h1>Izazvan si na duel!</h1>
 <p class="pod">Ista pitanja i isto vreme kao u mojoj partiji. Dok igraš, vidiš kad sam ja odgovorio.</p>
 <a class="dugme a" href="${intent(`/d/${id}${dalje}`)}">Otvori Kviz</a>
+${iphoneOtvori(`/d/${id}${dalje}`, nov)}
 ${instalacija("onome ko te zove", javno, "Pa ponovo dodirni ovaj link: duel te čeka.")}`,
+  });
+}
+
+/** Početna kviz.dartbyte.app: šta je Kviz i odakle se instalira. */
+export function pocetna(javno: boolean): Response {
+  return strana({
+    naslov: "Kviz opšte kulture",
+    opis: "Pitanja iz opšte kulture za društvo i prijatelje. Ko zna više?",
+    telo: `<div class="av">🧠</div>
+<h1>Kviz opšte kulture</h1>
+<p class="pod">Igraj sa prijateljima ili sa nepoznatima. Ko zna više?</p>
+${instalacija("prijatelju koji igra Kviz", javno, "Zatim otvori Kviz i igraj.")}
+<p class="pod" style="font-size:13px;margin-top:18px"><a href="/privacy" style="color:#FFD34D">Politika privatnosti</a> · Dartbyte</p>`,
   });
 }
