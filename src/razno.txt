@@ -516,3 +516,55 @@ Kako se zove dete koje je kršteno za kuma?|Kumče|Pastorče|Posinak|Sinovac
 Kako se zove dete supružnika iz prethodnog braka?|Pastorak (pastorka)|Kumče|Posinak|Unuk
 Kako se zove očeva nova žena za decu?|Maćeha|Svekrva|Tašta|Kuma
 Kako se zove majčin novi muž za decu?|Očuh|Tast|Svekar|Teča
+Kako se rimskim brojevima piše 2024?|MMXXIV|MMXIV|MMXXVI|MCMXXIV
+Kako se rimskim brojevima piše 1999?|MCMXCIX|MIM|MDCCCCXCIX|MCMIC
+Koliko strana ima dodekaedar?|12|10|20|8
+Koliko strana ima ikosaedar?|20|12|10|30
+Koliko komada ima „gros”, stara mera za brojanje?|144|100|120|1000
+Koliko inča ima jedna stopa?|12|10|3|36
+Koliko stopa ima jedan jard?|3|12|10|5
+Koliko litara otprilike ima američki galon?|3,79|4,55|2,5|5
+Šta znači oznaka ® pored imena proizvoda?|Registrovan zaštitni znak|Autorsko pravo|Recikliran proizvod|Rezervisano
+Šta znači oznaka ©?|Autorsko pravo|Registrovan znak|Certifikovan proizvod|Kopija
+Kako se zove znak „~”?|Tilda|Ampersand|Kapa|Zvezdica
+Kako se zove znak „§”?|Paragraf|Ampersand|Pasus|Tilda
+Na zastavi koje zemlje je puška AK-47?|Mozambika|Angole|Avganistana|Kenije
+Na zastavi kog dela Ujedinjenog Kraljevstva je crveni zmaj?|Velsa|Škotske|Severne Irske|Engleske
+Kako se zove valuta Vijetnama?|Dong|Bat|Rupija|Jen
+Koja zemlja je uvela evro 1. januara 2023?|Hrvatska|Bugarska|Rumunija|Mađarska
+Koja zemlja je uvela evro 1. januara 2026?|Bugarska|Rumunija|Češka|Mađarska
+Kako se Barbika zove punim imenom?|Barbara Milisent Roberts|Barbara Ana Smit|Barbara Kenedi|Barbara Džoj Braun
+Iz koje zemlje potiče igra „Ne ljuti se, čoveče”?|Nemačke|Engleske|Indije|Austrije
+Koliko igrača igra preferans?|3|2|4|5
+Kako se zovu muževi dve sestre međusobno?|Pašenozi|Šuraci|Deveri|Zetovi
+Kako se zove sin od brata?|Sinovac|Sestrić|Unuk|Bratučed
+Koja godišnjica braka je biserna?|30.|20.|40.|10.
+Koja godišnjica braka je rubinska?|40.|30.|45.|35.
+Kojom životinjom počinje kineski horoskop?|Pacovom|Zmajem|Bivolom|Tigrom
+Koja je komplementarna boja crvenoj?|Zelena|Plava|Žuta|Ljubičasta
+Šta se nalazi na štitu na grudima orla na grbu Srbije?|Krst sa četiri ocila|Lav|Kruna|Mač
+Koliko nula ima jedan bilion (po evropskom brojanju)?|12|9|6|15
+Koji dan u nedelji je dobio ime po broju pet?|Petak|Četvrtak|Subota|Sreda
+Odakle potiče naziv „subota”?|Od hebrejske reči šabat|Od broja šest|Od reči „sabrati”|Od latinskog „sub”
+Koje boje je polje u donjem desnom uglu šahovske table za belog?|Belo (svetlo)|Crno (tamno)|Zavisi od partije|Sivo
+Na kom polju počinje bela dama u šahu?|d1|e1|c1|f1
+Kako se zove pravilo kada pešak uzima pešaka koji je prošao pored njega za dva polja?|En pasan|Rokada|Gambit|Pat
+Koliko pločica sa slovima ima igra Skrabl (engleska verzija)?|100|80|120|144
+Koliko karata ima jedna boja u standardnom špilu?|13|12|14|10
+Koliko je kraljeva u špilu karata koji nemaju brkove?|Jedan, kralj herc|Nijedan|Dva|Svi
+Koja je najjača ruka u pokeru?|Rojal fleš|Poker|Fleš|Ful haus
+Koliko polja ima tabla za igru „Ne ljuti se, čoveče” na stazi oko table?|40|36|48|52
+Koliko kockica ima Rubikova kocka spolja (3×3×3)?|26|27|24|54
+Koliko listova papira ima jedan ris?|500|100|1.000|250
+Koliko je grama u jednoj unci (avoirdupois)?|Oko 28,35|Oko 31,1|Oko 50|Oko 14
+Koliko otprilike iznosi trojska unca, mera za zlato?|31,1 gram|28,35 grama|50 grama|100 grama
+Koliko je kilometara jedna nautička milja?|1,852|1,609|1,5|2
+Kako se zove brzina od jedne nautičke milje na sat?|Čvor|Mah|Lig|Knot-metar
+Šta znači kada se kaže da avion leti brzinom od Mah 2?|Dvostruko brže od zvuka|Dva puta brže od svetlosti|200 km na sat|Na visini od dva kilometra
+Koliki je ugao na kom se seku kazaljke sata u 3 sata?|90°|45°|180°|120°
+Koliko puta se kazaljke na satu preklope u toku 12 sati?|11|12|10|24
+Koja godina je prestupna?|2028.|2026.|2027.|2100.
+Kako se zove kalendar koji koristi Srpska pravoslavna crkva?|Julijanski|Gregorijanski|Hebrejski|Islamski
+Za koliko dana julijanski kalendar trenutno kasni za gregorijanskim?|13|12|14|10
+Koji papa je uveo gregorijanski kalendar 1582?|Grgur XIII|Jovan Pavle II|Pije IX|Lav X
+Koliko vremenskih zona ima Rusija?|11|9|7|13

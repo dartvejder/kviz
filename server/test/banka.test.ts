@@ -85,7 +85,10 @@ describe("prava banka (build/pitanja.json)", () => {
 
   it("dnevni izazov je isti kao raniji SQL u D1 (provereno na bazi 2026-11-29)", () => {
     const k = (dan: string) => Math.floor(seme(`pitanja-${dan}`)() * 1_000_000) + 1;
-    expect(banka.izazov(k("2026-11-28"), 10).map((p) => p.id)).toEqual([9200, 8646, 8092, 7538, 6984, 6430, 5876, 5322, 4768, 4214]);
-    expect(banka.izazov(k("2026-11-29"), 10).map((p) => p.id)).toEqual([1607, 1053, 499, 9176, 8622, 8068, 7514, 6960, 6406, 5852]);
+    // Provereno na banci od 2026-11-29 (id do 9466); kasnije dodata pitanja se izostavljaju.
+    // Izazov za dan se pri prvoj igri upisuje u izazov_pitanja, pa nova pitanja ne menjaju već odigran dan.
+    const novija = new Set(banka.zapisi.map((z) => z[0]).filter((id) => id > 9466));
+    expect(banka.izazov(k("2026-11-28"), 10, novija).map((p) => p.id)).toEqual([9200, 8646, 8092, 7538, 6984, 6430, 5876, 5322, 4768, 4214]);
+    expect(banka.izazov(k("2026-11-29"), 10, novija).map((p) => p.id)).toEqual([1607, 1053, 499, 9176, 8622, 8068, 7514, 6960, 6406, 5852]);
   });
 });

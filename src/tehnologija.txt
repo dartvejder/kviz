@@ -434,3 +434,84 @@ Koja aplikacija je osnovana 2009. u San Francisku i proslavila naručivanje prev
 Kako se zove mali, jeftini britanski računar veličine kartice, napravljen za učenje programiranja?|Raspberi Paj|Arduino|Komodor 64|ZX Spektrum
 Iz koje zemlje potiče razvojna ploča Arduino?|Italije|Nemačke|SAD|Japana
 Ko je 2007. predložio upotrebu heštega (#) na Tviteru?|Kris Mesina|Džek Dorsi|Ilon Mask|Mark Zakerberg
+Ko je izumeo sigurnosnu kočnicu za lift?|Elajša Otis|Tomas Edison|Džordž Vestinghaus|Nikola Tesla
+Ko je osmislio QWERTY raspored tastera na pisaćoj mašini?|Kristofer Šouls|Tomas Edison|Ilajdža Mekoj|Aleksandar Grejem Bel
+Koji proizvod je prvi skeniran bar-kodom u prodavnici, 1974?|Žvaka|Hleb|Mleko|Konzerva supe
+Šta je pisalo u prvom SMS-u, poslatom 1992?|Merry Christmas|Hello World|Happy New Year|Can you hear me
+Ko je poslao prvi tvit?|Džek Dorsi|Ilon Mask|Mark Zakerberg|Bil Gejts
+Ko je osnovao Jutjub?|Čad Harli, Stiv Čen i Džaved Karim|Lari Pejdž i Sergej Brin|Mark Zakerberg i Eduardo Saverin|Kevin Sistrom i Majk Kriger
+Ko je osnovao Instagram?|Kevin Sistrom i Majk Kriger|Mark Zakerberg|Džek Dorsi|Ivan Špigel
+Iz koje zemlje je proizvođač računara Asus?|Tajvana|Južne Koreje|Japana|Kine
+Kojim poslom se bavi Super Mario?|Vodoinstalater|Stolar|Kuvar|Poštar
+U kojoj seriji igara je glavna junakinja Lara Kroft?|Tomb Rejder|Rezident Ivl|Anšarted|Hitmen
+Kako se zove glavni junak igara „Legenda o Zeldi”?|Link|Zelda|Ganon|Mario
+Koje godine je izašao prvi Plejstejšn?|1994.|1990.|1998.|2000.
+Koja igra kompanije Atari iz 1972. simulira stoni tenis?|Pong|Tetris|Breakout|Space Invaders
+Koja igra je 2016. izvela ljude na ulice u lov na virtuelna stvorenja?|Pokemon Go|Angry Birds|Fortnite|Majnkraft
+Ko je tvorac igara „SimCity” i „The Sims”?|Vil Rajt|Sid Majer|Šigeru Mijamoto|Hideo Kodžima
+Ko je tvorac Super Marija i Zelde?|Šigeru Mijamoto|Hideo Kodžima|Satoši Tađiri|Toru Ivatani
+Šta znači skraćenica HDMI?|Multimedijalni interfejs visoke definicije|Brzi digitalni memorijski ulaz|Kućni digitalni medijski internet|Hibridni digitalni monitor
+U kojoj zemlji je razvijen format MP3?|Nemačkoj|SAD|Japanu|Holandiji
+Od koje engleske složenice potiče reč „bit”?|Binary digit|Basic item|Big integer|Byte item
+Koji francuski naučnik je u 17. veku napravio mehanički računar, paskalinu?|Blez Paskal|Rene Dekart|Pjer de Ferma|Antoan Lavoazje
+Koji izum iz 1804. je koristio bušene kartice za tkanje šara?|Žakarov razboj|Paskalina|Telegraf|Fonograf
+Ko je napravio mašinu sa bušenim karticama za popis stanovništva SAD 1890?|Herman Holerit|Čarls Bebidž|Tomas Edison|Džon fon Nojman
+Ko je dobio Nobelovu nagradu 2000. za pronalazak integrisanog kola?|Džek Kilbi|Robert Nojs|Gordon Mur|Vilijam Šokli
+Ko je izumeo klima-uređaj?|Vilis Kerijer|Persi Spenser|Tomas Edison|Džejms Dajson
+Ko je izumeo čičak-traku po uzoru na čičak koji se lepio za psa?|Žorž de Mestral|Rudolf Dizel|Levi Strauss|Elajša Otis
+Po kome je nazvan automobil Mercedes?|Po ćerki Emila Jelineka|Po ženi Karla Benca|Po kćeri Gotliba Dajmlera|Po španskoj kraljici
+Koja životinja je na znaku Ferarija?|Propeti konj|Bik|Lav|Orao
+Iz koje zemlje je automobilska marka Seat?|Španije|Italije|Portugalije|Meksika
+Koji je bio prvi masovno proizvođeni hibridni automobil, 1997?|Tojota Prijus|Honda Insajt|Tesla Roudster|Nisan Lif
+Koji avion je dobio nadimak „Džambo džet”?|Boing 747|Erbas A380|Konkord|Boing 737
+Ko je konstruisao prvi praktični helikopter, 1939?|Igor Sikorski|Orvil Rajt|Hjuz Hauard|Ferdinand fon Cepelin
+Kako se zvao cepelin koji je izgoreo 1937. u Nju Džersiju?|Hindenburg|Graf Cepelin|Titanik|Lusitanija
+Ko je napravio prvi komercijalno uspešan parobrod, 1807?|Robert Fulton|Džejms Vat|Džordž Stivenson|Samjuel Morze
+Koja niška fabrika je proizvodila televizore i drugu elektroniku u Jugoslaviji?|Elektronska industrija (EI)|Gorenje|Iskra|Rade Končar
+U kom gradu je fabrika kućnih aparata Gorenje?|Velenju|Ljubljani|Mariboru|Kranju
+Koja pančevačka fabrika je pravila lake avione?|Utva|Soko|Ikarus|Zmaj
+Kako se zove poznata kalifornijska kompanija za električne automobile čiji je najveći akcionar Ilon Mask?|Tesla|Rivijan|Lusid|Fisker
+Šta znači skraćenica LASER?|Pojačanje svetlosti stimulisanom emisijom zračenja|Svetlosni snop visoke energije|Linijski automatski senzor|Lagani svetlosni emiter
+Ko je napravio prvi laser, 1960?|Teodor Majman|Albert Ajnštajn|Čarls Tauns|Gordon Guld
+Ko je izumeo bezkesni usisivač sa ciklonom?|Džejms Dajson|Persi Spenser|Hubert Buth|Vilis Kerijer
+Kako se zove prvi uspešni pretraživač sa slikama, preteča Netskejpa (1993)?|Mozaik|Opera|Jahu|Links
+Koja kompanija pravi procesore Snapdragon za mobilne telefone?|Kvalkom|Intel|AMD|Nvidija
+Koja kompanija je napravila prvi Androidov telefon na tržištu, HTC Dream (2008)?|HTC|Samsung|Motorola|Nokija
+Kako se zove Eplov program za video-pozive?|FaceTime|Skype|Zoom|Duo
+Kako se zove Guglov pregledač interneta?|Hrom|Safari|Edž|Opera
+Kako se zove Majkrosoftov pregledač koji je zamenio Internet Eksplorer?|Edž|Hrom|Opera|Brejv
+Šta je „ekran plave smrti”?|Ekran sa greškom kada se Vindouz sruši|Ekran za zaključavanje telefona|Ekran za podešavanje BIOS-a|Kvar LCD monitora
+Koji kod se dobija kada veb-stranica nije pronađena?|404|200|500|301
+Šta radi taster F5 u pregledaču?|Osvežava stranicu|Zatvara prozor|Pravi snimak ekrana|Otvara pomoć
+Koji taster prečica Alt+F4 radi u Vindouzu?|Zatvara prozor|Kopira tekst|Pravi snimak ekrana|Zaključava računar
+Koji taster pravi snimak ekrana u Vindouzu?|Print Screen|Scroll Lock|Insert|Pause
+Kako se zove pametni zvučnik kompanije Amazon?|Eho|HomePod|Nest|Sonos
+Koja kompanija pravi Galaksi telefone?|Samsung|Huavej|Šaomi|LG
+Koji procesor je dao ime arhitekturi „x86”?|Intel 8086|Intel 4004|Pentium|Motorola 68000
+Koji operativni sistem je Majkrosoft isporučivao sa prvim IBM PC računarima?|MS-DOS|Windows 1.0|Unix|CP/M
+Kako se zvao Windows iz 2007. koji je dobio loše kritike?|Windows Vista|Windows XP|Windows 7|Windows ME
+Koji Windows je zamenio Windows 8.1?|Windows 10|Windows 9|Windows 11|Windows Vista
+Koji Apple računar iz 1998. je bio u šarenom providnom kućištu?|iMac G3|Macintosh|PowerBook|Mac Pro
+Koji Apple uređaj iz 2001. je obećavao „1.000 pesama u džepu”?|iPod|iPhone|iPad|Walkman
+Koje godine je predstavljen prvi iPad?|2010.|2007.|2012.|2008.
+Koje godine je Google predstavio Gmail, na Prvi april?|2004.|2000.|2007.|2010.
+Kako se zvao Guglov društveni servis ugašen 2019?|Google+|Orkut|Google Wave|Buzz
+Kako se zvao veliki pretraživač pre Gugla, popularan 1990-ih?|AltaVista|Bing|Yandex|Baidu
+Koji kineski pretraživač je najpopularniji u Kini?|Baidu|Yandex|Naver|AltaVista
+Koji pretraživač je najpopularniji u Rusiji?|Yandex|Baidu|Naver|Bing
+Kako se zove Majkrosoftov pretraživač?|Bing|Yandex|Edge|Cortana
+Kako se zvao Majkrosoftov veb-pregledač koji je zamenjen Edge-om?|Internet Explorer|Netscape|Opera|Mozaik
+Kako se zove Maskova kompanija za implantate u mozgu?|Neuralink|SpaceX|Starlink|Boring Company
+Kako se zove satelitska internet mreža kompanije SpaceX?|Starlink|OneWeb|Kuiper|Iridijum
+Kako se zove raketa kompanije SpaceX čiji se prvi stepen vraća i sleće?|Falkon 9|Saturn V|Arijana 5|Sojuz
+Kako se zove kineska svemirska stanica?|Tjangong|Mir|Skajlab|Salut
+Kako se zvala sovjetska svemirska stanica koja je radila od 1986. do 2001?|Mir|Salut|Skajlab|Tjangong
+Kako se zvala prva američka svemirska stanica, iz 1973?|Skajlab|Mir|Salut|Fridom
+Kako se zove Guglov operativni sistem za laptopove?|ChromeOS|Android|Fuchsia|Linux Mint
+Kako se zove Apple-ov operativni sistem za satove?|watchOS|iOS|tvOS|macOS
+Kako se zove Guglov pametni asistent?|Google Asistent|Siri|Aleksa|Kortana
+Kako se zove Samsungov glasovni asistent?|Biksbi|Siri|Kortana|Aleksa
+Kako se zove Samsungova serija telefona sa preklopnim ekranom?|Galaxy Z Fold|Galaxy Note|Galaxy S|Galaxy A
+Koji Samsungov telefon je povučen 2016. jer su mu se baterije zapalile?|Galaxy Note 7|Galaxy S7|Galaxy Fold|Galaxy S3
+Koji finski proizvođač je bio najveći proizvođač mobilnih telefona do 2011?|Nokia|Ericsson|Motorola|Siemens
+Koja kanadska kompanija je proizvodila telefone sa tastaturom, popularne kod poslovnih ljudi?|BlackBerry|Nokia|Palm|Ericsson

@@ -601,3 +601,44 @@ Koji vozač Formule 1 je bio prvak 2008. kao prvi crni vozač?|Luis Hamilton|Fer
 Koji španski vozač je osvojio titule F1 2005. i 2006?|Fernando Alonso|Karlos Sajnc|Pedro de la Rosa|Marko Galjardo
 Koji finski vozač je osvojio titulu F1 2007. sa Ferarijem?|Kimi Raikonen|Mika Hakinen|Valteri Botas|Keke Rosberg
 Koji nemački vozač je osvojio četiri uzastopne titule sa Red Bulom 2010–2013?|Sebastijan Fetel|Niko Rozberg|Mihael Šumaher|Nik Hajdfeld
+Kako se u golfu zove rezultat jedan udarac iznad para?|Boži|Birdi|Igl|Par
+Kako se u golfu zove rezultat dva udarca ispod para?|Igl|Birdi|Albatros|Kondor
+Ko je bio najbolji strelac Svetskog prvenstva 2022?|Kilijan Mbape|Lionel Mesi|Olivije Žiru|Hulijan Alvarez
+Ko je osvojio Zlatnu loptu 2025?|Usman Dembele|Lamin Jamal|Rodri|Kilijan Mbape
+Ko je osvojio Zlatnu loptu 2024?|Rodri|Vinisijus Žunior|Džud Belingem|Erling Haland
+Koji klub je osvojio Ligu šampiona 2025?|Pari Sen Žermen|Inter|Real Madrid|Barselona
+Ko je osvojio titulu prvaka Formule 1 2025?|Lando Noris|Maks Verstapen|Oskar Pjastri|Luis Hamilton
+Kakvu majicu nosi najbolji brdaš na Tur de Fransu?|Belu sa crvenim tačkama|Žutu|Zelenu|Belu
+Kakvu majicu nosi najbolji sprinter na Tur de Fransu?|Zelenu|Žutu|Belu|Roze
+Koje boje majicu nosi vodeći vozač trke Vuelta (Španija)?|Crvenu|Žutu|Roze|Zelenu
+Ko je osvojio Tur de Frans 2025?|Tadej Pogačar|Jonas Vingegor|Remko Evenepul|Primož Roglič
+Ko je postao svetski šampion u šahu krajem 2024?|Gukeš Domaraju|Magnus Karlsen|Ding Liren|Jan Nepomnjašči
+Ko je bio prvi zvanični svetski šampion u šahu?|Vilhelm Štajnic|Emanuel Lasker|Hoze Raul Kapablanka|Pol Morfi
+Kako se zove najviša titula u sumu?|Jokozuna|Ozeki|Sekivake|Komusubi
+U kom sportu postoje pozicije „libero” i „tehničar”?|Odbojka|Rukomet|Vaterpolo|Košarka
+Koja teniserka ima najviše grend slem titula u singlu?|Margaret Kort|Serena Vilijams|Štefi Graf|Martina Navratilova
+Ko je bio Đokovićev trener 2025?|Endi Mari|Boris Beker|Goran Ivanišević|Marjan Vajda
+Koja reprezentacija je osvojila Evrobasket 2025?|Nemačka|Srbija|Turska|Grčka
+Koju medalju je muška košarkaška reprezentacija Srbije osvojila na OI u Parizu 2024?|Bronzanu|Srebrnu|Zlatnu|Nijednu
+Za koji klub je Nikola Jokić igrao pre odlaska u NBA?|Mega Leks|Crvena zvezda|Partizan|Vršac
+Na kom mestu na draftu je Nikola Jokić izabran 2014?|41.|1.|15.|60.
+Ko je bio selektor srpske košarkaške reprezentacije na OI 2024?|Svetislav Pešić|Aleksandar Đorđević|Željko Obradović|Dušan Ivković
+Koje godine je Crvena zvezda osvojila Interkontinentalni kup u Tokiju?|1991.|1990.|1992.|1989.
+Koji fudbaler je dao dva gola za Crvenu zvezdu u Tokiju 1991?|Vladimir Jugović|Darko Pančev|Dejan Savićević|Siniša Mihajlović
+Koji srpski fudbaler je osvojio Ligu šampiona sa Mančester junajtedom 2008?|Nemanja Vidić|Branislav Ivanović|Nemanja Matić|Dejan Stanković
+Koji srpski fudbaler je osvojio Ligu šampiona sa Milanom 1994?|Dejan Savićević|Siniša Mihajlović|Vladimir Jugović|Dragan Stojković
+Koji srpski fudbaler je osvojio Ligu šampiona sa Juventusom 1996?|Vladimir Jugović|Dejan Savićević|Siniša Mihajlović|Dragan Stojković
+Kojim stilom se pliva prva deonica u mešovitoj štafeti?|Leđnim|Delfinom|Prsnim|Slobodnim
+Kojim redom se plivaju stilovi u pojedinačnoj mešovitoj trci?|Delfin, leđno, prsno, slobodno|Leđno, prsno, delfin, slobodno|Slobodno, delfin, leđno, prsno|Prsno, leđno, delfin, slobodno
+Koliko je široka fudbalska golovina između stativa?|7,32 metra|7 metara|8 metara|6,5 metara
+Koliko puta je Brazil osvojio Svetsko prvenstvo u fudbalu?|Pet|Četiri|Šest|Tri
+Koliko puta je Novak Đoković osvojio Australijan open?|Deset|Osam|Sedam|Dvanaest
+Koji je jedini grend slem turnir koji se igra na šljaci?|Rolan Garos|Vimbldon|US open|Australijan open
+Kako se zove trofej za pobednika Rolan Garosa među muškarcima?|Kup Musketara|Tanjir Venera Rouzvoter|Dejvis kup|Kup Hopman
+Koliko poena vredi „tačdaun” u američkom fudbalu?|Šest|Sedam|Tri|Dva
+Koliko rundi (inninga) ima bejzbol utakmica?|Devet|Sedam|Deset|Dvanaest
+Koliko je kuglica na bilijarskom stolu u igri „osmica”, ne računajući belu?|15|16|21|10
+Na kojoj stazi se vozi Velika nagrada Italije?|Monca|Imola|Mugelo|Monte Karlo
+Na kojoj stazi se vozi Velika nagrada Velike Britanije?|Silverston|Brends Hač|Donington|Monca
+Koji tim u Formuli 1 ima najviše titula konstruktora?|Ferari|Meklaren|Vilijams|Mercedes
+Koja srpska atletičarka je osvojila svetsko zlato u skoku u dalj u dvorani?|Ivana Vuleta (Španović)|Olivera Jevtić|Milica Gardašević|Biljana Petrović

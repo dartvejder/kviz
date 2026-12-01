@@ -488,3 +488,52 @@ Koja autohtona rasa konja potiče iz Srbije?|Domaći brdski konj|Lipicaner|Araps
 Koja autohtona pasmina psa potiče sa Šar planine?|Šarplaninac|Srpski gonič|Tornjak|Kraški ovčar
 Koja pasmina psa je „srpski trobojni gonič”?|Gonič|Ovčar|Hrt|Terijer
 Koji pas je bio prvi u svemiru u orbiti?|Lajka|Belka|Strelka|Rex
+Koja kopnena zmija ima najjači otrov?|Unutrašnji tajpan|Kraljevska kobra|Crna mamba|Čegrtuša
+Koji pingvin je najveći?|Carski pingvin|Kraljevski pingvin|Adeli pingvin|Magelanov pingvin
+Kako se zove mladunče kengura?|Džoi|Lane|Mladunac|Kit
+Koja biljka raste na granama drveća i ljubi se ispod nje za Božić u zapadnim zemljama?|Imela|Bršljan|Zelenika|Božikovina
+Odakle su lale stigle u Holandiju u 16. veku?|Iz Osmanskog carstva|Iz Kine|Iz Amerike|Iz Indije
+Kako se zove ludilo za lalama u Holandiji 1637, kada je jedna lukovica vredela kao kuća?|Lalomanija|Zlatna groznica|Južnomorski balon|Cvetna kriza
+Kako se zove naučnik koji proučava insekte?|Entomolog|Ornitolog|Mikolog|Ihtiolog
+Kako se zove naučnik koji proučava gljive?|Mikolog|Entomolog|Botaničar|Herpetolog
+Kako se zove naučnik koji proučava ribe?|Ihtiolog|Ornitolog|Mikolog|Herpetolog
+Kako se zove naučnik koji proučava gmizavce i vodozemce?|Herpetolog|Ihtiolog|Ornitolog|Entomolog
+Koja kopnena životinja je najbliži živi srodnik kitova?|Nilski konj|Slon|Morž|Tapir
+Koja velika mačka ne može potpuno da uvuče kandže?|Gepard|Lav|Tigar|Leopard
+Ko u čoporu lavova uglavnom lovi?|Lavice|Lavovi mužjaci|Mladunci|Najstariji lav
+Kako se zove kastrirani bik?|Vo|Junac|Tele|Ovan
+Kako dišu insekti?|Trahejama|Plućima|Škrgama|Kožom
+Koja riba može da proizvede električni udar do oko 600 volti?|Električna jegulja|Raža|Som|Piranja
+Kako se zove velika biljojeda životinja iz mora, zvana i „morska krava”?|Lamantin|Morž|Foka|Delfin
+Koja životinja ima dugačak spiralni zub nalik rogu jednoroga?|Narval|Morž|Orka|Sabljarka
+Koje dve životinje se nalaze na grbu Australije?|Kengur i emu|Koala i kengur|Emu i kivi|Kengur i dingo
+Šta su bodlje kaktusa?|Preobraženi listovi|Preobraženo korenje|Cvetovi|Semenke
+Kako se zove muški deo cveta koji proizvodi polen?|Prašnik|Tučak|Latica|Čašica
+Kako se zove ženski deo cveta?|Tučak|Prašnik|Latica|Peteljka
+Kako se zovu drveća koja zimi odbacuju lišće?|Listopadna|Zimzelena|Četinari|Sukulenti
+Zašto lišće u jesen menja boju?|Razgrađuje se zeleni hlorofil|Lišće se smrzne|Upija boju iz zemlje|Zbog kiše
+Šta pokazuju godovi na preseku stabla?|Starost drveta|Visinu drveta|Vrstu zemljišta|Količinu vode
+Kako se zove pojava kada neke životinje svetle u mraku, kao svici?|Bioluminiscencija|Fotosinteza|Fosforescencija|Fluorescencija
+Kako se zove pojava kada životinja izgleda kao opasna vrsta da bi se zaštitila?|Mimikrija|Kamuflaža|Hibernacija|Migracija
+Koja ptica pravi gnezdo od pljuvačke, koje se jede kao specijalitet u Aziji?|Salangana|Lastavica|Čiopa|Kolibri
+Koja životinja spava i do 20 sati dnevno, a sporo vari lišće?|Koala|Žirafa|Slon|Konj
+Koja životinja jedina od jelena ima rogove i kod mužjaka i kod ženke?|Irvas|Los|Srna|Jelen lopatar
+Kojom brzinom može da trči noj?|Oko 70 km/h|Oko 20 km/h|Oko 40 km/h|Oko 120 km/h
+Koje životinje su delfini po vrsti?|Kitovi zubani|Ribe|Kitovi usani|Perajari
+Kako se drugačije zove kit ubica?|Orka|Narval|Beluga|Ulješura
+Koji beli kit sa Arktika peva toliko da su ga zvali „morski kanarinac”?|Beluga|Narval|Orka|Grbavi kit
+Koja bolest drveta je uništila većinu bresta u Evropi u 20. veku?|Holandska bolest bresta|Rak kestena|Plamenjača|Pepelnica
+Koja vrsta orla je najveći orao koji gnezdi u Srbiji?|Orao belorepan|Suri orao|Orao zmijar|Kraljevski orao
+Koja životinja je najveći torbar na svetu?|Crveni kengur|Koala|Vombat|Tasmanijski đavo
+Koja australijska životinja pravi izmet u obliku kocke?|Vombat|Koala|Kengur|Kljunar
+Šta jede zmija kraljevska kobra pre svega?|Druge zmije|Insekte|Ribe|Voće
+Kojoj grupi životinja pripada krpelj?|Paukolikima|Insektima|Rakovima|Glistama
+Koje boje je koža polarnog medveda ispod krzna?|Crna|Bela|Ružičasta|Siva
+Koja riba je poznata po tome što mužjak nosi mladunce?|Morski konjic|Losos|Šaran|Ajkula
+Kako se zove australijski pas divljak?|Dingo|Kojot|Šakal|Hijena
+Koja žaba je jedna od najotrovnijih životinja na svetu?|Zlatna strelasta žaba|Krastava žaba|Gatalinka|Bikovska žaba
+Koliko otprilike godina može da živi džinovska kornjača sa Galapagosa?|Preko 100|30|50|20
+Šta jede gusenica svilene bube?|Lišće duda|Lišće hrasta|Travu|Lišće lipe
+Kako se zove biljka koja skuplja listiće kada je dodirneš?|Mimoza stidljiva|Venerina muholovka|Paprat|Tratinčica
+Koje drvo daje plodove od kojih se pravi čokolada?|Kakaovac|Kafa|Kokos|Rogač
+Od kog drveta se tradicionalno pravi hartija u Japanu (vaši)?|Od dudovca (kozo)|Od bambusa|Od bora|Od trešnje

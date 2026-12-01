@@ -681,3 +681,45 @@ Koji ples prati muziku iz „Grka Zorbe”?|Sirtaki|Buzuki|Hasapiko|Kalamatijano
 Koji grčki instrument je sličan mandolini?|Buzuki|Lira|Sitar|Saz
 Koji turski instrument sa dugim vratom je čest u narodnoj muzici?|Saz (baglama)|Buzuki|Ud|Kanun
 Koji instrument bez vratova sa kruškastim telom je predak lutnje u arapskoj muzici?|Ud|Saz|Buzuki|Kanun
+Iz kog dela Edvarda Griga potiče kompozicija „U dvorani planinskog kralja”?|Per Gint|Holbergova svita|Lirski komadi|Koncert za klavir
+Iz kog Hendlovog oratorijuma je čuveni hor „Aleluja”?|Mesija|Muzika na vodi|Juda Makabejac|Samson
+Koje Hendlovo delo je prvi put izvedeno 1717. na brodu na Temzi za kralja?|Muzika na vodi|Mesija|Muzika za kraljevski vatromet|Zadok sveštenik
+Koju operu je Pučini smestio u Japan?|Madam Baterflaj|Turandot|Toska|Boemi
+U kojoj Pučinijevoj operi je arija „Nessun dorma”?|Turandot|Toska|Boemi|Madam Baterflaj
+U kom gradu se održava festival Vagnerovih opera?|Bajrojtu|Salcburgu|Beču|Lajpcigu
+Koji balet Igora Stravinskog je 1913. izazvao skandal na premijeri u Parizu?|Posvećenje proleća|Žar-ptica|Petruška|Labudovo jezero
+Koji kompozitor je napisao svitu „Planete”?|Gustav Holst|Edvard Elgar|Ralf Von Vilijams|Bendžamin Britn
+Kojoj grupi instrumenata pripada saksofon, iako je od metala?|Drvenim duvačkim|Limenim duvačkim|Udaraljkama|Gudačkim
+Na kom instrumentu je bio čuven džez muzičar Džon Koltrejn?|Saksofonu|Trubi|Klaviru|Kontrabasu
+Koji džez saksofonista je imao nadimak Ptica (Bird)?|Čarli Parker|Džon Koltrejn|Soni Rolins|Stan Gec
+Kako se zove prvi album Bitlsa (1963)?|Please Please Me|Abbey Road|Help!|With the Beatles
+Kako se pravim imenom zvao Fredi Merkjuri?|Farouk Bulsara|Fredi Džonson|Faruk Hasan|Frederik Merser
+Gde je rođen Fredi Merkjuri?|Na Zanzibaru|U Londonu|U Mumbaju|U Kairu
+Kako se zvalo imanje Elvisa Preslija u Memfisu?|Grejslend|Neverlend|Montičelo|Sanset
+Kako se zvalo imanje Majkla Džeksona u Kaliforniji?|Neverlend|Grejslend|Pejsli Park|Malibu
+Kako se zove turneja Tejlor Svift (2023–2024) koja je postala najunosnija u istoriji?|The Eras Tour|Reputation|1989 World Tour|Fearless Tour
+Ko je pobedio na Evroviziji 2024?|Nemo|Lorin|Baby Lasagna|Joost Klein
+Ko je pobedio na Evroviziji 2025?|JJ|Nemo|Lorin|Kaarija
+Za koju zemlju je Selin Dion pobedila na Evroviziji 1988?|Švajcarsku|Kanadu|Francusku|Belgiju
+Koja grupa je osnovana u Nišu 1977, sa braćom Nenadom i Predragom Milosavljevićem?|Galija|Kerber|Smak|YU grupa
+Koja grupa su braća Dragi i Žika Jelić?|YU grupa|Smak|Galija|Riblja čorba
+Šta u muzici znači „staccato”?|Odsečno, kratko|Vezano|Postepeno glasnije|Veoma sporo
+Šta u muzici znači „legato”?|Vezano|Odsečno|Glasno|Sporo
+Šta u muzici znači „tutti”?|Svi zajedno|Samo solista|Tiho|Ponovi
+Kako se zove sastav od devet muzičara?|Nonet|Oktet|Septet|Decet
+Kako se zove najviši muški glas, sličan ženskom altu?|Kontratenor|Bariton|Bas|Tenor
+Kako se zove sprava koja otkucava tempo muzičaru?|Metronom|Taktirka|Kamerton|Diapazon
+Kako se zove viljuška koja daje ton A za štimovanje?|Kamerton (zvučna viljuška)|Metronom|Taktirka|Klavijatura
+Na koju frekvenciju se danas štimuje ton A?|440 Hz|432 Hz|400 Hz|500 Hz
+Kako se zove dugačka pastirska frula sa sedam rupa, iz Srbije i Makedonije?|Kaval|Dvojnice|Okarina|Gajde
+Kako se zove frula sa dve cevi, koja se svira istovremeno?|Dvojnice|Kaval|Gajde|Zurla
+Kako se zove narodni duvački instrument sa mehom od kozje kože?|Gajde|Zurla|Kaval|Okarina
+Kako se zove glasni duvački instrument koji se svira uz bubanj na svadbama na jugu Srbije?|Zurla|Gajde|Kaval|Truba
+Koji narodni žičani instrument sa dugim vratom se svira u Bosni i Sandžaku?|Šargija|Gusle|Tambura|Bas
+Kako se zove džez stil nastao u Nju Orleansu početkom 20. veka?|Diksilend|Bibop|Kul džez|Fri džez
+U kom gradu je studio „Sun Records”, gde je počeo Elvis?|Memfisu|Nešvilu|Detroitu|Čikagu
+Koji je nadimak Džonija Keša, po boji odeće?|Čovek u crnom|Kralj|Gazda|Kauboj
+Kako se zvao dobrotvorni koncert 1985. u Londonu i Filadelfiji?|Lajv ejd|Vudstok|Band Aid|Live 8
+Kako se zove pesma koju je Band Aid snimio 1984. za Etiopiju?|Do They Know It’s Christmas?|We Are the World|Heal the World|Imagine
+Koju dobrotvornu pesmu su 1985. napisali Majkl Džekson i Lajonel Riči?|We Are the World|Do They Know It’s Christmas?|Heal the World|Imagine
+Koja grupa je snimila album „Rumours” (1977)?|Flitvud Mek|Iglsi|Pink Flojd|ABBA
