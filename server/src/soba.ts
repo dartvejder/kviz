@@ -2,6 +2,7 @@
 // WebSocket hibernacija: stanje je uvek u storage-u, ne samo u memoriji.
 import { DurableObject } from "cloudflare:workers";
 import {
+  smeDalje,
   IZAZOV_OPCIJE,
   PODRAZUMEVANE_OPCIJE,
   REAKCIJE,
@@ -424,6 +425,12 @@ export class Soba extends DurableObject<Env> {
           i.uIgri = false;
         }
         break;
+      case "dalje": {
+        // "Dalje": igrač koji igra sam (sam, dnevni izazov, protiv senke) preskače pauzu posle otkrivanja.
+        if (!smeDalje(s, igrac, m.pitanje)) return;
+        await this.sledece(s);
+        break;
+      }
       case "izadji":
         s.igraci = s.igraci.filter((i) => i.id !== igracId);
         ws.close(1000, "izašao");
