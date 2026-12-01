@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../moje_sobe.dart';
 import '../pozivnica.dart';
+import '../prisustvo.dart';
 import '../tema.dart';
 import '../tokom_igre.dart';
 import '../push.dart';
@@ -160,6 +161,7 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
     // Gotova partija ne ostaje u "Tvoje sobe" na početnom ekranu.
     if (_s?['faza'] == 'kraj') MojeSobe.zaboravi(widget.kod);
     TokomIgre.i.uPartiji = false;
+    Prisustvo.i.uPartiji = false;
     WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _soba.zatvori();
@@ -228,6 +230,8 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
     final s = _s;
     // Dok traje pitanje ili otkrivanje, pozivi i obaveštenja ne iskaču preko igre.
     TokomIgre.i.uPartiji = s?['faza'] == 'pitanje' || s?['faza'] == 'otkriveno';
+    // Server zna da je igrač usred partije: pozivi prijatelja čekaju kraj.
+    Prisustvo.i.uPartiji = TokomIgre.i.uPartiji;
     Widget telo;
     if (_greska != null) {
       telo = Center(child: Text(_greska!));
@@ -276,9 +280,14 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
         if (!widget.solo && !widget.izazov)
           Builder(
             builder: (c) => IconButton(
-              tooltip: 'Pozovi prijatelje',
-              icon: const Icon(Icons.share),
-              onPressed: () => podeliPozivnicu(c, widget.kod, od: Api.i.nalog!.id),
+              tooltip: 'Pozovi',
+              icon: const Icon(Icons.person_add_alt_1),
+              onPressed: () => pozoviUSobu(
+                c,
+                widget.kod,
+                {for (final i in (_s?['igraci'] as List?) ?? const []) (i as Map)['id'] as String},
+                slot: mojSlot(_s),
+              ),
             ),
           ),
       ],
@@ -437,42 +446,16 @@ class Cekaonica extends StatelessWidget {
                 ),
               ] else ...[
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Builder(
-                        builder: (c) => FilledButton.icon(
-                          key: const Key('pozovi-prijatelje'),
-                          style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                          onPressed: () => podeliPozivnicu(c, s['kod'], od: Api.i.nalog!.id),
-                          icon: const Icon(Icons.share, size: 18),
-                          label: const Text('Pozovi'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 3,
-                      child: Builder(
-                        builder: (c) => OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44), padding: EdgeInsets.zero),
-                          onPressed: () => pozoviUSobu(c, s['kod'], {for (final i in igraci) i['id'] as String}),
-                          icon: const Icon(Icons.group_add, size: 18),
-                          label: const Text('Iz Kviza'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.outlined(
-                      tooltip: 'Kopiraj link',
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: linkPozivnice(s['kod'], od: Api.i.nalog!.id)));
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link je kopiran.')));
-                      },
-                      icon: const Icon(Icons.link),
-                    ),
-                  ],
+                // Jedno dugme: prijatelji iz Kviza (sa stanjem) i link za sve ostale.
+                Builder(
+                  builder: (c) => FilledButton.icon(
+                    key: const Key('pozovi-prijatelje'),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+                    onPressed: () =>
+                        pozoviUSobu(c, s['kod'], {for (final i in igraci) i['id'] as String}, slot: mojSlot(s)),
+                    icon: const Icon(Icons.person_add_alt_1, size: 20),
+                    label: const Text('Pozovi'),
+                  ),
                 ),
               ],
             ],
@@ -527,6 +510,12 @@ class Cekaonica extends StatelessWidget {
             ),
         ] else
           for (final i in igraci) _redIgraca(context, i),
+        // Prijatelji pozvani iz Kviza: šta je sa pozivom (nestaju kad uđu).
+        if (((s['pozvani'] as List?) ?? const []).isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text('Pozvani', style: t.naslov(velicina: 15, tezina: FontWeight.w700)),
+          for (final p in (s['pozvani'] as List).cast<Map<String, dynamic>>()) RedPozvanog(p: p),
+        ],
         const SizedBox(height: 10),
         // Brza igra i senka: nema moderatora, partija kreće sama.
         if (nasumicna)
@@ -632,6 +621,39 @@ class Cekaonica extends StatelessWidget {
       ),
       subtitle: Text(i['povezan'] == true ? 'u sobi' : 'nije tu'),
       trailing: Icon(spreman ? Icons.check_circle : Icons.hourglass_empty, color: spreman ? t.tacno : null),
+    );
+  }
+}
+
+/// Pozvani prijatelj u čekaonici: stigao mu je poziv, čeka kraj svoje partije, dobio je
+/// obaveštenje na telefon, ili je rekao "Ne sada".
+class RedPozvanog extends StatelessWidget {
+  const RedPozvanog({super.key, required this.p});
+  final Map<String, dynamic> p;
+
+  static const narandzasta = Color(0xFFF2A33A);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    final (opis, ikona, boja) = switch (p['stanje']) {
+      'ceka' => ('u partiji · poziv stiže čim završi', Icons.schedule, narandzasta),
+      'push' => ('nije u Kvizu · poslato obaveštenje', Icons.notifications_none, t.tekst.withValues(alpha: .7)),
+      'ne' => ('ne sada', Icons.close, t.netacno),
+      _ => ('poziv je stigao', Icons.mark_email_read_outlined, t.tacno),
+    };
+    return Opacity(
+      opacity: .8,
+      child: ListTile(
+        key: Key('pozvan-${p['id']}'),
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+        leading: Text(p['avatar'] as String? ?? '🙂', style: const TextStyle(fontSize: 26)),
+        title: Text(p['ime'] as String? ?? '', style: t.tekstStil(velicina: 15.5, tezina: FontWeight.w700)),
+        subtitle: Text(opis, style: t.tekstStil(velicina: 12.5, tezina: FontWeight.w600, boja: boja)),
+        trailing: Icon(ikona, color: boja),
+      ),
     );
   }
 }

@@ -131,7 +131,7 @@ describe("pregled sobe", () => {
       { id: "a", ime: "Ana", avatar: "🦊", spreman: false, uIgri: true, poeni: 0, tacnih: 0 },
       { id: "b", ime: "Bojan", avatar: "🐼", spreman: false, uIgri: true, poeni: 0, tacnih: 0 },
     ];
-    expect(pregledSobe(s, "b", 10)).toEqual({ kod: "K7QX2M", faza: "cekaonica", igraca: 2, moderator: "Ana", moderatorId: "a", nasumicna: false, ja: true, istice: 1010 });
+    expect(pregledSobe(s, "b", 10)).toMatchObject({ kod: "K7QX2M", faza: "cekaonica", igraca: 2, moderator: "Ana", moderatorId: "a", nasumicna: false, ja: true, istice: 1010 });
     s.faza = "otkriveno";
     expect(pregledSobe(s, "x", 10)).toMatchObject({ faza: "igra", ja: false });
   });

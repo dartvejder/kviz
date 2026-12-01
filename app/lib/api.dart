@@ -362,8 +362,9 @@ class Api {
   Future<Map<String, dynamic>> dueli() async =>
       _json(await http.get(Uri.parse('$server/api/dueli'), headers: _zaglavlja));
 
-  /// Zove prijatelje u sobu; vraća koliko je poziva poslato.
-  Future<int> pozovi(String kod, List<String> kome) async {
+  /// Zove prijatelje u sobu; vraća šta je sa svakim pozivom (id, ime, avatar, ishod: stiglo = u
+  /// Kvizu je i video je poziv, ceka = usred partije je i dobiće ga kad završi, push = nije u Kvizu).
+  Future<List<Map<String, dynamic>>> pozovi(String kod, List<String> kome) async {
     final r = _json(
       await http.post(
         Uri.parse('$server/api/pozivi'),
@@ -371,7 +372,12 @@ class Api {
         body: jsonEncode({'kod': kod, 'kome': kome}),
       ),
     );
-    return r['pozvano'] as int? ?? 0;
+    return ((r['ishodi'] as List?) ?? const []).cast<Map<String, dynamic>>();
+  }
+
+  /// Pozvani kaže "Ne sada" (onaj ko zove to vidi u sobi).
+  Future<void> odbijPoziv(String kod) async {
+    await http.post(Uri.parse('$server/api/pozivi/$kod/ne'), headers: _zaglavlja);
   }
 
   /// Pozivi za mene: kod, vreme, id, ime, avatar (ko zove).

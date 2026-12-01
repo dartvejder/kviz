@@ -17,10 +17,21 @@ class Trazenje {
   Duration get preostalo => istice.difference(DateTime.now());
 }
 
-/// Prisustvo na početnom ekranu: dok je igrač na početnom ekranu, a aplikacija u prvom planu,
-/// drži jednu vezu sa serverom. Server javlja koliko je drugih ljudi u Kvizu i, ako je igrač
-/// dostupan za brzu igru, ko upravo traži partiju. Na drugim ekranima i u igri veze nema, pa
-/// niko ne može da ga uznemirava.
+/// Prijatelj zove u sobu (stiglo preko veze prisustva, dok je aplikacija otvorena).
+class PozivUzivo {
+  const PozivUzivo({required this.kod, required this.ime, required this.avatar, required this.kasnije});
+  final String kod;
+  final String ime;
+  final String avatar;
+
+  /// Poziv je stigao dok je igrač bio usred partije, pa je čekao kraj.
+  final bool kasnije;
+}
+
+/// Prisustvo: dok je aplikacija u prvom planu, drži jednu vezu sa serverom i javlja gde je igrač
+/// (početni ekran, partija ili drugi ekran). Server javlja koliko je drugih ljudi u Kvizu, ko upravo
+/// traži partiju (samo dok je igrač na početnom ekranu i dostupan za brzu igru) i pozive prijatelja
+/// (usred partije poziv čeka na serveru, pa stiže kad partija završi).
 class Prisustvo {
   Prisustvo._();
   static final Prisustvo i = Prisustvo._();
@@ -30,6 +41,25 @@ class Prisustvo {
 
   /// Ko trenutno traži partiju (najnoviji na kraju).
   final traze = ValueNotifier<List<Trazenje>>(const []);
+
+  final _pozivi = StreamController<PozivUzivo>.broadcast();
+
+  /// Pozivi prijatelja u sobu.
+  Stream<PozivUzivo> get pozivi => _pozivi.stream;
+
+  bool _pocetna = true;
+  bool _uPartiji = false;
+
+  /// Gde je igrač, za server: pocetna, igra ili drugo.
+  String get stanje => _uPartiji ? 'igra' : (_pocetna ? 'pocetna' : 'drugo');
+
+  /// Igra pitanje ili gleda otkriven odgovor (poziv tada čeka na serveru).
+  set uPartiji(bool da) {
+    if (da == _uPartiji) return;
+    final pre = stanje;
+    _uPartiji = da;
+    if (stanje != pre) _posalji({'t': 'stanje', 's': stanje});
+  }
 
   WebSocketChannel? _kanal;
   Timer? _ping;
@@ -41,20 +71,24 @@ class Prisustvo {
   @visibleForTesting
   static WebSocketChannel Function(Uri)? napraviKanal;
 
-  /// Početni ekran je vidljiv: poveži se (ili samo javi promenu "Dostupan").
-  void ukljuci({required bool dostupan}) {
+  /// Aplikacija je u prvom planu: poveži se (ili samo javi promenu "Dostupan" i ekrana).
+  /// [pocetna]: početni ekran je na vrhu.
+  void ukljuci({required bool dostupan, bool pocetna = true}) {
     final promena = dostupan != _dostupan;
+    final pre = stanje;
     _dostupan = dostupan;
-    if (!dostupan) traze.value = const [];
+    _pocetna = pocetna;
+    if (!dostupan || !pocetna) traze.value = const [];
     if (_zeli && _kanal != null) {
       if (promena) _posalji({'t': 'dostupan', 'da': dostupan});
+      if (stanje != pre) _posalji({'t': 'stanje', 's': stanje});
       return;
     }
     _zeli = true;
     _povezi();
   }
 
-  /// Igrač je otišao sa početnog ekrana ili aplikacija ide u pozadinu.
+  /// Aplikacija ide u pozadinu (ili igrač nije prijavljen).
   void iskljuci() {
     _zeli = false;
     _ponovo?.cancel();
@@ -78,7 +112,7 @@ class Prisustvo {
     final ja = Api.i.nalog;
     if (ja == null || !_zeli) return;
     final ws = server.replaceFirst('http', 'ws');
-    final uri = Uri.parse('$ws/ws/prisustvo?id=${ja.id}&token=${ja.token}&dostupan=${_dostupan ? 1 : 0}');
+    final uri = Uri.parse('$ws/ws/prisustvo?id=${ja.id}&token=${ja.token}&dostupan=${_dostupan ? 1 : 0}&s=$stanje');
     final WebSocketChannel k;
     try {
       k = (napraviKanal ?? WebSocketChannel.connect)(uri);
@@ -129,8 +163,17 @@ class Prisustvo {
     switch (m['t']) {
       case 'broj':
         broj.value = (m['n'] as num).toInt();
+      case 'poziv':
+        _pozivi.add(
+          PozivUzivo(
+            kod: m['kod'] as String,
+            ime: m['ime'] as String? ?? '',
+            avatar: m['avatar'] as String? ?? '🙂',
+            kasnije: m['kasnije'] == true,
+          ),
+        );
       case 'trazi':
-        if (!_dostupan) return;
+        if (!_dostupan || stanje != 'pocetna') return;
         final t = Trazenje(
           k: m['k'] as String,
           avatar: m['avatar'] as String? ?? '🙂',

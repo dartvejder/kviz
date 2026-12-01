@@ -4,11 +4,20 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 
-/// Link za pozivnicu u sobu. [od] je id onoga ko deli link: ko uđe preko njega, postaje mu prijatelj.
-/// [licni] je njegov lični kod: po njemu pozvani postaje prijatelj i kad je soba već završena.
-String linkPozivnice(String kod, {String? od, String? licni}) {
-  final upit = {'od': ?od, 'l': ?licni};
-  return Uri.https('kviz.dartchat.trade', '/i/$kod', upit.isEmpty ? null : upit).toString();
+/// Kratak link za pozivnicu u sobu: https://kviz.dartchat.trade/i/KOD/S. [slot] je slovo onoga ko
+/// deli link u toj sobi: ko uđe preko njega, postaje mu prijatelj (bez slova: moderatoru).
+String linkPozivnice(String kod, {String? slot}) =>
+    'https://kviz.dartchat.trade/i/$kod${slot != null && _slot.hasMatch(slot) ? '/$slot' : ''}';
+
+final _slot = RegExp(r'^[A-HJ-NP-Z2-9]$');
+
+/// Moje slovo u sobi (iz stanja sobe), za kratak link.
+String? mojSlot(Map<String, dynamic>? s) {
+  final ja = Api.i.nalog?.id;
+  for (final i in (s?['igraci'] as List?) ?? const []) {
+    if (i is Map && i['id'] == ja) return i['s'] as String?;
+  }
+  return null;
 }
 
 Rect? _odakle(BuildContext context) {
@@ -17,23 +26,21 @@ Rect? _odakle(BuildContext context) {
   return box == null ? null : box.localToGlobal(Offset.zero) & box.size;
 }
 
-/// Sistemski "Podeli" meni: Viber, WhatsApp, Signal i sve ostalo.
-Future<void> podeliPozivnicu(BuildContext context, String kod, {String? od}) async {
-  final mesto = _odakle(context);
-  String? licni;
-  try {
-    licni = await Api.i.licniKod().timeout(const Duration(seconds: 4));
-  } catch (_) {
-    // Link radi i bez ličnog koda (samo dok soba traje).
-  }
-  await SharePlus.instance.share(
-    ShareParams(
-      text: 'Igraj Kviz opšte kulture sa mnom! Kod sobe: $kod\n${linkPozivnice(kod, od: od, licni: licni)}',
-      subject: 'Poziv u kviz',
-      sharePositionOrigin: mesto,
-    ),
-  );
+/// Tekst poruke uz link: ko zove i link (kod sobe je na stranici linka).
+String tekstPozivnice(String kod, {String? slot}) {
+  final ja = Api.i.nalog;
+  final ko = ja == null ? 'Zovem te' : '${ja.avatar} ${ja.ime} te zove';
+  return '$ko na kviz! Hajde da igramo.\n${linkPozivnice(kod, slot: slot)}';
 }
+
+/// Sistemski "Podeli" meni: Viber, WhatsApp, Signal i sve ostalo.
+Future<void> podeliPozivnicu(BuildContext context, String kod, {String? slot}) => SharePlus.instance.share(
+  ShareParams(
+    text: tekstPozivnice(kod, slot: slot),
+    subject: 'Poziv u Kviz',
+    sharePositionOrigin: _odakle(context),
+  ),
+);
 
 /// Link duela "Pobedi moj rezultat" (snimak partije [snimak]).
 String linkDuela(int snimak, {String? od, String? licni}) {
@@ -125,7 +132,9 @@ Pozivnica? pozivnicaIzLinka(Uri uri) {
   }
   final kod = kodIzLinka(uri);
   if (kod == null) return null;
-  final od = uri.queryParameters['od'];
+  // Kratak link /i/KOD/S: slovo onoga ko je podelio; stari linkovi nose ?od=ID&l=KOD.
+  final slovo = s.length >= 3 ? s[2].toUpperCase() : '';
+  final od = _slot.hasMatch(slovo) ? slovo : uri.queryParameters['od'];
   final l = uri.queryParameters['l']?.toUpperCase();
   return Pozivnica(
     kod,
