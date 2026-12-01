@@ -1,8 +1,8 @@
 // Kviz server: HTTP API (/api) i WebSocket za sobe (/ws/KOD).
-import { KOD_REGEX, RAZLOZI_PRIJAVE, ZNACKE, noviKod, poeniBezBonusa, type Senka } from "./igra";
+import { KOD_REGEX, SLOT_REGEX, RAZLOZI_PRIJAVE, ZNACKE, noviKod, poeniBezBonusa, type Senka } from "./igra";
 import { minVerzija } from "./verzija";
 import { danas, nizDana, pocetakPerioda } from "./period";
-import { stranicaPozivnice, upitPoziva, wellKnown } from "./pozivnica";
+import { stranicaPozivnice, upitPoziva, wellKnown, type InfoPoziva } from "./pozivnica";
 import { PrijavaGreska, proveriIdToken, type PrijavaEnv, type Provajder } from "./prijava";
 import { spisakTema, tema } from "./teme";
 import { banka } from "./pitanja";
@@ -14,7 +14,8 @@ import { nadimak, validanNadimak } from "./nadimci";
 
 export { Soba } from "./soba";
 export { Red } from "./red";
-import { podeliPrisutne, type Prisutan } from "./prisustvo";
+import { podeliPrisutne, type Ishod, type Prisutan } from "./prisustvo";
+import { pushPoziva } from "./red";
 
 export interface Env extends PrijavaEnv, PushEnv {
   DB: D1Database;
@@ -24,6 +25,8 @@ export interface Env extends PrijavaEnv, PushEnv {
   /** Najmanji build aplikacije koji sme da igra (Cloudflare promenljive, menjaju se bez postavljanja). */
   MIN_ANDROID?: string;
   MIN_IOS?: string;
+  /** "1" kad je igra javno na prodavnicama: stranica pozivnice nudi samo preuzimanje (bez koraka za testere). */
+  JAVNO?: string;
   /** Id-jevi igrača koji ujutru dobijaju izveštaj o prijavama (zarezom). */
   ADMIN_IDS?: string;
 }
@@ -79,6 +82,43 @@ function javiNovogPrijatelja(env: Env, kome: string, ja: IgracRed) {
   });
 }
 
+/** Za stranicu /i/KOD/S: ko zove (S = ko je podelio, inače moderator), ko čeka i da li soba još čeka. */
+async function infoPoziva(env: Env, put: string): Promise<InfoPoziva> {
+  const m = put.match(/^\/i\/([A-Za-z0-9]{6})(?:\/([A-Za-z0-9]))?\/?$/);
+  if (!m) return {};
+  const kod = m[1].toUpperCase();
+  if (!KOD_REGEX.test(kod)) return {};
+  try {
+    const slot = m[2]?.toUpperCase() ?? "";
+    const r = await env.SOBA.get(env.SOBA.idFromName(kod)).fetch(`https://soba/pregled?s=${encodeURIComponent(slot)}`);
+    if (r.status === 404) return { faza: null };
+    if (!r.ok) return {};
+    const p = (await r.json()) as {
+      faza: "cekaonica" | "igra" | "kraj";
+      nasumicna: boolean;
+      moderatorId: string | null;
+      odSlota: string | null;
+      ceka: { ime: string; avatar: string; s: string | null }[];
+    };
+    if (p.nasumicna) return { faza: p.faza };
+    const odId = p.odSlota ?? p.moderatorId;
+    const od = (slot && p.ceka.find((c) => c.s === slot)) || null;
+    let ime = od ? { ime: od.ime, avatar: od.avatar } : null;
+    if (!ime && odId) {
+      const i = await env.DB.prepare("SELECT ime, avatar FROM igraci WHERE id = ?").bind(odId).first<{ ime: string; avatar: string }>();
+      if (i) ime = i;
+    }
+    let licniOd: string | null = null;
+    if (p.faza !== "cekaonica" && odId) {
+      const l = await env.DB.prepare("SELECT kod FROM licni_linkovi WHERE igrac_id = ?").bind(odId).first<{ kod: string }>();
+      licniOd = l?.kod ?? null;
+    }
+    return { od: ime, ceka: p.ceka.map((c) => ({ ime: c.ime, avatar: c.avatar })), faza: p.faza, licniOd };
+  } catch {
+    return {};
+  }
+}
+
 /** Poziv otvoren u pregledaču važi za aplikaciju sa iste adrese 2 sata. */
 const ODLOZENI_ROK = 2 * 3600_000;
 
@@ -91,11 +131,12 @@ async function otisakAdrese(req: Request): Promise<string | null> {
 }
 
 async function zapamtiPosetu(env: Env, req: Request, put: string, upit: string) {
-  const m = put.match(/^\/(i|p|d)\/([A-Za-z0-9]{1,12})\/?$/);
+  const m = put.match(/^\/(i|p|d)\/([A-Za-z0-9]{1,12})(\/[A-Za-z0-9])?\/?$/);
   if (!m || /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|viber|slack|discord/i.test(req.headers.get("user-agent") ?? "")) return;
   const kljuc = await otisakAdrese(req);
   if (!kljuc) return;
-  const link = `/${m[1]}/${m[2].toUpperCase()}${m[1] === "p" ? "" : upitPoziva(upit)}`;
+  const slot = m[1] === "i" && m[3] ? m[3].toUpperCase() : "";
+  const link = `/${m[1]}/${m[2].toUpperCase()}${slot}${m[1] === "p" ? "" : upitPoziva(upit)}`;
   await env.DB.prepare(
     "INSERT INTO odlozeni (ip, put, vreme) VALUES (?, ?, ?) ON CONFLICT (ip) DO UPDATE SET put = excluded.put, vreme = excluded.vreme",
   )
@@ -232,7 +273,11 @@ class Zabranjen extends Error {}
 async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
   const put = url.pathname;
-  const staticno = wellKnown(put) ?? (req.method === "GET" ? stranicaPozivnice(put, url.search) : null);
+  const staticno =
+    wellKnown(put) ??
+    (req.method === "GET" && /^\/[ipd]\//.test(put)
+      ? stranicaPozivnice(put, url.search, await infoPoziva(env, put), env.JAVNO === "1")
+      : null);
   if (staticno) {
     // Ko otvori pozivnicu u pregledaču verovatno tek instalira igru: posle instalacije
     // aplikacija po istoj IP adresi (samo otisak) nalazi poziv (vidi /api/odlozeni).
@@ -512,6 +557,11 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       // Iz brze igre sa nepoznatima prijateljstvo ide samo preko zahteva.
       if (p.nasumicna) return json({ dodat: false });
       drugi = typeof telo.od === "string" && telo.od.length <= 64 ? telo.od : p.moderatorId;
+      // Kratak link /i/KOD/S: slovo S je onaj ko je podelio link.
+      if (typeof telo.od === "string" && SLOT_REGEX.test(telo.od.toUpperCase())) {
+        const r = await soba.fetch(`https://soba/pregled?s=${telo.od.toUpperCase()}`);
+        drugi = (r.ok && ((await r.json()) as { odSlota: string | null }).odSlota) || p.moderatorId;
+      }
       // Onaj ko je podelio link mora da bude u istoj sobi (ne može se izmisliti tuđi id).
       if (drugi && drugi !== p.moderatorId) {
         const r = await soba.fetch(`https://soba/pregled?id=${encodeURIComponent(drugi)}`);
@@ -946,15 +996,54 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         env.DB.prepare("INSERT OR REPLACE INTO pozivi (kome, kod, od, vreme) VALUES (?, ?, ?, ?)").bind(id, kod, ja.id, sad),
       ),
     );
+    // Ko je u aplikaciji dobija poziv odmah (ili kad završi partiju); push samo onima koji nisu tu.
+    let ishodi: Record<string, Ishod> = {};
+    try {
+      const red = env.RED.get(env.RED.idFromName("red"));
+      const r = await red.fetch("https://red/pozovi", {
+        method: "POST",
+        body: JSON.stringify({ kod, ime: ja.ime, avatar: ja.avatar, kome: ok }),
+      });
+      ishodi = ((await r.json()) as { ishodi: Record<string, Ishod> }).ishodi;
+    } catch (e) {
+      console.log("Prisustvo za poziv:", e);
+    }
+    const ishod = (id: string): Ishod => ishodi[id] ?? "push";
+    const poruka = pushPoziva(kod, ja.ime, ja.avatar);
+    const telefon = ok.filter((id) => ishod(id) === "push");
+    const uAplikaciji = ok.filter((id) => ishod(id) !== "push");
     ctx.waitUntil(
-      pushIgracima(env, ok, "pozivi", {
-        naslov: `${ja.avatar} ${ja.ime} te zove u Kviz`,
-        tekst: `Soba ${kod} te čeka. Dodirni da uđeš.`,
-        podaci: { tip: "poziv", kod, ime: ja.ime },
-        tag: `poziv-${kod}`,
-      }),
+      Promise.all([
+        pushIgracima(env, telefon, "pozivi", poruka),
+        pushIgracima(env, uAplikaciji, "pozivi", poruka, fetch, true),
+      ]).then(() => undefined),
     );
-    return json({ pozvano: ok.length }, 201);
+    // Soba prikazuje pozvane i šta je sa pozivom.
+    const ko = await env.DB.prepare(`SELECT id, ime, avatar FROM igraci WHERE id IN (${ok.map(() => "?").join(",")})`)
+      .bind(...ok)
+      .all<{ id: string; ime: string; avatar: string }>();
+    const lista = ko.results.map((i) => ({ ...i, stanje: ishod(i.id), vreme: sad }));
+    ctx.waitUntil(
+      env.SOBA.get(env.SOBA.idFromName(kod))
+        .fetch("https://soba/pozvani", { method: "POST", body: JSON.stringify({ lista }) })
+        .then(() => undefined),
+    );
+    return json({ pozvano: ok.length, ishodi: lista.map((i) => ({ id: i.id, ime: i.ime, avatar: i.avatar, ishod: i.stanje })) }, 201);
+  }
+
+  // Pozvani kaže "Ne sada": onaj ko zove to vidi u sobi.
+  const nePoziv = put.match(/^\/api\/pozivi\/([A-Za-z0-9]{6})\/ne$/);
+  if (nePoziv && req.method === "POST") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const kod = nePoziv[1].toUpperCase();
+    if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
+    await env.SOBA.get(env.SOBA.idFromName(kod)).fetch("https://soba/poziv-stanje", {
+      method: "POST",
+      body: JSON.stringify({ id: ja.id, stanje: "ne" }),
+    });
+    return json({ ok: true });
+
   }
 
   // Obaveštenja u aplikaciji (zvonce): poslednjih 50 za 30 dana, "novo" dok ih igrač ne dodirne.
@@ -1353,7 +1442,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     return json({ period, poredak: prosek ? "prosek" : "ukupno", od, lista, svi });
   }
 
-  // Prisustvo na početnom ekranu: /ws/prisustvo?id=...&token=...&dostupan=1
+  // Prisustvo dok je aplikacija otvorena: /ws/prisustvo?id=...&token=...&dostupan=1&s=pocetna|igra|drugo
   if (put === "/ws/prisustvo") {
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
@@ -1364,6 +1453,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     zaglavlja.set("X-Igrac-Avatar", encodeURIComponent(ja.avatar));
     zaglavlja.set("X-Igrac-Nadimak", encodeURIComponent(ja.nadimak ?? nadimak(ja.id)));
     zaglavlja.set("X-Dostupan", url.searchParams.get("dostupan") === "1" ? "1" : "0");
+    zaglavlja.set("X-Stanje", url.searchParams.get("s") ?? "");
     const red = env.RED.get(env.RED.idFromName("red"));
     return red.fetch(new Request("https://red/prisustvo", { headers: zaglavlja }));
   }

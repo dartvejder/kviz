@@ -360,3 +360,68 @@ class _NekoTraziState extends State<_NekoTrazi> {
     );
   }
 }
+
+/// Prijatelj zove u sobu: true = uđi, false = "Ne sada" (on to vidi u sobi), null = zatvoren.
+Future<bool?> pozivDijalog(BuildContext context, PozivUzivo p) => showDialog<bool>(
+  context: context,
+  builder: (c) {
+    final t = temaOd(c);
+    return Dialog(
+      key: const Key('poziv-dijalog'),
+      backgroundColor: t.pozadinaBoja,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: t.primarna, width: 1.5),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 76,
+                height: 76,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: t.povrsina,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: t.primarna, width: 3),
+                  boxShadow: t.senkaPrimarna,
+                ),
+                child: Text(p.avatar, style: const TextStyle(fontSize: 40)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text('${p.ime} te zove u igru', textAlign: TextAlign.center, style: t.naslov(velicina: 21)),
+            const SizedBox(height: 4),
+            Text(
+              p.kasnije ? 'Poziv je stigao dok je trajala tvoja partija.\nSoba ${p.kod}' : 'Soba ${p.kod}',
+              textAlign: TextAlign.center,
+              style: t.tekstStil(velicina: 13, tezina: FontWeight.w500, boja: t.tekst.withValues(alpha: .8)),
+            ),
+            const SizedBox(height: 16),
+            TemaDugme(
+              key: const Key('poziv-udji'),
+              glavno: true,
+              poravnanje: MainAxisAlignment.center,
+              onTap: () => Navigator.pop(c, true),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [Icon(Icons.login), SizedBox(width: 8), Text('Uđi u sobu')],
+              ),
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              key: const Key('poziv-ne-sada'),
+              onPressed: () => Navigator.pop(c, false),
+              style: TextButton.styleFrom(foregroundColor: t.tekst),
+              child: const Text('Ne sada'),
+            ),
+          ],
+        ),
+      ),
+    );
+  },
+);

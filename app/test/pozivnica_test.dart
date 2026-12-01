@@ -13,8 +13,15 @@ void main() {
     expect(pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/i/k7qx2m#dc=abc'))!.kod, 'K7QX2M');
     expect(pozivnicaIzLinka(Uri.parse('https://drugo.rs/i/K7QX2M')), isNull);
   });
-  test('link nosi onoga ko ga deli', () {
-    expect(linkPozivnice('K7QX2M', od: 'ab-12'), 'https://kviz.dartchat.trade/i/K7QX2M?od=ab-12');
+  test('kratak link nosi slovo onoga ko ga deli', () {
+    expect(linkPozivnice('K7QX2M', slot: 'B'), 'https://kviz.dartchat.trade/i/K7QX2M/B');
+    expect(linkPozivnice('K7QX2M', slot: '1'), 'https://kviz.dartchat.trade/i/K7QX2M');
+    final k = pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/i/K7QX2M/b'))!;
+    expect(k.kod, 'K7QX2M');
+    expect(k.od, 'B');
+    expect(mojSlot(null), isNull);
+  });
+  test('stari link nosi onoga ko ga deli', () {
     final p = pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/i/K7QX2M?od=ab-12'))!;
     expect(p.kod, 'K7QX2M');
     expect(p.od, 'ab-12');
@@ -25,11 +32,7 @@ void main() {
     expect(p.licni, 'ABCD2345');
     expect(pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/p/ABCD0000')), isNull);
   });
-  test('link nosi i lični kod za kasnije prijateljstvo', () {
-    expect(
-      linkPozivnice('K7QX2M', od: 'ab-12', licni: 'ABCD2345'),
-      'https://kviz.dartchat.trade/i/K7QX2M?od=ab-12&l=ABCD2345',
-    );
+  test('stari link nosi i lični kod za kasnije prijateljstvo', () {
     final p = pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/i/K7QX2M?od=ab-12&l=abcd2345'))!;
     expect(p.licniOd, 'ABCD2345');
     expect(pozivnicaIzLinka(Uri.parse('https://kviz.dartchat.trade/i/K7QX2M?l=xx'))!.licniOd, isNull);

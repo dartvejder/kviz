@@ -6,6 +6,24 @@ import 'package:kviz/ekrani/profil.dart' show imaSlovo;
 import 'package:kviz/main.dart' show PrijateljiDugme;
 
 void main() {
+  test('poruka posle poziva kaže ko čeka kraj partije, a ko dobija obaveštenje', () {
+    expect(porukaOPozivu(const []), 'Poziv je poslat.');
+    expect(
+      porukaOPozivu(const [
+        {'ime': 'Jelena', 'ishod': 'stiglo'},
+        {'ime': 'Stefan', 'ishod': 'ceka'},
+        {'ime': 'Ivan', 'ishod': 'push'},
+      ]),
+      'Poslato poziva: 3. Stefan: u partiji, poziv stiže čim završi. Ivan: nije u Kvizu, stiže obaveštenje.',
+    );
+    expect(stanjaPrijatelja(const {
+      'prijatelji': [
+        {'id': 'a', 'stanje': 'igra'},
+        {'id': 'b'},
+      ],
+    }), {'a': 'igra', 'b': 'pocetna'});
+  });
+
   GoogleFonts.config.allowRuntimeFetching = false;
 
   testWidgets('dodir na karticu označava prijatelja; podnaslov samo ako ste igrali', (tester) async {
@@ -58,7 +76,7 @@ void main() {
     expect(find.text('Još niste igrali zajedno'), findsOneWidget);
   });
 
-  testWidgets('zelena tačka samo kod prijatelja koji su u Kvizu', (tester) async {
+  testWidgets('tačka i stanje samo kod prijatelja koji su u Kvizu', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -66,16 +84,19 @@ void main() {
             lista: const [
               {'id': 'a', 'ime': 'Ana', 'avatar': '🐮'},
               {'id': 'g', 'ime': 'Goran', 'avatar': '🦊'},
+              {'id': 's', 'ime': 'Stefan', 'avatar': '🦉'},
             ],
             izabrani: {},
             promena: () {},
-            uKvizu: const {'a'},
+            stanja: const {'a': 'pocetna', 's': 'igra'},
           ),
         ),
       ),
     );
     expect(find.byKey(const Key('u-kvizu-a')), findsOneWidget);
     expect(find.byKey(const Key('u-kvizu-g')), findsNothing);
+    expect(find.text('u Kvizu'), findsOneWidget);
+    expect(find.text('u partiji'), findsOneWidget);
   });
 
   testWidgets('dugme Prijatelji: "N u Kvizu" samo kad su tu, značka za zahteve', (tester) async {

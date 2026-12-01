@@ -7,6 +7,9 @@ import {
   PODRAZUMEVANE_OPCIJE,
   REAKCIJE,
   pregledSobe,
+  dodajPozvane,
+  noviSlot,
+  type Pozvan,
   bodujPitanje,
   ispravneOpcije,
   polaPola,
@@ -215,7 +218,32 @@ export class Soba extends DurableObject<Env> {
     if (url.pathname === "/pregled") {
       const s = await this.ucitaj();
       if (!s) return new Response("nema sobe", { status: 404 });
-      return Response.json(pregledSobe(s, url.searchParams.get("id") ?? "", ZIVOT_SOBE));
+      return Response.json(pregledSobe(s, url.searchParams.get("id") ?? "", ZIVOT_SOBE, url.searchParams.get("s")));
+    }
+    // Prijatelji pozvani iz Kviza (Worker zna da li je poziv stigao, čeka kraj partije ili je push).
+    if (url.pathname === "/pozvani" && req.method === "POST") {
+      const s = await this.ucitaj();
+      if (!s) return new Response("nema sobe", { status: 404 });
+      const { lista } = (await req.json()) as { lista: Pozvan[] };
+      dodajPozvane(s, lista);
+      await this.sacuvaj(s);
+      this.posaljiSvima(s);
+      return Response.json({ ok: true });
+    }
+    // Promena poziva (stigao posle partije, "Ne sada"); odgovor kaže da li soba još čeka igrače.
+    if (url.pathname === "/poziv-stanje" && req.method === "POST") {
+      const s = await this.ucitaj();
+      if (!s) return Response.json({ vazi: false });
+      const { id, stanje } = (await req.json()) as { id: string; stanje: Pozvan["stanje"] };
+      const vazi = s.faza === "cekaonica" && !s.igraci.some((i) => i.id === id);
+      const p = s.pozvani?.find((x) => x.id === id);
+      if (vazi && p && p.stanje !== stanje) {
+        p.stanje = stanje;
+        p.vreme = Date.now();
+        await this.sacuvaj(s);
+        this.posaljiSvima(s);
+      }
+      return Response.json({ vazi });
     }
     if (url.pathname === "/ws") {
       if (req.headers.get("Upgrade") !== "websocket") return new Response("ocekujem websocket", { status: 426 });
@@ -238,14 +266,17 @@ export class Soba extends DurableObject<Env> {
             .first();
           if (blok) return new Response("ne možeš u ovu sobu", { status: 403 });
         }
-        igrac = { id, ime, avatar, spreman: false, uIgri: false, poeni: 0, tacnih: 0 };
+        igrac = { id, s: noviSlot(s.igraci), ime, avatar, spreman: false, uIgri: false, poeni: 0, tacnih: 0 };
         // Nadimak se pamti i van brze igre (senka iz solo partije se prikazuje pod nadimkom).
         igrac.nadimak = nadimak(id, s.nasumicna ? s.igraci.map((i) => i.nadimak ?? "") : [], izabran);
         s.igraci.push(igrac);
+        s.pozvani = s.pozvani?.filter((p) => p.id !== id);
         await this.javiModeratoru(s, igrac);
       } else {
         igrac.ime = ime;
         igrac.avatar = avatar;
+        // Sobe od pre kratkih linkova.
+        igrac.s ??= noviSlot(s.igraci);
       }
       if (!s.moderatorId) s.moderatorId = id;
       if (s.opcije.timovi) rasporediUTimove(s.igraci);
@@ -829,6 +860,8 @@ export class Soba extends DurableObject<Env> {
       senka: s.senka ? { ime: s.senka.nadimak, avatar: s.senka.avatar, duel: !!s.senka.duel } : null,
       snimci: s.snimci ?? null,
       ponovi: !!s.ponovi,
+      // Pozvani se vide samo dok soba čeka igrače.
+      pozvani: s.faza === "cekaonica" ? (s.pozvani ?? []) : [],
       igraci: s.igraci.map((i: Igrac) => ({
         ...i,
         // Nepoznati vide samo avatar i nadimak sa liste, nikad pravo ime.

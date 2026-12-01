@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../pozivnica.dart';
@@ -30,8 +31,9 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
   /// Koliko duela čeka da ih odigram (značka na dugmetu Dueli).
   int _dueli = 0;
 
-  /// Prijatelji koji su sada u Kvizu i koliko je drugih dostupno za brzu igru.
-  Set<String> _tu = {};
+  /// Prijatelji koji su sada u Kvizu (id -> stanje: pocetna, igra, drugo) i koliko je drugih dostupno
+  /// za brzu igru.
+  Map<String, String> _tu = {};
   int _ostali = 0;
 
   @override
@@ -57,7 +59,7 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
       final d = await Api.i.prisutni();
       if (!mounted) return;
       setState(() {
-        _tu = {for (final p in (d['prijatelji'] as List? ?? const [])) (p as Map)['id'] as String};
+        _tu = stanjaPrijatelja(d);
         _ostali = (d['ostali'] as List? ?? const []).length;
       });
     } catch (_) {
@@ -103,9 +105,9 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
       // Prvo uđi u sobu (server proverava da si u njoj), pa pošalji pozive.
       final soba = Api.i.udji(kod);
       await soba.stanja.first.timeout(const Duration(seconds: 8));
-      final n = await Api.i.pozovi(kod, _izabrani.toList());
+      final ishodi = await Api.i.pozovi(kod, _izabrani.toList());
       soba.zatvori();
-      poruke.showSnackBar(SnackBar(content: Text(n == 1 ? 'Poziv je poslat.' : 'Poslato poziva: $n')));
+      poruke.showSnackBar(SnackBar(duration: const Duration(seconds: 6), content: Text(porukaOPozivu(ishodi))));
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => IgraEkran(kod: kod, nova: true)));
     } on Exception catch (e) {
@@ -170,8 +172,8 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
                 if (lista.isEmpty) return const _PrazanKrug();
                 // Ko je sada u Kvizu ide na vrh (redosled unutar grupa ostaje isti).
                 final poredak = [
-                  ...lista.where((p) => _tu.contains(p['id'])),
-                  ...lista.where((p) => !_tu.contains(p['id'])),
+                  ...lista.where((p) => _tu.containsKey(p['id'])),
+                  ...lista.where((p) => !_tu.containsKey(p['id'])),
                 ];
                 return Column(
                   children: [
@@ -223,7 +225,7 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
                     Expanded(
                       child: ListaPrijatelja(
                         lista: poredak,
-                        uKvizu: _tu,
+                        stanja: _tu,
                         izabrani: _izabrani,
                         promena: () => setState(() {}),
                         meni: (p) async {
@@ -359,7 +361,7 @@ class ListaPrijatelja extends StatelessWidget {
     required this.promena,
     this.vecTu,
     this.meni,
-    this.uKvizu = const {},
+    this.stanja = const {},
   });
   final List<Map<String, dynamic>> lista;
   final Set<String> izabrani;
@@ -371,8 +373,8 @@ class ListaPrijatelja extends StatelessWidget {
   /// Meni pored imena (ukloni, blokiraj, prijavi).
   final void Function(Map<String, dynamic>)? meni;
 
-  /// Ko je sada u Kvizu (zelena tačka na avataru).
-  final Set<String> uKvizu;
+  /// Ko je sada u Kvizu (id -> stanje): tačka na avataru i stanje ispod imena.
+  final Map<String, String> stanja;
 
   @override
   Widget build(BuildContext context) {
@@ -387,6 +389,8 @@ class ListaPrijatelja extends StatelessWidget {
         final id = p['id'] as String;
         final n = p['partija'] as int? ?? 0;
         final iz = izabrani.contains(id);
+        final st = stanja[id];
+        final bojaStanja = st == 'igra' ? RedPozvanog.narandzasta : t.tacno;
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: Semantics(
@@ -423,7 +427,7 @@ class ListaPrijatelja extends StatelessWidget {
                               textAlign: TextAlign.center,
                               style: const TextStyle(fontSize: 28),
                             ),
-                            if (uKvizu.contains(id))
+                            if (st != null)
                               Positioned(
                                 key: Key('u-kvizu-$id'),
                                 right: 0,
@@ -432,7 +436,7 @@ class ListaPrijatelja extends StatelessWidget {
                                   width: 12,
                                   height: 12,
                                   decoration: BoxDecoration(
-                                    color: t.tacno,
+                                    color: bojaStanja,
                                     shape: BoxShape.circle,
                                     border: Border.all(color: t.povrsina2, width: 2),
                                   ),
@@ -447,7 +451,13 @@ class ListaPrijatelja extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             imeIgraca(t, p['ime'] as String? ?? ''),
-                            if (n > 0)
+                            if (st != null)
+                              Text(
+                                st == 'igra' ? 'u partiji' : 'u Kvizu',
+                                key: Key('stanje-$id'),
+                                style: t.tekstStil(velicina: 12.5, tezina: FontWeight.w700, boja: bojaStanja),
+                              )
+                            else if (n > 0)
                               Text(
                                 '${partija(n)} zajedno',
                                 style: t.tekstStil(
@@ -488,65 +498,171 @@ class ListaPrijatelja extends StatelessWidget {
   }
 }
 
-/// Iz čekaonice: pozovi prijatelje iz Kviza u ovu sobu.
-Future<void> pozoviUSobu(BuildContext context, String kod, Set<String> vecTu) async {
+/// Prijatelji koji su sada u Kvizu iz odgovora /api/prisutni: id -> stanje (pocetna, igra, drugo).
+Map<String, String> stanjaPrijatelja(Map<String, dynamic> d) => {
+  for (final p in (d['prijatelji'] as List? ?? const []))
+    (p as Map)['id'] as String: p['stanje'] as String? ?? 'pocetna',
+};
+
+/// Kratko o pozivu: ko je dobio odmah, ko kad završi partiju, ko obaveštenje na telefon.
+String porukaOPozivu(List<Map<String, dynamic>> ishodi) {
+  if (ishodi.isEmpty) return 'Poziv je poslat.';
+  List<String> imena(String ishod) => [for (final i in ishodi) if (i['ishod'] == ishod) i['ime'] as String? ?? ''];
+  final ceka = imena('ceka');
+  final push = imena('push');
+  final delovi = <String>[ishodi.length == 1 ? 'Poziv je poslat.' : 'Poslato poziva: ${ishodi.length}.'];
+  if (ceka.isNotEmpty) delovi.add('${ceka.join(', ')}: u partiji, poziv stiže čim završi.');
+  if (push.isNotEmpty) delovi.add('${push.join(', ')}: nije u Kvizu, stiže obaveštenje.');
+  return delovi.join(' ');
+}
+
+/// Dugme "Pozovi" u sobi: gore prijatelji iz Kviza (sa stanjem, više odjednom), dole link za sve
+/// ostale (Viber, WhatsApp...). [slot] je moje slovo u sobi za kratak link.
+Future<void> pozoviUSobu(
+  BuildContext context,
+  String kod,
+  Set<String> vecTu, {
+  String? slot,
+  @visibleForTesting Future<List<Object>>? podaciZaTest,
+}) async {
   final poruke = ScaffoldMessenger.of(context);
   final izabrani = <String>{};
+  final podaci =
+      podaciZaTest ??
+      Future.wait<Object>([
+        Api.i.prijatelji(),
+        Api.i.prisutni().then(stanjaPrijatelja).catchError((_) => <String, String>{}),
+      ]);
   final posalji = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    builder: (c) => SafeArea(
-      top: false,
-      child: SizedBox(
-        height: MediaQuery.of(c).size.height * .7,
-        child: FutureBuilder(
-          future: Api.i.prijatelji(),
-          builder: (c, snap) {
-            if (snap.hasError) return Center(child: Text('${snap.error}'));
-            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            if (snap.data!.where((p) => !vecTu.contains(p['id'])).isEmpty) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'Nema koga da pozoveš odavde. Ovde je tvoj krug prijatelja: oni sa kojima si igrao '
-                    'i oni koji su prihvatili tvoj link.',
-                    textAlign: TextAlign.center,
+    builder: (c) {
+      final t = temaOd(c);
+      final sitno = t.tekstStil(velicina: 13, tezina: FontWeight.w600, boja: t.tekst.withValues(alpha: .7));
+      final link = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Divider(color: t.tekst.withValues(alpha: .2))),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Text('Neko ko nije u Kvizu?', style: sitno),
+              ),
+              Expanded(child: Divider(color: t.tekst.withValues(alpha: .2))),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Builder(
+                  builder: (b) => OutlinedButton.icon(
+                    key: const Key('posalji-link'),
+                    onPressed: () => podeliPozivnicu(b, kod, slot: slot),
+                    icon: const Icon(Icons.share, size: 18),
+                    label: const Text('Pošalji link'),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
                   ),
                 ),
-              );
-            }
-            return StatefulBuilder(
-              builder: (c, postavi) => Column(
-                children: [
-                  const Padding(padding: EdgeInsets.all(16), child: Text('Pozovi prijatelje iz Kviza')),
-                  Expanded(
-                    child: ListaPrijatelja(
-                      lista: snap.data!,
-                      izabrani: izabrani,
-                      vecTu: vecTu,
-                      promena: () => postavi(() {}),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: FilledButton(
-                      onPressed: izabrani.isEmpty ? null : () => Navigator.pop(c, true),
-                      child: Text('Pošalji poziv (${izabrani.length})'),
-                    ),
-                  ),
-                ],
               ),
-            );
-          },
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                tooltip: 'Kopiraj link',
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: tekstPozivnice(kod, slot: slot)));
+                  poruke.showSnackBar(const SnackBar(content: Text('Link je kopiran.')));
+                },
+                icon: const Icon(Icons.link),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text('Viber, WhatsApp, SMS… Link vodi pravo u ovu sobu.', textAlign: TextAlign.center, style: sitno),
+        ],
+      );
+      return SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * .85),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 16, 0, 12),
+            child: FutureBuilder(
+              future: podaci,
+              builder: (c, snap) {
+                final lista = (snap.data?[0] as List<Map<String, dynamic>>?) ?? const [];
+                final stanja = (snap.data?[1] as Map<String, String>?) ?? const {};
+                final ponudi = lista.where((p) => !vecTu.contains(p['id'])).toList();
+                // Ko je sada u Kvizu ide na vrh.
+                final poredak = [
+                  ...ponudi.where((p) => stanja.containsKey(p['id'])),
+                  ...ponudi.where((p) => !stanja.containsKey(p['id'])),
+                ];
+                return StatefulBuilder(
+                  builder: (c, postavi) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Text('Pozovi u igru', style: t.naslov(velicina: 21)),
+                      ),
+                      if (snap.connectionState != ConnectionState.done)
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (poredak.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                          child: Text(
+                            snap.hasError
+                                ? 'Spisak prijatelja nije učitan. Pošalji link.'
+                                : 'Ovde su prijatelji iz Kviza: oni sa kojima si igrao i oni koji su prihvatili '
+                                      'tvoj link. Za sve ostale pošalji link.',
+                            style: sitno,
+                          ),
+                        )
+                      else ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+                          child: Text('Prijatelji iz Kviza dobijaju poziv u aplikaciji.', style: sitno),
+                        ),
+                        Flexible(
+                          child: ListaPrijatelja(
+                            lista: poredak,
+                            stanja: stanja,
+                            izabrani: izabrani,
+                            promena: () => postavi(() {}),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                          child: FilledButton.icon(
+                            key: const Key('posalji-poziv'),
+                            onPressed: izabrani.isEmpty ? null : () => Navigator.pop(c, true),
+                            icon: const Icon(Icons.send),
+                            label: Text(izabrani.isEmpty ? 'Pošalji poziv' : 'Pošalji poziv (${izabrani.length})'),
+                            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                          ),
+                        ),
+                      ],
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: link),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
   if (posalji != true) return;
   try {
-    final n = await Api.i.pozovi(kod, izabrani.toList());
-    poruke.showSnackBar(SnackBar(content: Text(n == 1 ? 'Poziv je poslat.' : 'Poslato poziva: $n')));
+    final ishodi = await Api.i.pozovi(kod, izabrani.toList());
+    poruke.showSnackBar(SnackBar(duration: const Duration(seconds: 6), content: Text(porukaOPozivu(ishodi))));
   } on Exception catch (e) {
     poruke.showSnackBar(SnackBar(content: Text('$e')));
   }

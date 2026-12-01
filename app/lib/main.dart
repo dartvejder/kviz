@@ -114,10 +114,10 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   bool _naVrhu = true;
   PageRoute<dynamic>? _ruta;
 
-  /// Prisustvo samo dok je početni ekran na vrhu i aplikacija u prvom planu.
+  /// Prisustvo dok je aplikacija u prvom planu (server zna i da li je početni ekran na vrhu).
   void _azurirajPrisustvo() {
-    if (_naVrhu && _uPrvomPlanu && Api.i.nalog != null) {
-      Prisustvo.i.ukljuci(dostupan: Nepoznati.i.ukljuceno);
+    if (_uPrvomPlanu && Api.i.nalog != null) {
+      Prisustvo.i.ukljuci(dostupan: Nepoznati.i.ukljuceno, pocetna: _naVrhu);
     } else {
       Prisustvo.i.iskljuci();
     }
@@ -147,6 +147,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     setState(() {});
     _azurirajPrisustvo();
     _pitajAkoNekoTrazi();
+    _pitajZaPoziv();
   }
 
   @override
@@ -510,7 +511,47 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     });
     Prisustvo.i.traze.addListener(_pitajAkoNekoTrazi);
     Prisustvo.i.broj.addListener(_promenaPrisutnih);
+    _poziviUzivo = Prisustvo.i.pozivi.listen(_pozivUzivo);
     _azurirajPrisustvo();
+  }
+
+  StreamSubscription<PozivUzivo>? _poziviUzivo;
+
+  /// Pozivi koji su stigli dok početni ekran nije bio na vrhu: pitanje kad se igrač vrati.
+  final _pozivNaCekanju = <PozivUzivo>[];
+
+  /// Prijatelj zove (stiglo preko veze dok je aplikacija otvorena). Usred partije ili na drugom
+  /// ekranu poziv ostaje u "Dok si igrao" i pita se tek na početnom ekranu.
+  void _pozivUzivo(PozivUzivo p) {
+    if (!mounted) return;
+    _ucitajPozive();
+    TokomIgre.i.dodaj(Propusteno(tekst: '${p.ime} te zove u sobu ${p.kod}', avatar: p.avatar, kod: p.kod));
+    _pozivNaCekanju
+      ..removeWhere((x) => x.kod == p.kod)
+      ..add(p);
+    _pitajZaPoziv();
+  }
+
+  void _pitajZaPoziv() {
+    if (!mounted || _pozivNaCekanju.isEmpty) return;
+    final slobodan = _naVrhu && _uPrvomPlanu && !_radim && (ModalRoute.of(context)?.isCurrent ?? false);
+    if (!slobodan || TokomIgre.i.uPartiji) return;
+    final p = _pozivNaCekanju.removeLast();
+    // Već prihvaćen iz "Dok si igrao" (tamo je sklonjen).
+    if (!TokomIgre.i.lista.value.any((x) => x.kod == p.kod)) return _pitajZaPoziv();
+    pozivDijalog(context, p).then((udji) async {
+      if (!mounted) return;
+      if (udji == null) return _pitajZaPoziv();
+      TokomIgre.i.lista.value = TokomIgre.i.lista.value.where((x) => x.kod != p.kod).toList();
+      if (udji) {
+        setState(() => _pozivi = _pozivi.where((x) => x['kod'] != p.kod).toList());
+        Api.i.skloniPoziv(p.kod).ignore();
+        await _uSobu(p.kod);
+      } else {
+        Api.i.odbijPoziv(p.kod).ignore();
+        _pitajZaPoziv();
+      }
+    });
   }
 
   /// Ekran za push ili obaveštenje: prijava, admin ili prijatelj.
@@ -761,6 +802,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _cekajVrh?.cancel();
     Prisustvo.i.traze.removeListener(_pitajAkoNekoTrazi);
     Prisustvo.i.broj.removeListener(_promenaPrisutnih);
+    _poziviUzivo?.cancel();
     _prisutniTajmer?.cancel();
     Prisustvo.i.iskljuci();
     rutePosmatrac.unsubscribe(this);

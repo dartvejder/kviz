@@ -30,6 +30,8 @@ export const PODRAZUMEVANE_OPCIJE: Opcije = {
 
 export interface Igrac {
   id: string;
+  /** Oznaka igrača u sobi (jedno slovo): kratak link pozivnice /i/KOD/S kaže ko je podelio link. */
+  s?: string;
   /** Senka: snimljena partija pravog igrača (nema WebSocket, odgovara po snimku). */
   senka?: boolean;
   ime: string;
@@ -82,8 +84,19 @@ export interface Odgovor {
   vreme: number; // ms od početka pitanja
 }
 
+/** Prijatelj pozvan u sobu (iz Kviza) i šta je sa pozivom; nestaje kad uđe. */
+export interface Pozvan {
+  id: string;
+  ime: string;
+  avatar: string;
+  /** stiglo: video je poziv; ceka: usred partije je, dobiće ga kad završi; push: nije u Kvizu; ne: "Ne sada". */
+  stanje: "stiglo" | "ceka" | "push" | "ne";
+  vreme: number;
+}
+
 export interface Stanje {
   kod: string;
+  pozvani?: Pozvan[];
   moderatorId: string;
   napravljena: number;
   faza: Faza;
@@ -286,6 +299,20 @@ export function noviKod(rnd: () => number = Math.random): string {
   return k;
 }
 export const KOD_REGEX = /^[A-HJ-NP-Z2-9]{6}$/;
+export const SLOT_REGEX = /^[A-HJ-NP-Z2-9]$/;
+
+/** Prvo slobodno slovo za novog igrača u sobi (za kratak link pozivnice). */
+export function noviSlot(igraci: Pick<Igrac, "s">[]): string {
+  const zauzeto = new Set(igraci.map((i) => i.s));
+  return [...SLOVA].find((c) => !zauzeto.has(c)) ?? SLOVA[0];
+}
+
+/** Upisuje pozvane (isti igrač: novi poziv zamenjuje stari); ko je već u sobi se ne dodaje. */
+export function dodajPozvane(s: Stanje, novi: Pozvan[]) {
+  const ids = new Set(novi.map((p) => p.id));
+  const tu = new Set(s.igraci.map((i) => i.id));
+  s.pozvani = [...(s.pozvani ?? []).filter((p) => !ids.has(p.id)), ...novi.filter((p) => !tu.has(p.id))].slice(-30);
+}
 
 /** Dupli poeni: promena poena (i plus i minus) se duplira za one koji su ga uključili. */
 export function primeniDupli(delta: Record<string, number>, dupli: Record<string, true> = {}): Record<string, number> {
@@ -327,9 +354,15 @@ export const IZAZOV_OPCIJE: Opcije = {
 export const REAKCIJE = ["👏", "😂", "😮", "🔥", "😅", "👍"];
 
 /** Pregled sobe za spisak "Moje sobe": faza, broj igrača, moderator i da li sam u sobi. */
-export function pregledSobe(s: Stanje, igracId: string, zivotSobe: number) {
+export function pregledSobe(s: Stanje, igracId: string, zivotSobe: number, slot?: string | null) {
   const moderator = s.igraci.find((i) => i.id === s.moderatorId);
+  const ljudi = s.igraci.filter((i) => !i.senka);
   return {
+    /** Ko je podelio kratak link (/i/KOD/S); samo u običnim sobama. */
+    odSlota: (slot && !s.nasumicna && s.igraci.find((i) => i.s === slot)?.id) || null,
+    /** Za stranicu pozivnice: ko čeka u sobi (u brzoj igri bez imena). */
+    ceka: s.nasumicna ? [] : ljudi.slice(0, 8).map((i) => ({ ime: i.ime, avatar: i.avatar, s: i.s ?? null })),
+    moderatorAvatar: moderator && !s.nasumicna ? moderator.avatar : null,
     kod: s.kod,
     faza: s.faza === "cekaonica" ? "cekaonica" : s.faza === "kraj" ? "kraj" : "igra",
     igraca: s.igraci.length,

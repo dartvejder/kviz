@@ -3,13 +3,38 @@
 // nasumičnu sobu, a ko stigne u narednih 20 s ulazi u nju dok ih nema 6. Red je samo u memoriji
 // (bez upisa u bazu).
 //
-// Prisustvo: dok je igrač na početnom ekranu (aplikacija u prvom planu), drži WebSocket ovde
-// (/prisustvo). Objekat šalje koliko je ljudi u Kvizu, a onima koji su "Dostupni za brzu igru"
-// javlja kad neko traži partiju ({t:'trazi'}), da mogu da se priključe. Ni ovo ne piše u bazu.
+// Prisustvo: dok je aplikacija u prvom planu, drži WebSocket ovde (/prisustvo) i javlja gde je
+// igrač (početni ekran, partija, drugo). Objekat šalje koliko je ljudi u Kvizu, onima na početnom
+// ekranu koji su "Dostupni za brzu igru" javlja kad neko traži partiju ({t:'trazi'}), a poziv
+// prijatelja u sobu dok je igrač usred partije čuva uz njegovu vezu i šalje kad partija završi
+// ({t:'poziv'}). Ni ovo ne piše u bazu.
 import { DurableObject } from "cloudflare:workers";
 import { noviKod } from "./igra";
 import type { Env } from "./index";
-import { porukaTrazi, jedinstveni, type Prisutan, type Trazi } from "./prisustvo";
+import {
+  ishodPoziva,
+  jedinstveni,
+  naCekanje,
+  porukaTrazi,
+  slobodanZaBrzu,
+  stanjeIz,
+  type Ishod,
+  type PozivNaCekanju,
+  type Prisutan,
+  type Trazi,
+} from "./prisustvo";
+import { pushIgracima } from "./push";
+
+/** Poziv za aplikaciju (dijalog "X te zove u igru"). */
+const porukaPoziva = (p: PozivNaCekanju, kasnije: boolean) => ({ t: "poziv", ...p, kasnije });
+
+/** Push poziva (kad pozvani nema otvorenu aplikaciju). */
+export const pushPoziva = (kod: string, ime: string, avatar: string) => ({
+  naslov: `${avatar} ${ime} te zove u Kviz`,
+  tekst: `Soba ${kod} te čeka. Dodirni da uđeš.`,
+  podaci: { tip: "poziv", kod, ime },
+  tag: `poziv-${kod}`,
+});
 
 // Kraće od tipičnog gašenja neaktivne veze na mobilnoj mreži; aplikacija ponavlja zahtev do oko minut.
 const CEKANJE = 12_000;
@@ -70,7 +95,7 @@ export class Red extends DurableObject<Env> {
     const tajmer = setTimeout(() => this.prestaoDaTrazi(id), TRAZI);
     this.traze.set(id, { ...t, tajmer });
     const m = porukaTrazi(t, Date.now());
-    for (const v of this.veze()) if (v.p.dostupan && v.p.id !== id) Red.posalji(v.ws, m);
+    for (const v of this.veze()) if (slobodanZaBrzu(v.p) && v.p.id !== id) Red.posalji(v.ws, m);
   }
 
   private prestaoDaTrazi(id: string) {
@@ -95,6 +120,8 @@ export class Red extends DurableObject<Env> {
       avatar: d("X-Igrac-Avatar"),
       nadimak: d("X-Igrac-Nadimak"),
       dostupan: z.get("X-Dostupan") === "1",
+      stanje: stanjeIz(z.get("X-Stanje") || undefined),
+      ...(z.get("X-Stanje") ? {} : { stari: true as const }),
     };
     const [klijent, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, [p.id]);
@@ -102,28 +129,102 @@ export class Red extends DurableObject<Env> {
     const ids = new Set(this.veze().map((v) => v.p.id));
     ids.add(p.id);
     Red.posalji(server, { t: "broj", n: ids.size - 1 });
-    if (p.dostupan) this.posaljiTrazenja(server, p);
+    if (slobodanZaBrzu(p)) this.posaljiTrazenja(server, p);
     this.javiBroj();
     return new Response(null, { status: 101, webSocket: klijent });
   }
 
   async webSocketMessage(ws: WebSocket, poruka: string | ArrayBuffer) {
     if (typeof poruka !== "string") return;
-    let m: { t?: unknown; da?: unknown };
+    let m: { t?: unknown; da?: unknown; s?: unknown };
     try {
       m = JSON.parse(poruka);
     } catch {
       return;
     }
-    if (m.t !== "dostupan") return;
     const p = ws.deserializeAttachment() as Prisutan | null;
     if (!p) return;
-    p.dostupan = m.da === true;
+    const bio = slobodanZaBrzu(p);
+    if (m.t === "dostupan") p.dostupan = m.da === true;
+    else if (m.t === "stanje") p.stanje = stanjeIz(m.s);
+    else return;
+    // Završio partiju: pozivi koji su čekali stižu sada.
+    const cekaju = p.stanje !== "igra" ? (p.cekaju ?? []) : [];
+    if (cekaju.length) delete p.cekaju;
     ws.serializeAttachment(p);
-    if (p.dostupan) this.posaljiTrazenja(ws, p);
+    if (!bio && slobodanZaBrzu(p)) this.posaljiTrazenja(ws, p);
+    if (cekaju.length) await this.isporuci(ws, p.id, cekaju);
+  }
+
+  /** Šalje pozive koji su čekali, samo za sobe koje još čekaju igrače (soba to i zapisuje). */
+  private async isporuci(ws: WebSocket, id: string, cekaju: PozivNaCekanju[]) {
+    for (const c of cekaju) {
+      if (!(await this.javiSobi(c.kod, id, "stiglo"))) continue;
+      Red.posalji(ws, porukaPoziva(c, true));
+    }
+  }
+
+  /** Javlja sobi šta je sa pozivom; vraća da li soba još čeka igrače. */
+  private async javiSobi(kod: string, id: string, stanje: Ishod | "ne"): Promise<boolean> {
+    try {
+      const r = await this.env.SOBA.get(this.env.SOBA.idFromName(kod)).fetch("https://soba/poziv-stanje", {
+        method: "POST",
+        body: JSON.stringify({ id, stanje }),
+      });
+      return r.ok && ((await r.json()) as { vazi: boolean }).vazi;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Poziv prijateljima u sobu: ko je u aplikaciji, a nije usred partije, dobija ga odmah; ko je
+   * usred partije, dobija ga čim završi; ko nema otvorenu aplikaciju, dobija push (radi Worker).
+   */
+  private pozovi(kod: string, od: { ime: string; avatar: string }, kome: string[]): Record<string, Ishod> {
+    const ishodi: Record<string, Ishod> = {};
+    const sve = this.veze();
+    const p: PozivNaCekanju = { kod, ime: od.ime, avatar: od.avatar, vreme: Date.now() };
+    for (const id of kome) {
+      const njegove = sve.filter((v) => v.p.id === id && !v.p.stari);
+      const ishod = ishodPoziva(njegove.map((v) => v.p));
+      ishodi[id] = ishod;
+      for (const v of njegove) {
+        if (ishod === "stiglo") {
+          Red.posalji(v.ws, porukaPoziva(p, false));
+        } else {
+          v.p.cekaju = naCekanje(v.p.cekaju, p);
+          v.ws.serializeAttachment(v.p);
+        }
+      }
+    }
+    return ishodi;
+  }
+
+  /** Veza se zatvorila usred partije: pozivi koji su čekali idu kao push (ako nema druge veze). */
+  private izgubljeniPozivi(ws: WebSocket) {
+    const p = ws.deserializeAttachment() as Prisutan | null;
+    if (!p?.cekaju?.length) return;
+    if (this.veze(ws).some((v) => v.p.id === p.id)) return;
+    const cekaju = p.cekaju;
+    delete p.cekaju;
+    try {
+      ws.serializeAttachment(p);
+    } catch {
+      // Zatvorena veza.
+    }
+    this.ctx.waitUntil(
+      (async () => {
+        for (const c of cekaju) {
+          if (!(await this.javiSobi(c.kod, p.id, "push"))) continue;
+          await pushIgracima(this.env, [p.id], "pozivi", pushPoziva(c.kod, c.ime, c.avatar));
+        }
+      })().catch((e) => console.log("Pozivi na čekanju:", e)),
+    );
   }
 
   async webSocketClose(ws: WebSocket, kod: number) {
+    this.izgubljeniPozivi(ws);
     try {
       ws.close(kod === 1005 || kod === 1006 ? 1000 : kod, "kraj");
     } catch {
@@ -133,6 +234,7 @@ export class Red extends DurableObject<Env> {
   }
 
   async webSocketError(ws: WebSocket) {
+    this.izgubljeniPozivi(ws);
     this.javiBroj(ws);
   }
 
@@ -181,6 +283,10 @@ export class Red extends DurableObject<Env> {
       return this.prisustvo(req);
     }
     if (url.pathname === "/prisutni") return Response.json({ lista: this.prisutni() });
+    if (url.pathname === "/pozovi" && req.method === "POST") {
+      const t = (await req.json()) as { kod: string; ime: string; avatar: string; kome: string[] };
+      return Response.json({ ishodi: this.pozovi(t.kod, t, t.kome) });
+    }
     const id = url.searchParams.get("id") ?? "";
     if (!id) return new Response("nema id", { status: 400 });
     if (url.pathname === "/odustani") {
