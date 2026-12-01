@@ -9,6 +9,10 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'uredjaj.dart';
 
+/// Platforma i build aplikacije (npr. android-2115). Server ga upisuje uz rezultat partije.
+/// Puni ga [ucitajOznakuVerzije] na startu.
+String oznakaVerzije = '';
+
 const server = String.fromEnvironment('KVIZ_SERVER', defaultValue: 'https://kviz.dartchat.trade');
 
 const avatari = [
@@ -573,7 +577,8 @@ class Soba {
 
   void _povezi() {
     final ws = server.replaceFirst('http', 'ws');
-    final k = WebSocketChannel.connect(Uri.parse('$ws/ws/$kod?id=${ja.id}&token=${ja.token}'));
+    final v = oznakaVerzije.isEmpty ? '' : '&v=$oznakaVerzije';
+    final k = WebSocketChannel.connect(Uri.parse('$ws/ws/$kod?id=${ja.id}&token=${ja.token}$v'));
     _kanal = k;
     var kraj = false;
     // Greška i kraj veze stižu oba za isti priključak; ponovo se povezuje samo jednom,

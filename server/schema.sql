@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS rezultati (
   poeni INTEGER NOT NULL,
   tacnih INTEGER NOT NULL,
   kraj INTEGER NOT NULL,
+  -- Platforma (android/ios) i build aplikacije igrača; na postojećoj bazi kolone dodaje
+  -- korak "Nove kolone" u .github/workflows/server.yml.
+  platforma TEXT,
+  build INTEGER,
   PRIMARY KEY (igra_id, igrac_id)
 );
 CREATE INDEX IF NOT EXISTS rezultati_kraj ON rezultati(kraj);
