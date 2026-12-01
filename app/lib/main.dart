@@ -184,21 +184,6 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     });
   }
 
-  Future<void> _pozoviPrijatelja(Map<String, dynamic> p) async {
-    setState(() => _radim = true);
-    try {
-      final kod = await Api.i.novaSoba();
-      await Api.i.pozovi(kod, [p['id'] as String]);
-      if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: kod, nova: true)));
-      await _ucitajSobe();
-    } on Exception catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-    } finally {
-      if (mounted) setState(() => _radim = false);
-    }
-  }
-
   /// Pozivi prijatelja u sobe (osvežava se na 3 min dok je početni ekran vidljiv, odmah kad se
   /// aplikacija vrati u prvi plan ili igrač na početni ekran, i kad stigne push poziva).
   List<Map<String, dynamic>> _pozivi = [];
@@ -298,8 +283,6 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     }
   }
 
-
-
   Future<void> _brzaIgra() async {
     // Prvi put: objašnjenje, pristanak i nadimak (ne traži se pri prvom pokretanju aplikacije).
     if (!await pristaniNaBrzu(context) || !mounted) return;
@@ -318,12 +301,13 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     }
   }
 
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState stanje) {
     _uPrvomPlanu = stanje == AppLifecycleState.resumed;
     // "inactive" (npr. povučen panel obaveštenja) ne prekida vezu; pozadina da.
-    if (stanje == AppLifecycleState.resumed || stanje == AppLifecycleState.paused || stanje == AppLifecycleState.hidden) {
+    if (stanje == AppLifecycleState.resumed ||
+        stanje == AppLifecycleState.paused ||
+        stanje == AppLifecycleState.hidden) {
       _azurirajPrisustvo();
     }
     if (stanje == AppLifecycleState.resumed) {
@@ -525,6 +509,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
       if (p != null && mounted) _pushSoba(p);
     });
     Prisustvo.i.traze.addListener(_pitajAkoNekoTrazi);
+    Prisustvo.i.broj.addListener(_promenaPrisutnih);
     _azurirajPrisustvo();
   }
 
@@ -548,7 +533,41 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
             },
           ),
         )
-        .then((_) => _ucitajPozive());
+        .then((r) {
+          _ucitajPozive();
+          if (r == 'brza') _brzaIgra();
+        });
+  }
+
+  /// Ekran Prijatelji; sa njega se može krenuti i u brzu igru ("Još N igrača za brzu igru").
+  void _otvoriPrijatelje() => _otvoriEkran('prijatelj');
+
+  /// Koliko je prijatelja sada u Kvizu (na dugmetu Prijatelji). Pita server tek kad se broj
+  /// prisutnih promeni, i najčešće jednom u 20 s.
+  int _prijateljiTu = 0;
+  DateTime _prisutniPitano = DateTime(2000);
+  Timer? _prisutniTajmer;
+
+  void _promenaPrisutnih() {
+    final n = Prisustvo.i.broj.value;
+    if (n == null) return;
+    if (n == 0) {
+      _prisutniTajmer?.cancel();
+      if (_prijateljiTu != 0 && mounted) setState(() => _prijateljiTu = 0);
+      return;
+    }
+    if (_prisutniTajmer?.isActive ?? false) return;
+    final cekaj = const Duration(seconds: 20) - DateTime.now().difference(_prisutniPitano);
+    _prisutniTajmer = Timer(cekaj.isNegative ? const Duration(milliseconds: 300) : cekaj, () async {
+      _prisutniPitano = DateTime.now();
+      try {
+        final d = await Api.i.prisutni();
+        final n = ((d['prijatelji'] as List?) ?? const []).length;
+        if (mounted && Prisustvo.i.broj.value != null) setState(() => _prijateljiTu = n);
+      } catch (_) {
+        // Bez interneta: ostaje poslednji broj.
+      }
+    });
   }
 
   /// Zvonce: lista obaveštenja; dodir na obaveštenje vodi u sobu ili na ekran o kom je reč.
@@ -741,6 +760,8 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _osvezi?.cancel();
     _cekajVrh?.cancel();
     Prisustvo.i.traze.removeListener(_pitajAkoNekoTrazi);
+    Prisustvo.i.broj.removeListener(_promenaPrisutnih);
+    _prisutniTajmer?.cancel();
     Prisustvo.i.iskljuci();
     rutePosmatrac.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
@@ -858,37 +879,53 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                     const SizedBox(height: 4),
                     const LogoTeme(),
                     const SizedBox(height: 8),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () async {
-                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilEkran()));
-                        setState(() {});
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: t.povrsina2,
-                                shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
-                                border: Border.all(color: t.istaknut, width: 2),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            key: const Key('profil'),
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () async {
+                              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilEkran()));
+                              setState(() {});
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 46,
+                                    height: 46,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: t.povrsina2,
+                                      shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
+                                      border: Border.all(color: t.istaknut, width: 2),
+                                    ),
+                                    child: Text(ja.avatar, style: const TextStyle(fontSize: 26)),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      ja.ime,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t.naslov(velicina: 17, tezina: FontWeight.w700),
+                                    ),
+                                  ),
+                                  Icon(Icons.chevron_right, size: 22, color: t.tekst.withValues(alpha: .6)),
+                                ],
                               ),
-                              child: Text(ja.avatar, style: const TextStyle(fontSize: 25)),
                             ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: Text(ja.ime, style: t.naslov(velicina: 17, tezina: FontWeight.w700)),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(Icons.edit, size: 18, color: t.tekst.withValues(alpha: .6)),
-                          ],
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        PrijateljiDugme(
+                          uKvizu: _prijateljiTu,
+                          broj: _zahtevi.length + _dueliCekaju.length,
+                          onTap: _otvoriPrijatelje,
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     if (_ponudiPrijavu)
@@ -937,14 +974,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                       glavno: _izazov != null && _izazovNastavak == null,
                       onTap: _radim ? null : _brzaIgra,
                     ),
-                    TrakaDostupnosti(
-                      onPromena: (_) => _azurirajPrisustvo(),
-                      onKoJeTu: () => prikaziKoJeTu(
-                        context,
-                        onPozovi: _pozoviPrijatelja,
-                        onBrza: _brzaIgra,
-                      ),
-                    ),
+                    TrakaDostupnosti(onPromena: (_) => _azurirajPrisustvo()),
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -985,7 +1015,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
               ),
             ),
           ),
-          // Donji red: tri okrugla dugmeta, uvek vidljiva.
+          // Donji red: dva okrugla dugmeta, uvek vidljiva.
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
             child: ConstrainedBox(
@@ -998,17 +1028,6 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                     ikona: const Icon(Icons.login),
                     tekst: 'Uđi kodom',
                     onTap: _radim ? null : _udjiKodom,
-                  ),
-                  KrugDugme(
-                    key: const Key('prijatelji'),
-                    ikona: const Icon(Icons.group),
-                    tekst: 'Prijatelji',
-                    // Zahtevi za prijateljstvo i dueli koji čekaju (odgovara se na ekranu Prijatelji).
-                    broj: _zahtevi.length + _dueliCekaju.length,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(MaterialPageRoute(builder: (_) => const PrijateljiEkran()))
-                            .then((_) => _ucitajPozive()),
                   ),
                   KrugDugme(
                     key: const Key('top-lista'),
@@ -1074,6 +1093,83 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
 }
 
 /// Poziv u sobu na vrhu početnog ekrana: avatar, "Ana te zove u igru", Uđi i X.
+/// Dugme Prijatelji u redu profila: zelena tačka i "N u Kvizu" kad su prijatelji tu,
+/// crvena značka za zahteve za prijateljstvo i duele koji čekaju.
+class PrijateljiDugme extends StatelessWidget {
+  const PrijateljiDugme({super.key, required this.uKvizu, required this.broj, required this.onTap});
+  final int uKvizu;
+  final int broj;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return Badge(
+      isLabelVisible: broj > 0,
+      backgroundColor: const Color(0xFFE2463F),
+      textColor: Colors.white,
+      label: Text(broj > 9 ? '9+' : '$broj'),
+      offset: const Offset(-4, -2),
+      child: Material(
+        color: t.povrsina,
+        shape: StadiumBorder(side: BorderSide(color: t.istaknut.withValues(alpha: .7), width: 1.5)),
+        child: InkWell(
+          key: const Key('prijatelji'),
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            height: 52,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.group, color: t.istaknut, size: 24),
+                  const SizedBox(width: 8),
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Prijatelji',
+                        style: t.tekstStil(velicina: 14.5, boja: t.naPovrsini, tezina: FontWeight.w800),
+                      ),
+                      if (uKvizu > 0)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: t.tacno,
+                                shape: BoxShape.circle,
+                                boxShadow: [BoxShadow(color: t.tacno, blurRadius: 5)],
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '$uKvizu u Kvizu',
+                              style: t.tekstStil(
+                                velicina: 12,
+                                tezina: FontWeight.w700,
+                                boja: t.naPovrsini.withValues(alpha: .8),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PozivBaner extends StatelessWidget {
   const PozivBaner({super.key, required this.poziv, required this.udji, required this.skloni});
   final Map<String, dynamic> poziv;
@@ -1438,7 +1534,11 @@ class _DugmeIgre extends StatelessWidget {
             children: [
               Icon(ikona, size: malo ? 24 : 28, color: glavno ? null : t.istaknut),
               SizedBox(width: malo ? 8 : 14),
-              Text(naslov, maxLines: 1, style: t.naslov(velicina: malo ? 16 : 19, boja: glavno ? t.naPrimarnoj : null)),
+              Text(
+                naslov,
+                maxLines: 1,
+                style: t.naslov(velicina: malo ? 16 : 19, boja: glavno ? t.naPrimarnoj : null),
+              ),
             ],
           ),
         ),
