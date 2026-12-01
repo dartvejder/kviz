@@ -434,3 +434,12 @@ export function porukaDuela(ja: { ime: string; avatar: string; poeni: number; id
     tag: `dueli-${snimak}-${ja.id}`,
   };
 }
+
+/**
+ * "Dalje": igrač koji igra sam (igraj sam, dnevni izazov, protiv senke) sme da preskoči pauzu
+ * posle otkrivanja odgovora. Kad igraju bar dva živa igrača, pauza ostaje za sve.
+ */
+export function smeDalje(s: Stanje, igrac: Igrac, pitanje: unknown): boolean {
+  if (s.faza !== "otkriveno" || !igrac.uIgri || igrac.senka || pitanje !== s.trenutno) return false;
+  return s.igraci.filter((i) => i.uIgri && !i.senka).length === 1;
+}

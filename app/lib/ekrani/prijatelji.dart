@@ -415,48 +415,51 @@ Future<void> pozoviUSobu(BuildContext context, String kod, Set<String> vecTu) as
   final posalji = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    builder: (c) => SizedBox(
-      height: MediaQuery.of(c).size.height * .7,
-      child: FutureBuilder(
-        future: Api.i.prijatelji(),
-        builder: (c, snap) {
-          if (snap.hasError) return Center(child: Text('${snap.error}'));
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          if (snap.data!.where((p) => !vecTu.contains(p['id'])).isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Nema koga da pozoveš odavde. Ovde je tvoj krug prijatelja: oni sa kojima si igrao '
-                  'i oni koji su prihvatili tvoj link.',
-                  textAlign: TextAlign.center,
+    builder: (c) => SafeArea(
+      top: false,
+      child: SizedBox(
+        height: MediaQuery.of(c).size.height * .7,
+        child: FutureBuilder(
+          future: Api.i.prijatelji(),
+          builder: (c, snap) {
+            if (snap.hasError) return Center(child: Text('${snap.error}'));
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            if (snap.data!.where((p) => !vecTu.contains(p['id'])).isEmpty) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Nema koga da pozoveš odavde. Ovde je tvoj krug prijatelja: oni sa kojima si igrao '
+                    'i oni koji su prihvatili tvoj link.',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
+              );
+            }
+            return StatefulBuilder(
+              builder: (c, postavi) => Column(
+                children: [
+                  const Padding(padding: EdgeInsets.all(16), child: Text('Pozovi prijatelje iz Kviza')),
+                  Expanded(
+                    child: ListaPrijatelja(
+                      lista: snap.data!,
+                      izabrani: izabrani,
+                      vecTu: vecTu,
+                      promena: () => postavi(() {}),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: FilledButton(
+                      onPressed: izabrani.isEmpty ? null : () => Navigator.pop(c, true),
+                      child: Text('Pošalji poziv (${izabrani.length})'),
+                    ),
+                  ),
+                ],
               ),
             );
-          }
-          return StatefulBuilder(
-            builder: (c, postavi) => Column(
-              children: [
-                const Padding(padding: EdgeInsets.all(16), child: Text('Pozovi prijatelje iz Kviza')),
-                Expanded(
-                  child: ListaPrijatelja(
-                    lista: snap.data!,
-                    izabrani: izabrani,
-                    vecTu: vecTu,
-                    promena: () => postavi(() {}),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: FilledButton(
-                    onPressed: izabrani.isEmpty ? null : () => Navigator.pop(c, true),
-                    child: Text('Pošalji poziv (${izabrani.length})'),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+          },
+        ),
       ),
     ),
   );

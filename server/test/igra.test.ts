@@ -12,6 +12,7 @@ import {
   rasporediUTimove,
   rezultatTimova,
   seme,
+  smeDalje,
   zapamtiOdgovore,
   znackeIzPartije,
   KOD_REGEX,
@@ -235,5 +236,32 @@ describe("opcije: težina i timovi", () => {
   it("nepoznata težina je sve", () => {
     expect(ispravneOpcije({ tezina: "xx" as never, timovi: true }, []).tezina).toBe("sve");
     expect(ispravneOpcije({ tezina: "tesko", timovi: true }, [])).toMatchObject({ tezina: "tesko", timovi: true });
+  });
+});
+
+describe("dalje (preskoči pauzu)", () => {
+  const stanje = () => {
+    const s = novoStanje("ABCDEF", "a", 0);
+    s.faza = "otkriveno";
+    s.trenutno = 2;
+    s.igraci = [{ id: "a", uIgri: true } as Igrac];
+    return s;
+  };
+  it("sam igrač sme posle otkrivanja trenutnog pitanja", () => {
+    const s = stanje();
+    expect(smeDalje(s, s.igraci[0], 2)).toBe(true);
+    expect(smeDalje(s, s.igraci[0], 1)).toBe(false);
+  });
+  it("senka se ne broji, drugi živ igrač zabranjuje", () => {
+    const s = stanje();
+    s.igraci.push({ id: "s", uIgri: true, senka: true } as Igrac);
+    expect(smeDalje(s, s.igraci[0], 2)).toBe(true);
+    s.igraci.push({ id: "b", uIgri: true } as Igrac);
+    expect(smeDalje(s, s.igraci[0], 2)).toBe(false);
+  });
+  it("ne dok pitanje traje", () => {
+    const s = stanje();
+    s.faza = "pitanje";
+    expect(smeDalje(s, s.igraci[0], 2)).toBe(false);
   });
 });
