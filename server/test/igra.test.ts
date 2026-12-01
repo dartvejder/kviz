@@ -183,6 +183,14 @@ describe("pregled posle partije", () => {
     const p = pregledPartije(s);
     expect(p[0].vikipedija).toEqual(["Први светски рат"]);
     expect("vikipedija" in p[1]).toBe(false);
+    expect(p[0].opis).toBeUndefined();
+  });
+
+  it("dodaje kratak opis kad ga pitanje ima", () => {
+    const s = novoStanje("ABCDEF", "a", 0);
+    s.igraci = [{ id: "a", ime: "A", avatar: "🦊", spreman: true, uIgri: true, poeni: 0, tacnih: 0 }];
+    s.pitanja = [{ id: 1945, oblast: "Istorija", tekst: "Ko su, prema legendi, osnivači Rima?", opcije: ["Romul i Rem", "b", "c", "d"], tacan: 0 }];
+    expect(pregledPartije(s)[0].opis).toMatch(/vučica/);
   });
 });
 

@@ -60,7 +60,9 @@ class _PitanjeKartica extends StatelessWidget {
     final igrao = odgovori.containsKey(ja);
     final tacnoIh = odgovori.values.where((v) => v == tacan).length;
     final slabo = t.tekst.withValues(alpha: .7);
-    final stranice = ((p['vikipedija'] as List?) ?? const []).cast<String>();
+    // Kratak opis ima prednost; bez njega idu stranice sa Vikipedije, a bez njih pretraga.
+    final opis = p['opis'] as String?;
+    final stranice = opis != null ? const <String>[] : ((p['vikipedija'] as List?) ?? const []).cast<String>();
     final status = !igrao
         ? null
         : moj == null
@@ -86,7 +88,7 @@ class _PitanjeKartica extends StatelessWidget {
                     style: t.tekstStil(velicina: 13, tezina: FontWeight.w700, boja: status?.$2 ?? slabo),
                   ),
                 ),
-                if (stranice.isEmpty)
+                if (opis == null && stranice.isEmpty)
                   IconButton(
                     tooltip: 'Pročitaj više',
                     visualDensity: VisualDensity.compact,
@@ -130,6 +132,29 @@ class _PitanjeKartica extends StatelessWidget {
                       child: Text(
                         opcije[k] + (k == moj ? '  (tvoj odgovor)' : ''),
                         style: t.tekstStil(velicina: 14.5, tezina: k == tacan ? FontWeight.w800 : FontWeight.w500),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (opis != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 6, bottom: 4, right: 8),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                decoration: BoxDecoration(
+                  color: t.tekst.withValues(alpha: .06),
+                  borderRadius: BorderRadius.circular(t.zaobljenje),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.lightbulb_outline, size: 18, color: slabo),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        opis,
+                        style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w500, boja: t.tekst.withValues(alpha: .85)),
                       ),
                     ),
                   ],
