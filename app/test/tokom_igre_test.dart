@@ -94,4 +94,45 @@ void main() {
     expect(usao, 'K4PR9T');
     expect(TokomIgre.i.lista.value, hasLength(1));
   });
+
+  testWidgets('„Ne znam“: šalje preskok i više ne nudi odgovore', (tester) async {
+    await prikazi(tester, stanje());
+    expect(find.byKey(const Key('ne-znam')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('ne-znam')));
+    await tester.tap(find.byKey(const Key('ne-znam')));
+    await tester.pump();
+    expect(find.byKey(const Key('ne-znam')), findsNothing);
+    expect(find.textContaining('Zaključano'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('„Igraj sam“: ekran se otvara odmah, a greška vraća nazad sa porukom', (tester) async {
+    late BuildContext ctx;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (c) {
+              ctx = c;
+              return const Text('početna');
+            },
+          ),
+        ),
+      ),
+    );
+    Navigator.of(ctx).push(
+      MaterialPageRoute(
+        builder: (_) => NovaSolo(
+          napravi: () => Future.delayed(const Duration(milliseconds: 300), () => throw Exception('Nema veze')),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Pripremam pitanja…'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('početna'), findsOneWidget);
+    expect(find.textContaining('Nema veze'), findsOneWidget);
+  });
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -49,7 +50,7 @@ class IgraEkran extends StatefulWidget {
   State<IgraEkran> createState() => _IgraEkranState();
 }
 
-class _IgraEkranState extends State<IgraEkran> {
+class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
   late final Soba _soba = Api.i.udji(widget.kod);
   StreamSubscription? _sub;
   Map<String, dynamic>? _s;
@@ -96,9 +97,21 @@ class _IgraEkranState extends State<IgraEkran> {
     });
   }
 
+  /// Poziv telefonom ili druga aplikacija: kad igraš sam, server zaustavlja sat (izazov, brza igra
+  /// i igra sa društvom idu dalje, server sam odlučuje).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState stanje) {
+    if (stanje == AppLifecycleState.paused || stanje == AppLifecycleState.hidden) {
+      if (widget.solo) _soba.posalji({'t': 'pauza'});
+    } else if (stanje == AppLifecycleState.resumed) {
+      if (widget.solo) _soba.posalji({'t': 'nastavi'});
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Da se posle "Nazad" vratim u sobu sa početnog ekrana.
     if (!widget.solo && !widget.izazov) MojeSobe.zapamti(widget.kod);
     _sub = _soba.stanja.listen((m) {
@@ -147,6 +160,7 @@ class _IgraEkranState extends State<IgraEkran> {
     // Gotova partija ne ostaje u "Tvoje sobe" na početnom ekranu.
     if (_s?['faza'] == 'kraj') MojeSobe.zaboravi(widget.kod);
     TokomIgre.i.uPartiji = false;
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _soba.zatvori();
     super.dispose();
@@ -223,24 +237,21 @@ class _IgraEkranState extends State<IgraEkran> {
       telo = switch (s['faza']) {
         'cekaonica' => Cekaonica(s: s, soba: _soba, moderator: _moderator),
         'pitanje' ||
-        'otkriveno' => PitanjeView(s: s, soba: _soba, sakriveno: _sakriveno, solo: widget.solo || widget.izazov),
+        'otkriveno' => PitanjeView(
+          s: s,
+          soba: _soba,
+          sakriveno: _sakriveno,
+          solo: widget.solo || widget.izazov,
+          komentar: _trenutak != null && s['faza'] == 'otkriveno'
+              ? TrenutakTraka(key: ValueKey(_trenutak!.$1), tr: _trenutak!.$2)
+              : null,
+        ),
         _ => Kraj(s: s, soba: _soba, moderator: _moderator, solo: widget.solo, izazov: widget.izazov),
       };
       {
         telo = Stack(
           children: [
             Positioned.fill(child: telo),
-            if (_trenutak != null && s['faza'] == 'otkriveno')
-              Positioned(
-                left: 16,
-                right: 16,
-                top: 84,
-                child: IgnorePointer(
-                  child: Center(
-                    child: _TrenutakTraka(key: ValueKey(_trenutak!.$1), tr: _trenutak!.$2),
-                  ),
-                ),
-              ),
             Positioned(
               left: 0,
               right: 0,
@@ -251,6 +262,8 @@ class _IgraEkranState extends State<IgraEkran> {
                 ),
               ),
             ),
+            // Dole, da ne pokrije tajmer i pitanje.
+            Positioned(left: 12, right: 12, bottom: 14, child: VezaTraka(povezan: _soba.povezan)),
           ],
         );
       }
@@ -962,8 +975,19 @@ class _OpcijeSheetState extends State<OpcijeSheet> {
 }
 
 class PitanjeView extends StatefulWidget {
-  const PitanjeView({super.key, required this.s, required this.soba, required this.sakriveno, this.solo = false});
+  const PitanjeView({
+    super.key,
+    required this.s,
+    required this.soba,
+    required this.sakriveno,
+    this.solo = false,
+    this.komentar,
+  });
   final Map<String, dynamic> s;
+
+  /// Kratak komentar posle otkrivanja ("Jedini si znao!"): prikazuje se gore, umesto tajmera
+  /// i poena, koji za to vreme kratko nestanu pa se vrate.
+  final Widget? komentar;
   final Soba soba;
   final Map<int, List<int>> sakriveno;
   final bool solo;
@@ -1214,9 +1238,18 @@ class _PitanjeViewState extends State<PitanjeView> {
     final odgovorilo = igraci.where((i) => i['uIgri'] == true && i['odgovorio'] == true).length;
     final igraju = igraci.where((i) => i['uIgri'] == true).length;
     final zivih = igraci.where((i) => i['uIgri'] == true && i['senka'] != true).length;
+    final komentar = widget.komentar;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       children: [
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            AnimatedOpacity(
+              opacity: komentar == null ? 1 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: Column(
+                children: [
         Row(
           children: [
             Expanded(
@@ -1250,6 +1283,12 @@ class _PitanjeViewState extends State<PitanjeView> {
         ),
         const SizedBox(height: 10),
         TrakaTeme(deo: otkriveno ? 0 : ostalo / ukupno),
+                ],
+              ),
+            ),
+            if (komentar != null) Positioned.fill(child: IgnorePointer(child: Center(child: komentar))),
+          ],
+        ),
         if (!widget.solo) ...[const SizedBox(height: 10), TrakaPoena(s: widget.s, poeni: otkriveno ? poeni : null)],
         // Prva partija: kratko objašnjenje džokera tačno kad zatrebaju (posle 3. pitanja nestaje).
         if (dzokeri && uIgri && _savetVidjen == false)
@@ -1344,6 +1383,32 @@ class _PitanjeViewState extends State<PitanjeView> {
                 ),
               ],
             ),
+          ),
+        // "Ne znam": preskače pitanje bez minusa (0 poena); partija ne čeka na mene.
+        if (mogu)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Center(
+              child: OutlinedButton.icon(
+                key: const Key('ne-znam'),
+                onPressed: () => _odgovori(-1, n),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: t.tekst,
+                  side: BorderSide(color: t.tekst.withValues(alpha: .35)),
+                  shape: const StadiumBorder(),
+                  visualDensity: VisualDensity.compact,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                icon: const Icon(Icons.skip_next_rounded, size: 18),
+                label: Text('Ne znam', style: t.tekstStil(velicina: 13, tezina: FontWeight.w800)),
+              ),
+            ),
+          ),
+        if (!otkriveno && _mojIzbor == -1 && igraju <= 1)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('Preskočeno, 0 poena', textAlign: TextAlign.center, style: stil),
           ),
         if (!otkriveno && _mojIzbor != null && igraju > 1)
           Padding(
@@ -2094,8 +2159,8 @@ Trenutak? trenutakOtkrivanja(Map<String, dynamic> s, String ja) {
 }
 
 /// Poruka trenutka koja iskoči na vrhu ekrana i nestane.
-class _TrenutakTraka extends StatelessWidget {
-  const _TrenutakTraka({super.key, required this.tr});
+class TrenutakTraka extends StatelessWidget {
+  const TrenutakTraka({super.key, required this.tr});
   final Trenutak tr;
 
   @override
@@ -2325,6 +2390,16 @@ class TrakaPoena extends StatelessWidget {
   Widget _clan(KvizTema t, int r, Map<String, dynamic> i, String? ja, Set<dynamic> dupli) {
     final moj = i['id'] == ja;
     final d = poeni?[i['id']];
+    // Bez veze (poziv, tunel): prigušen, sa znakom, da ostali znaju zašto ne odgovara.
+    final bezVeze = !moj && i['povezan'] == false;
+    return Opacity(
+      key: Key('clan-${i['id']}'),
+      opacity: bezVeze ? .45 : 1,
+      child: _clanOkvir(t, i, moj, d, dupli, bezVeze),
+    );
+  }
+
+  Widget _clanOkvir(KvizTema t, Map<String, dynamic> i, bool moj, int? d, Set<dynamic> dupli, bool bezVeze) {
     return Container(
       margin: const EdgeInsets.only(right: 6),
       padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
@@ -2342,6 +2417,8 @@ class TrakaPoena extends StatelessWidget {
               Text(i['avatar'] as String, style: const TextStyle(fontSize: 24)),
               if (poeni == null && i['odgovorio'] == true)
                 Positioned(right: -4, bottom: -2, child: Icon(Icons.check_circle, size: 14, color: t.tacno)),
+              if (bezVeze && !(poeni == null && i['odgovorio'] == true))
+                Positioned(right: -4, bottom: -2, child: Icon(Icons.wifi_off, size: 13, color: t.naPovrsini)),
             ],
           ),
           const SizedBox(width: 6),
@@ -2519,5 +2596,147 @@ class DzokerDugme extends StatelessWidget {
       );
     }
     return w;
+  }
+}
+
+
+/// "Nema veze, povezujem…": pojavi se tek posle kratkog prekida (da ne trepće), dok se aplikacija
+/// sama ponovo povezuje. Odgovor dat u međuvremenu se šalje čim veza proradi.
+class VezaTraka extends StatefulWidget {
+  const VezaTraka({super.key, required this.povezan, this.kasnjenje = const Duration(milliseconds: 1500)});
+  final ValueListenable<bool> povezan;
+  final Duration kasnjenje;
+  @override
+  State<VezaTraka> createState() => _VezaTrakaState();
+}
+
+class _VezaTrakaState extends State<VezaTraka> {
+  Timer? _tajmer;
+  bool _prikazi = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.povezan.addListener(_promena);
+    _promena();
+  }
+
+  void _promena() {
+    _tajmer?.cancel();
+    if (widget.povezan.value) {
+      if (_prikazi) setState(() => _prikazi = false);
+    } else {
+      _tajmer = Timer(widget.kasnjenje, () {
+        if (mounted) setState(() => _prikazi = true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _tajmer?.cancel();
+    widget.povezan.removeListener(_promena);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return IgnorePointer(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        child: !_prikazi
+            ? const SizedBox.shrink()
+            : Center(
+                key: const Key('nema-veze'),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: t.netacno,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 10, offset: Offset(0, 3))],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Nema veze, povezujem…',
+                        style: t.tekstStil(velicina: 13, tezina: FontWeight.w800, boja: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+
+/// "Igraj sam": ekran se otvara odmah (sa "Pripremam pitanja…"), a soba se pravi u pozadini.
+/// Ranije se čekao odgovor servera na početnom ekranu, pa je dugme delovalo kao da ne radi.
+class NovaSolo extends StatefulWidget {
+  const NovaSolo({super.key, this.napravi});
+
+  /// Za testove: umesto servera.
+  final Future<String> Function()? napravi;
+
+  static Route<void> ruta() => MaterialPageRoute(builder: (_) => const NovaSolo());
+
+  @override
+  State<NovaSolo> createState() => _NovaSoloState();
+}
+
+class _NovaSoloState extends State<NovaSolo> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _napravi());
+  }
+
+  Future<void> _napravi() async {
+    final nav = Navigator.of(context);
+    final poruke = ScaffoldMessenger.of(context);
+    try {
+      final kod = await (widget.napravi ?? () => Api.i.novaSoba(sam: true))();
+      if (!mounted) return;
+      // Bez animacije prelaza: isti ekran, samo stižu pitanja.
+      nav.pushReplacement(
+        PageRouteBuilder<void>(
+          pageBuilder: (_, _, _) => IgraEkran(kod: kod, solo: true),
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+        ),
+      );
+    } on Exception catch (e) {
+      if (!mounted) return;
+      poruke.showSnackBar(SnackBar(content: Text('$e')));
+      nav.pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return KvizEkran(
+      tema: t,
+      naslov: 'Igraj sam',
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            Text('Pripremam pitanja…', style: t.tekstStil(velicina: 15, tezina: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
   }
 }

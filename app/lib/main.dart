@@ -27,6 +27,8 @@ import 'push.dart';
 import 'obavestenja.dart';
 import 'tema.dart';
 import 'tokom_igre.dart';
+import 'prisustvo.dart';
+import 'u_kvizu.dart';
 import 'zvuk.dart';
 
 Future<void> main() async {
@@ -39,6 +41,9 @@ Future<void> main() async {
   runApp(const KvizApp());
 }
 
+/// Početni ekran zna kad je na vrhu (prisustvo "u Kvizu" i poziv "traži partiju" samo tada).
+final rutePosmatrac = RouteObserver<PageRoute<dynamic>>();
+
 class KvizApp extends StatelessWidget {
   const KvizApp({super.key});
 
@@ -49,6 +54,7 @@ class KvizApp extends StatelessWidget {
         title: 'Kviz opšte kulture',
         debugShowCheckedModeBanner: false,
         theme: t.themeData(),
+        navigatorObservers: [rutePosmatrac],
         home: const Pokretanje(),
       ),
     );
@@ -101,8 +107,97 @@ class PocetnaEkran extends StatefulWidget {
   State<PocetnaEkran> createState() => _PocetnaEkranState();
 }
 
-class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver {
+class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver, RouteAware {
   bool _radim = false;
+
+  /// Početni ekran je na vrhu (nije otvorena igra, Podešavanja ni drugi ekran).
+  bool _naVrhu = true;
+  PageRoute<dynamic>? _ruta;
+
+  /// Prisustvo samo dok je početni ekran na vrhu i aplikacija u prvom planu.
+  void _azurirajPrisustvo() {
+    if (_naVrhu && _uPrvomPlanu && Api.i.nalog != null) {
+      Prisustvo.i.ukljuci(dostupan: Nepoznati.i.ukljuceno);
+    } else {
+      Prisustvo.i.iskljuci();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final r = ModalRoute.of(context);
+    if (r is PageRoute<dynamic> && r != _ruta) {
+      if (_ruta != null) rutePosmatrac.unsubscribe(this);
+      _ruta = r;
+      rutePosmatrac.subscribe(this, r);
+    }
+  }
+
+  @override
+  void didPush() {
+    _naVrhu = true;
+    _azurirajPrisustvo();
+  }
+
+  @override
+  void didPopNext() {
+    _naVrhu = true;
+    // "Dostupan" je možda promenjen u Podešavanjima.
+    setState(() {});
+    _azurirajPrisustvo();
+    _pitajAkoNekoTrazi();
+  }
+
+  @override
+  void didPushNext() {
+    _naVrhu = false;
+    _azurirajPrisustvo();
+  }
+
+  /// Poziv "X traži partiju" već prikazan ili odbijen (po zahtevu).
+  final _vidjeno = <String>{};
+  Timer? _cekajVrh;
+
+  /// Neko traži partiju: pitaj samo kad je početni ekran slobodan (bez otvorenog dijaloga ili menija)
+  /// i ništa se ne pokreće; inače sačekaj (proverava svake sekunde dok zahtev važi).
+  void _pitajAkoNekoTrazi() {
+    _cekajVrh?.cancel();
+    if (!mounted || !Nepoznati.i.ukljuceno) return;
+    final z = Prisustvo.i.traze.value
+        .where((x) => !_vidjeno.contains(x.k) && x.preostalo > const Duration(seconds: 2))
+        .lastOrNull;
+    if (z == null) return;
+    final slobodan = _naVrhu && _uPrvomPlanu && !_radim && (ModalRoute.of(context)?.isCurrent ?? false);
+    if (!slobodan) {
+      _cekajVrh = Timer(const Duration(seconds: 1), _pitajAkoNekoTrazi);
+      return;
+    }
+    _vidjeno.add(z.k);
+    nekoTrazi(context, z).then((igraj) {
+      if (!mounted) return;
+      if (igraj) {
+        _brzaIgra();
+      } else {
+        _pitajAkoNekoTrazi();
+      }
+    });
+  }
+
+  Future<void> _pozoviPrijatelja(Map<String, dynamic> p) async {
+    setState(() => _radim = true);
+    try {
+      final kod = await Api.i.novaSoba();
+      await Api.i.pozovi(kod, [p['id'] as String]);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => IgraEkran(kod: kod, nova: true)));
+      await _ucitajSobe();
+    } on Exception catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _radim = false);
+    }
+  }
 
   /// Pozivi prijatelja u sobe (osvežava se na 3 min dok je početni ekran vidljiv, odmah kad se
   /// aplikacija vrati u prvi plan ili igrač na početni ekran, i kad stigne push poziva).
@@ -227,6 +322,10 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   @override
   void didChangeAppLifecycleState(AppLifecycleState stanje) {
     _uPrvomPlanu = stanje == AppLifecycleState.resumed;
+    // "inactive" (npr. povučen panel obaveštenja) ne prekida vezu; pozadina da.
+    if (stanje == AppLifecycleState.resumed || stanje == AppLifecycleState.paused || stanje == AppLifecycleState.hidden) {
+      _azurirajPrisustvo();
+    }
     if (stanje == AppLifecycleState.resumed) {
       _osveziPoziveAkoTreba();
       _ucitajSobe();
@@ -425,6 +524,8 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     Push.i.pocetno().then((p) {
       if (p != null && mounted) _pushSoba(p);
     });
+    Prisustvo.i.traze.addListener(_pitajAkoNekoTrazi);
+    _azurirajPrisustvo();
   }
 
   /// Ekran za push ili obaveštenje: prijava, admin ili prijatelj.
@@ -638,11 +739,20 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _pushZahtevi?.cancel();
     _pushEkrani?.cancel();
     _osvezi?.cancel();
+    _cekajVrh?.cancel();
+    Prisustvo.i.traze.removeListener(_pitajAkoNekoTrazi);
+    Prisustvo.i.iskljuci();
+    rutePosmatrac.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   Future<void> _novaIgra({bool solo = false}) async {
+    if (solo) {
+      // Ekran se otvara odmah; soba i pitanja se spremaju dok se on prikazuje.
+      await Navigator.of(context).push(NovaSolo.ruta());
+      return;
+    }
     setState(() => _radim = true);
     try {
       final kod = await Api.i.novaSoba();
@@ -826,6 +936,14 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                       // Jedno žuto dugme: dok dnevni izazov nije odigran, glavni je on.
                       glavno: _izazov != null && _izazovNastavak == null,
                       onTap: _radim ? null : _brzaIgra,
+                    ),
+                    TrakaDostupnosti(
+                      onPromena: (_) => _azurirajPrisustvo(),
+                      onKoJeTu: () => prikaziKoJeTu(
+                        context,
+                        onPozovi: _pozoviPrijatelja,
+                        onBrza: _brzaIgra,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Row(

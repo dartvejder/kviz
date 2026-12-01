@@ -4,7 +4,8 @@ Cloudflare Worker na `kviz.dartchat.trade/api/*` i `/ws/*`, jedan Durable
 Object (`Soba`) po sobi, D1 baza `kviz`.
 
 - `src/igra.ts` – bodovanje (+3 tačan, +2 najbrži tačan, −1 netačan), opcije, mešanje
-- `src/soba.ts` – soba: čekaonica, spremnost, prozivka, tajmer (alarm), kraj partije, „Igraj ponovo” (nova soba, ista ekipa), pregled pitanja posle partije
+- `src/soba.ts` – soba: čekaonica, spremnost, prozivka, tajmer (alarm), kraj partije, „Igraj ponovo” (nova soba, ista ekipa), pregled pitanja posle partije; igra sam se pauzira dok je aplikacija u pozadini (poruke `pauza`/`nastavi`, prekid veze)
+- `src/red.ts` – red brze igre i prisustvo: `GET /ws/prisustvo` (veza dok je igrač na početnom ekranu: broj ljudi u Kvizu, „X traži partiju” za dostupne), `GET /api/prisutni` (prijatelji sa imenom, ostali samo nadimak ako su dostupni); sve u memoriji, bez upisa u D1
 - `src/index.ts` – API: `POST /api/igraci`, `GET|PUT|DELETE /api/igraci/ja`, `POST /api/sobe`,
   `GET /api/oblasti`, `GET /api/top?period=dan|nedelja|sve&poredak=ukupno|prosek`, `GET /ws/KOD`,
   `POST /api/pitanja/ID/prijava {razlog, napomena}` (prijava lošeg pitanja, tabela `prijave`),
