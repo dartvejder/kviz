@@ -6,9 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'tema.dart';
 
-/// Brza igra sa nepoznatima: uključuje se u Podešavanjima (podrazumevano isključeno).
-/// Nema spiska ljudi na mreži: igrač ulazi u red, a server spoji 2 do 6 igrača u novu sobu,
-/// gde se vidi samo avatar i nadimak koji je igrač izabrao sa liste. Takva partija ne pravi prijateljstvo.
+/// Brza igra sa nepoznatima i "Dostupan za brzu igru" (prekidač ispod dugmeta Brza igra; podrazumevano
+/// isključeno dok igrač prvi put ne pristane). Igrač ulazi u red, a server spoji 2 do 6 igrača u novu
+/// sobu, gde se vidi samo avatar i nadimak koji je igrač izabrao sa liste. Dostupni na početnom ekranu
+/// vide "X traži partiju" i mogu da se priključe. Takva partija ne pravi prijateljstvo.
 class Nepoznati {
   Nepoznati._();
   static final Nepoznati i = Nepoznati._();
@@ -201,7 +202,7 @@ Future<bool> izaberiNadimak(BuildContext context, {bool prviPut = false}) async 
 
 /// Prvi ulazak u brzu igru: objašnjenje, pristanak i izbor nadimka u jednom koraku.
 /// Vraća true ako je igrač pristao (opcija "Igram i sa nepoznatima" se tada uključuje).
-Future<bool> pristaniNaBrzu(BuildContext context) async {
+Future<bool> pristaniNaBrzu(BuildContext context, {String dugme = 'Igraj'}) async {
   if (Nepoznati.i.ukljuceno && Api.i.nalog?.nadimak != null) return true;
   var izbor = mojNadimak();
   if (Api.i.nalog?.nadimak == null) {
@@ -222,20 +223,21 @@ Future<bool> pristaniNaBrzu(BuildContext context) async {
             children: [
               const Text(
                 'Spajamo te sa igračima koji upravo traže partiju (2 do 6 igrača, 10 pitanja). '
+                'Dok si na početnom ekranu, javićemo ti i kad neko drugi traži partiju. '
                 'Oni vide samo tvoj avatar i nadimak, nikad tvoje ime. Ako niko nije na mreži, '
                 'igraš protiv snimka: ranije odigrane partije pravog igrača na istim pitanjima.',
               ),
               const SizedBox(height: 16),
               BiracNadimka(pocetni: izbor, avatar: Api.i.nalog?.avatar, promena: (n) => izbor = n),
               const SizedBox(height: 4),
-              const Text('Nadimak i ovu opciju menjaš u Podešavanjima.', style: TextStyle(fontSize: 13)),
+              const Text('Prekidač „Dostupan za brzu igru“ je ispod dugmeta Brza igra, a nadimak menjaš u Podešavanjima.', style: TextStyle(fontSize: 13)),
             ],
           ),
         ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Ne sada')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Igraj')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(dugme)),
       ],
     ),
   );

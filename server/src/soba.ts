@@ -33,6 +33,8 @@ import {
   type Igrac,
   type Stanje,
   porukaDuela,
+  pauziraj,
+  nastavi,
 } from "./igra";
 import type { Env } from "./index";
 import { banka } from "./pitanja";
@@ -74,8 +76,9 @@ export class Soba extends DurableObject<Env> {
 
   private async zakaziAlarm(s: Stanje) {
     const rokovi = [s.napravljena + ZIVOT_SOBE];
-    if (s.faza === "pitanje") rokovi.push(s.krajPitanja);
-    if (s.faza === "otkriveno") rokovi.push(s.krajPitanja + pauzaMs(s));
+    // Pauzirana partija (igra sam, aplikacija u pozadini): sat stoji.
+    if (s.faza === "pitanje" && !s.pauzaOd) rokovi.push(s.krajPitanja);
+    if (s.faza === "otkriveno" && !s.pauzaOd) rokovi.push(s.krajPitanja + pauzaMs(s));
     if (s.prozivkaDo) rokovi.push(s.prozivkaDo);
     if (s.startU && (s.faza === "cekaonica" || s.faza === "kraj")) rokovi.push(s.startU);
     const senka = this.sledeciOdgovorSenke(s);
@@ -239,6 +242,8 @@ export class Soba extends DurableObject<Env> {
       for (const ws of this.ctx.getWebSockets(id)) ws.close(4000, "novi priključak");
       this.ctx.acceptWebSocket(par[1], [id]);
       par[1].serializeAttachment({ igracId: id } satisfies Prikljucak);
+      // Igra sam: vratio se posle prekida veze, sat nastavlja.
+      nastavi(s, Date.now());
       await this.sacuvaj(s);
       this.posaljiSvima(s);
       return new Response(null, { status: 101, webSocket: par[0] });
@@ -282,7 +287,19 @@ export class Soba extends DurableObject<Env> {
       return;
     }
     const jeModerator = igracId === s.moderatorId;
+    // Igra sam: svaka poruka osim "pauza" znači da je igrač opet tu.
+    if (m.t !== "pauza" && nastavi(s, Date.now()) && m.t === "nastavi") {
+      await this.sacuvaj(s);
+      this.posaljiSvima(s);
+      return;
+    }
     switch (m.t) {
+      case "pauza":
+        // Aplikacija ide u pozadinu (poziv, druga aplikacija): samo kad igra sam.
+        if (!pauziraj(s, Date.now())) return;
+        break;
+      case "nastavi":
+        return;
       case "spreman":
         if (s.faza !== "cekaonica" && s.faza !== "kraj") return;
         igrac.spreman = Boolean(m.da);
@@ -406,6 +423,12 @@ export class Soba extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket) {
     const s = await this.ucitaj();
     if (!s) return;
+    // Igra sam i veza je pala (a nije zamenjena novom): sat staje dok se ne vrati.
+    const drugih = this.ctx.getWebSockets().filter((w) => w !== ws && w.readyState === WebSocket.OPEN).length;
+    if (!drugih && pauziraj(s, Date.now())) {
+      await this.sacuvaj(s);
+      return;
+    }
     // Moderator je možda otišao: proveri predaju uloge za 2 minuta.
     await this.zakaziAlarm(s);
     this.posaljiSvima(s);
@@ -445,7 +468,9 @@ export class Soba extends DurableObject<Env> {
       if (!(await this.pokreni(s))) s.faza = "cekaonica";
     }
     this.odgovoriZaSenku(s, sad);
-    if (s.faza === "pitanje" && sad >= s.krajPitanja) this.otkrij(s);
+    if (s.pauzaOd) {
+      // Pauzirano (igra sam): sat stoji.
+    } else if (s.faza === "pitanje" && sad >= s.krajPitanja) this.otkrij(s);
     else if (s.faza === "otkriveno" && sad >= s.krajPitanja + pauzaMs(s)) await this.sledece(s);
     await this.sacuvaj(s);
     this.posaljiSvima(s);
@@ -769,6 +794,7 @@ export class Soba extends DurableObject<Env> {
       dupli: Object.keys(s.dupli ?? {}),
       prozivkaDo: s.prozivkaDo,
       startU: s.startU ?? 0,
+      pauza: !!s.pauzaOd,
       senka: s.senka ? { ime: s.senka.nadimak, avatar: s.senka.avatar, duel: !!s.senka.duel } : null,
       snimci: s.snimci ?? null,
       ponovi: !!s.ponovi,

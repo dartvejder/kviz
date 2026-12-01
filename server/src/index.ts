@@ -14,6 +14,7 @@ import { nadimak, validanNadimak } from "./nadimci";
 
 export { Soba } from "./soba";
 export { Red } from "./red";
+import { podeliPrisutne, type Prisutan } from "./prisustvo";
 
 export interface Env extends PrijavaEnv, PushEnv {
   DB: D1Database;
@@ -551,8 +552,28 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
     const red = env.RED.get(env.RED.idFromName("red"));
-    const r = await red.fetch(`https://red/${req.method === "POST" ? "udji" : "odustani"}?id=${encodeURIComponent(ja.id)}`);
+    const upit = new URLSearchParams({ id: ja.id, avatar: ja.avatar, nadimak: ja.nadimak ?? nadimak(ja.id) });
+    const r = await red.fetch(`https://red/${req.method === "POST" ? "udji" : "odustani"}?${upit}`);
     return json(await r.json());
+  }
+
+  // Ko je sada u Kvizu (na početnom ekranu): prijatelji sa imenom, ostali samo avatar i nadimak, i to
+  // samo ako su uključili "Dostupan za brzu igru". Blokirani se ne vide ni u jednom smeru.
+  if (put === "/api/prisutni" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const red = env.RED.get(env.RED.idFromName("red"));
+    const { lista } = (await (await red.fetch("https://red/prisutni")).json()) as { lista: Prisutan[] };
+    const drugi = lista.filter((p) => p.id !== ja.id);
+    if (!drugi.length) return json(podeliPrisutne([], new Set(), new Set()));
+    const [krug, blok] = await env.DB.batch([
+      env.DB.prepare(`SELECT id FROM (${KRUG})`).bind(ja.id),
+      env.DB.prepare(
+        "SELECT sa AS id FROM raskidi WHERE ko = ?1 AND blok = 1 UNION SELECT ko FROM raskidi WHERE sa = ?1 AND blok = 1",
+      ).bind(ja.id),
+    ]);
+    const ids = (r: D1Result) => new Set((r.results as { id: string }[]).map((x) => x.id));
+    return json(podeliPrisutne(drugi, ids(krug), ids(blok)));
   }
 
   // Igra protiv senke (kad brza igra ne nađe protivnika): nasumičan snimak drugog igrača iz poslednjih
@@ -1330,6 +1351,21 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       prosek: x.partija >= 3 ? x.prosek : null,
     }));
     return json({ period, poredak: prosek ? "prosek" : "ukupno", od, lista, svi });
+  }
+
+  // Prisustvo na početnom ekranu: /ws/prisustvo?id=...&token=...&dostupan=1
+  if (put === "/ws/prisustvo") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    if (req.headers.get("Upgrade") !== "websocket") return greska("Treba WebSocket.", 426);
+    const zaglavlja = new Headers(req.headers);
+    zaglavlja.set("X-Igrac-Id", ja.id);
+    zaglavlja.set("X-Igrac-Ime", encodeURIComponent(ja.ime));
+    zaglavlja.set("X-Igrac-Avatar", encodeURIComponent(ja.avatar));
+    zaglavlja.set("X-Igrac-Nadimak", encodeURIComponent(ja.nadimak ?? nadimak(ja.id)));
+    zaglavlja.set("X-Dostupan", url.searchParams.get("dostupan") === "1" ? "1" : "0");
+    const red = env.RED.get(env.RED.idFromName("red"));
+    return red.fetch(new Request("https://red/prisustvo", { headers: zaglavlja }));
   }
 
   // WebSocket: /ws/KOD?id=...&token=...

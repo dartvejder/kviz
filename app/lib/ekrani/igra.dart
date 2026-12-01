@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -49,7 +50,7 @@ class IgraEkran extends StatefulWidget {
   State<IgraEkran> createState() => _IgraEkranState();
 }
 
-class _IgraEkranState extends State<IgraEkran> {
+class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
   late final Soba _soba = Api.i.udji(widget.kod);
   StreamSubscription? _sub;
   Map<String, dynamic>? _s;
@@ -96,9 +97,21 @@ class _IgraEkranState extends State<IgraEkran> {
     });
   }
 
+  /// Poziv telefonom ili druga aplikacija: kad igraš sam, server zaustavlja sat (izazov, brza igra
+  /// i igra sa društvom idu dalje, server sam odlučuje).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState stanje) {
+    if (stanje == AppLifecycleState.paused || stanje == AppLifecycleState.hidden) {
+      if (widget.solo) _soba.posalji({'t': 'pauza'});
+    } else if (stanje == AppLifecycleState.resumed) {
+      if (widget.solo) _soba.posalji({'t': 'nastavi'});
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Da se posle "Nazad" vratim u sobu sa početnog ekrana.
     if (!widget.solo && !widget.izazov) MojeSobe.zapamti(widget.kod);
     _sub = _soba.stanja.listen((m) {
@@ -147,6 +160,7 @@ class _IgraEkranState extends State<IgraEkran> {
     // Gotova partija ne ostaje u "Tvoje sobe" na početnom ekranu.
     if (_s?['faza'] == 'kraj') MojeSobe.zaboravi(widget.kod);
     TokomIgre.i.uPartiji = false;
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _soba.zatvori();
     super.dispose();
@@ -251,6 +265,8 @@ class _IgraEkranState extends State<IgraEkran> {
                 ),
               ),
             ),
+            // Dole, da ne pokrije tajmer i pitanje.
+            Positioned(left: 12, right: 12, bottom: 14, child: VezaTraka(povezan: _soba.povezan)),
           ],
         );
       }
@@ -2157,6 +2173,16 @@ class TrakaPoena extends StatelessWidget {
   Widget _clan(KvizTema t, int r, Map<String, dynamic> i, String? ja, Set<dynamic> dupli) {
     final moj = i['id'] == ja;
     final d = poeni?[i['id']];
+    // Bez veze (poziv, tunel): prigušen, sa znakom, da ostali znaju zašto ne odgovara.
+    final bezVeze = !moj && i['povezan'] == false;
+    return Opacity(
+      key: Key('clan-${i['id']}'),
+      opacity: bezVeze ? .45 : 1,
+      child: _clanOkvir(t, i, moj, d, dupli, bezVeze),
+    );
+  }
+
+  Widget _clanOkvir(KvizTema t, Map<String, dynamic> i, bool moj, int? d, Set<dynamic> dupli, bool bezVeze) {
     return Container(
       margin: const EdgeInsets.only(right: 6),
       padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
@@ -2174,6 +2200,8 @@ class TrakaPoena extends StatelessWidget {
               Text(i['avatar'] as String, style: const TextStyle(fontSize: 24)),
               if (poeni == null && i['odgovorio'] == true)
                 Positioned(right: -4, bottom: -2, child: Icon(Icons.check_circle, size: 14, color: t.tacno)),
+              if (bezVeze && !(poeni == null && i['odgovorio'] == true))
+                Positioned(right: -4, bottom: -2, child: Icon(Icons.wifi_off, size: 13, color: t.naPovrsini)),
             ],
           ),
           const SizedBox(width: 6),
@@ -2351,5 +2379,84 @@ class DzokerDugme extends StatelessWidget {
       );
     }
     return w;
+  }
+}
+
+
+/// "Nema veze, povezujem…": pojavi se tek posle kratkog prekida (da ne trepće), dok se aplikacija
+/// sama ponovo povezuje. Odgovor dat u međuvremenu se šalje čim veza proradi.
+class VezaTraka extends StatefulWidget {
+  const VezaTraka({super.key, required this.povezan, this.kasnjenje = const Duration(milliseconds: 1500)});
+  final ValueListenable<bool> povezan;
+  final Duration kasnjenje;
+  @override
+  State<VezaTraka> createState() => _VezaTrakaState();
+}
+
+class _VezaTrakaState extends State<VezaTraka> {
+  Timer? _tajmer;
+  bool _prikazi = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.povezan.addListener(_promena);
+    _promena();
+  }
+
+  void _promena() {
+    _tajmer?.cancel();
+    if (widget.povezan.value) {
+      if (_prikazi) setState(() => _prikazi = false);
+    } else {
+      _tajmer = Timer(widget.kasnjenje, () {
+        if (mounted) setState(() => _prikazi = true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _tajmer?.cancel();
+    widget.povezan.removeListener(_promena);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    return IgnorePointer(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        child: !_prikazi
+            ? const SizedBox.shrink()
+            : Center(
+                key: const Key('nema-veze'),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: t.netacno,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 10, offset: Offset(0, 3))],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Nema veze, povezujem…',
+                        style: t.tekstStil(velicina: 13, tezina: FontWeight.w800, boja: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    );
   }
 }

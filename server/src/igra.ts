@@ -113,6 +113,8 @@ export interface Stanje {
   startU?: number;
   /** Igra protiv senke: snimak partije drugog igrača (ista pitanja, njegovi odgovori i vremena). */
   senka?: Senka;
+  /** Igra sam: aplikacija je u pozadini (poziv, druga aplikacija) od ovog trenutka; 0 = ne. */
+  pauzaOd?: number;
 }
 
 /** Snimak jedne partije za igru protiv senke. odgovori[k] = [originalni odgovor 0-3 ili -1, ms]. */
@@ -128,6 +130,31 @@ export interface Senka {
 }
 
 export const SENKA_ID = "senka";
+
+/**
+ * Igra sam (ne dnevni izazov, ne brza igra, ne senka): samo tada se partija pauzira kad igrač
+ * izađe iz aplikacije (poziv telefonom) ili izgubi vezu. Izazov se ne pauzira da bi bio pošten.
+ */
+export function mozePauza(s: Stanje): boolean {
+  return !s.izazov && !s.nasumicna && !s.senka && s.igraci.length === 1 && (s.faza === "pitanje" || s.faza === "otkriveno");
+}
+
+/** Zaustavlja sat partije (vraća true ako je nešto promenjeno). */
+export function pauziraj(s: Stanje, sad: number): boolean {
+  if (s.pauzaOd || !mozePauza(s)) return false;
+  s.pauzaOd = sad;
+  return true;
+}
+
+/** Nastavlja: pitanje dobija onoliko vremena koliko mu je ostalo kad je pauzirano. */
+export function nastavi(s: Stanje, sad: number): boolean {
+  if (!s.pauzaOd) return false;
+  const pomak = Math.max(0, sad - s.pauzaOd);
+  s.pocetakPitanja += pomak;
+  s.krajPitanja += pomak;
+  s.pauzaOd = 0;
+  return true;
+}
 
 /** Brza igra sa nepoznatima: stalne opcije (bez podešavanja), kreće sama posle odbrojavanja. */
 export const BRZA_OPCIJE: Opcije = {
