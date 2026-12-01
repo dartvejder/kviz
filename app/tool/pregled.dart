@@ -129,7 +129,15 @@ class _Igra extends StatelessWidget {
           'dzokeri': {'pola': q2['pola'] != '0'},
         },
         {'id': 'b', 'ime': 'Stefan', 'avatar': '🦉', 'poeni': 31, 'tacnih': 5, 'uIgri': true, 'odgovorio': true},
-        {'id': 'c', 'ime': 'Ana', 'avatar': '🐢', 'poeni': 22, 'tacnih': 4, 'uIgri': true, 'povezan': q2['veza'] != '0'},
+        {
+          'id': 'c',
+          'ime': 'Ana',
+          'avatar': '🐢',
+          'poeni': 22,
+          'tacnih': 4,
+          'uIgri': true,
+          'povezan': q2['veza'] != '0',
+        },
       ],
       'pitanje': {
         'n': 3,
@@ -153,14 +161,14 @@ class _Igra extends StatelessWidget {
           ? Kraj(s: s, soba: soba, moderator: true, solo: false)
           : Stack(
               children: [
-                Positioned.fill(child: PitanjeView(s: s, soba: soba, sakriveno: const {})),
-                if (q2['trenutak'] == '1')
-                  const Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 24,
-                    child: Center(child: TrenutakTraka(tr: Trenutak('🧠', 'Jedini si znao!'))),
+                Positioned.fill(
+                  child: PitanjeView(
+                    s: s,
+                    soba: soba,
+                    sakriveno: const {},
+                    komentar: q2['trenutak'] == '1' ? const TrenutakTraka(tr: Trenutak('🧠', 'Jedini si znao!')) : null,
                   ),
+                ),
                 if (q2['ja_veza'] == '0')
                   Positioned(
                     left: 12,
@@ -213,7 +221,12 @@ class _SaProzoromState extends State<_SaProzorom> {
       if (widget.ekran == 'trazi') {
         nekoTrazi(
           context,
-          Trazenje(k: 'x', avatar: '🦁', nadimak: 'Hrabri Lav', istice: DateTime.now().add(const Duration(seconds: 11))),
+          Trazenje(
+            k: 'x',
+            avatar: '🦁',
+            nadimak: 'Hrabri Lav',
+            istice: DateTime.now().add(const Duration(seconds: 11)),
+          ),
         );
         return;
       }
