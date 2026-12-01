@@ -149,6 +149,8 @@ class _Igra extends StatelessWidget {
         if (otkriveno) ...{
           'tacan': 0,
           'poeni': {'a': 4, 'ja': -1, 'b': 6},
+          if (q2['opis'] != '0')
+            'opis': 'Ivo Andrić je „Na Drini ćupriju” objavio 1945. Za svoje delo dobio je Nobelovu nagradu za književnost 1961, kao jedini pisac sa ovih prostora.',
         },
       },
     };

@@ -315,14 +315,7 @@ class _DueliEkranState extends State<DueliEkran> {
               if (cekaju.isNotEmpty) ...[
                 naslov('ČEKAJU NA TEBE'),
                 for (final d in cekaju)
-                  Card(
-                    child: ListTile(
-                      leading: Text(d['avatar'] as String, style: const TextStyle(fontSize: 28)),
-                      title: Text('${d['ime']} te izaziva'),
-                      subtitle: Text(_kada(d['vreme'] as int)),
-                      trailing: FilledButton(onPressed: () => _igraj(d), child: const Text('Igraj')),
-                    ),
-                  ),
+                  DuelCekaKartica(duel: d, kada: _kada(d['vreme'] as int), igraj: () => _igraj(d)),
               ],
               for (final m in moji) ...[naslov('TVOJ IZAZOV · ${_datum(m['vreme'] as int)}'), ..._poredak(m, t, slabo)],
             ],
@@ -398,4 +391,26 @@ class _DueliEkranState extends State<DueliEkran> {
     if (d.inHours < 24) return 'pre ${d.inHours} h';
     return d.inDays == 1 ? 'juče' : 'pre ${d.inDays} dana';
   }
+}
+
+/// Duel koji čeka na mene: ko izaziva, kada, i dugme Igraj.
+class DuelCekaKartica extends StatelessWidget {
+  const DuelCekaKartica({super.key, required this.duel, required this.kada, required this.igraj});
+  final Map<String, dynamic> duel;
+  final String kada;
+  final VoidCallback igraj;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      leading: Text(duel['avatar'] as String, style: const TextStyle(fontSize: 28)),
+      title: Text('${duel['ime']} te izaziva'),
+      subtitle: Text(kada),
+      trailing: FilledButton(
+        onPressed: igraj,
+        // Tema daje dugmetu punu širinu; u redu liste mora biti usko, inače naslovu ne ostane mesta.
+        style: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
+        child: const Text('Igraj'),
+      ),
+    ),
+  );
 }

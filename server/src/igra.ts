@@ -9,6 +9,12 @@ const vikipedija = stranice as Record<string, string[]>;
 /** Kratko objašnjenje uz pitanje (opisi.json, za sada probnih 100 pitanja). */
 const opisi = kratkiOpisi as Record<string, string>;
 
+/** Kratak opis pitanja (ili undefined). Prikazuje se i posle otkrivanja odgovora u partiji. */
+export const opisPitanja = (id: number | undefined): string | undefined => (id == null ? undefined : opisi[id]);
+
+/** Pauza posle otkrivanja je za toliko duža kad pitanje ima opis, da stigne da se pročita. */
+export const DODATAK_ZA_OPIS = 3;
+
 export const BODOVI = { tacan: 3, najbrzi: 1, netacan: -1 } as const;
 
 export type Faza = "cekaonica" | "pitanje" | "otkriveno" | "kraj";

@@ -285,3 +285,13 @@ describe("dalje (preskoči pauzu)", () => {
     expect(smeDalje(s, s.igraci[0], 2)).toBe(false);
   });
 });
+
+describe("opis posle otkrivanja", () => {
+  it("vraća opis za pitanje koje ga ima, a ništa za nepoznat id", async () => {
+    const { opisPitanja, DODATAK_ZA_OPIS } = await import("../src/igra");
+    expect(opisPitanja(8315)).toMatch(/Marko Nikolić/);
+    expect(opisPitanja(99999999)).toBeUndefined();
+    expect(opisPitanja(undefined)).toBeUndefined();
+    expect(DODATAK_ZA_OPIS).toBe(3);
+  });
+});
