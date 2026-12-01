@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kviz/ekrani/prijatelji.dart';
 import 'package:kviz/ekrani/profil.dart' show imaSlovo;
+import 'package:kviz/main.dart' show PrijateljiDugme;
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
@@ -55,6 +56,45 @@ void main() {
     expect(find.text('4'), findsOneWidget);
     expect(find.text('POBEDE'), findsOneWidget);
     expect(find.text('Još niste igrali zajedno'), findsOneWidget);
+  });
+
+  testWidgets('zelena tačka samo kod prijatelja koji su u Kvizu', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListaPrijatelja(
+            lista: const [
+              {'id': 'a', 'ime': 'Ana', 'avatar': '🐮'},
+              {'id': 'g', 'ime': 'Goran', 'avatar': '🦊'},
+            ],
+            izabrani: {},
+            promena: () {},
+            uKvizu: const {'a'},
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('u-kvizu-a')), findsOneWidget);
+    expect(find.byKey(const Key('u-kvizu-g')), findsNothing);
+  });
+
+  testWidgets('dugme Prijatelji: "N u Kvizu" samo kad su tu, značka za zahteve', (tester) async {
+    var dodir = 0;
+    Widget dugme(int tu, int broj) => MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: PrijateljiDugme(uKvizu: tu, broj: broj, onTap: () => dodir++),
+        ),
+      ),
+    );
+    await tester.pumpWidget(dugme(3, 2));
+    expect(find.text('Prijatelji'), findsOneWidget);
+    expect(find.text('3 u Kvizu'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('prijatelji')));
+    expect(dodir, 1);
+    await tester.pumpWidget(dugme(0, 0));
+    expect(find.textContaining('u Kvizu'), findsNothing);
   });
 
   test('ime mora da ima bar jedno slovo ili cifru', () {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../pozivnica.dart';
 import '../tema.dart';
+import '../u_kvizu.dart' show prikaziKoJeTu;
 import 'dueli.dart';
 import 'igra.dart';
 import 'profil.dart' show imaSlovo;
@@ -11,6 +12,8 @@ import 'top.dart' show partija;
 /// Krug prijatelja: ljudi sa kojima si igrao i oni koji su prihvatili tvoj link (ili ti njihov).
 /// Gore tri okrugla dugmeta (Dodaj, Nedavni, Dueli), pa zahtevi za prijateljstvo ako ih ima,
 /// pa spisak: dodir na red označava prijatelja, a dugme na dnu pravi sobu i šalje im poziv.
+/// Prijatelji koji su sada u Kvizu imaju zelenu tačku i stoje na vrhu; ako su tu i drugi dostupni
+/// igrači, red "Još N igrača za brzu igru" otvara njihov spisak (ekran se tada zatvara sa 'brza').
 /// Meni pored imena: međusobni skor, ukloni, blokiraj, prijavi.
 class PrijateljiEkran extends StatefulWidget {
   const PrijateljiEkran({super.key});
@@ -26,6 +29,10 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
 
   /// Koliko duela čeka da ih odigram (značka na dugmetu Dueli).
   int _dueli = 0;
+
+  /// Prijatelji koji su sada u Kvizu i koliko je drugih dostupno za brzu igru.
+  Set<String> _tu = {};
+  int _ostali = 0;
 
   @override
   void initState() {
@@ -45,6 +52,16 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
       if (mounted) setState(() => _dueli = (d['cekaju'] as List).length);
     } catch (_) {
       // Bez interneta: bez značke.
+    }
+    try {
+      final d = await Api.i.prisutni();
+      if (!mounted) return;
+      setState(() {
+        _tu = {for (final p in (d['prijatelji'] as List? ?? const [])) (p as Map)['id'] as String};
+        _ostali = (d['ostali'] as List? ?? const []).length;
+      });
+    } catch (_) {
+      // Bez interneta: bez zelenih tačaka.
     }
   }
 
@@ -151,6 +168,11 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
                 if (!snap.hasData) return const Center(child: CircularProgressIndicator());
                 final lista = snap.data!;
                 if (lista.isEmpty) return const _PrazanKrug();
+                // Ko je sada u Kvizu ide na vrh (redosled unutar grupa ostaje isti).
+                final poredak = [
+                  ...lista.where((p) => _tu.contains(p['id'])),
+                  ...lista.where((p) => !_tu.contains(p['id'])),
+                ];
                 return Column(
                   children: [
                     Padding(
@@ -165,9 +187,43 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
                         ),
                       ),
                     ),
+                    if (_ostali > 0)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: Material(
+                          color: t.povrsina,
+                          shape: StadiumBorder(side: BorderSide(color: t.ivica ?? t.tekst.withValues(alpha: .2))),
+                          child: InkWell(
+                            key: const Key('jos-za-brzu'),
+                            customBorder: const StadiumBorder(),
+                            onTap: () => prikaziKoJeTu(
+                              context,
+                              onPozovi: (p) => setState(() => _izabrani.add(p['id'] as String)),
+                              onBrza: () => Navigator.of(context).pop('brza'),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.bolt, color: t.istaknut, size: 20),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Još $_ostali ${_ostali == 1 ? 'igrač' : 'igrača'} za brzu igru',
+                                      style: t.tekstStil(velicina: 14, boja: t.naPovrsini, tezina: FontWeight.w800),
+                                    ),
+                                  ),
+                                  Icon(Icons.chevron_right, color: t.naPovrsini.withValues(alpha: .7)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     Expanded(
                       child: ListaPrijatelja(
-                        lista: lista,
+                        lista: poredak,
+                        uKvizu: _tu,
                         izabrani: _izabrani,
                         promena: () => setState(() {}),
                         meni: (p) async {
@@ -303,6 +359,7 @@ class ListaPrijatelja extends StatelessWidget {
     required this.promena,
     this.vecTu,
     this.meni,
+    this.uKvizu = const {},
   });
   final List<Map<String, dynamic>> lista;
   final Set<String> izabrani;
@@ -313,6 +370,9 @@ class ListaPrijatelja extends StatelessWidget {
 
   /// Meni pored imena (ukloni, blokiraj, prijavi).
   final void Function(Map<String, dynamic>)? meni;
+
+  /// Ko je sada u Kvizu (zelena tačka na avataru).
+  final Set<String> uKvizu;
 
   @override
   Widget build(BuildContext context) {
@@ -355,10 +415,30 @@ class ListaPrijatelja extends StatelessWidget {
                     children: [
                       SizedBox(
                         width: 40,
-                        child: Text(
-                          p['avatar'] as String? ?? '',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 28),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Text(
+                              p['avatar'] as String? ?? '',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 28),
+                            ),
+                            if (uKvizu.contains(id))
+                              Positioned(
+                                key: Key('u-kvizu-$id'),
+                                right: 0,
+                                bottom: 2,
+                                child: Container(
+                                  width: 12,
+                                  height: 12,
+                                  decoration: BoxDecoration(
+                                    color: t.tacno,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: t.povrsina2, width: 2),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 12),

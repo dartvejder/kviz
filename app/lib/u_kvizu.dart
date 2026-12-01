@@ -7,12 +7,9 @@ import 'nepoznati.dart';
 import 'prisustvo.dart';
 import 'tema.dart';
 
-/// Ispod dugmeta "Brza igra": prekidač "Dostupan za brzu igru" i koliko je ljudi sada u Kvizu.
+/// Ispod dugmeta "Brza igra": prekidač "Dostupan za brzu igru" (ko je u Kvizu vidi se na dugmetu Prijatelji).
 class TrakaDostupnosti extends StatefulWidget {
-  const TrakaDostupnosti({super.key, required this.onKoJeTu, required this.onPromena});
-
-  /// Dodir na "N u Kvizu".
-  final VoidCallback onKoJeTu;
+  const TrakaDostupnosti({super.key, required this.onPromena});
 
   /// Prekidač je promenjen (početni ekran javlja serveru).
   final ValueChanged<bool> onPromena;
@@ -39,87 +36,26 @@ class _TrakaDostupnostiState extends State<TrakaDostupnosti> {
     final t = temaOd(context);
     final da = Nepoznati.i.ukljuceno;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              key: const Key('dostupan'),
-              borderRadius: BorderRadius.circular(999),
-              onTap: () => _promeni(!da),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  children: [
-                    Transform.scale(
-                      scale: .75,
-                      child: Switch(
-                        value: da,
-                        onChanged: _promeni,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('Dostupan za brzu igru', style: t.tekstStil(velicina: 13, tezina: FontWeight.w800)),
-                          Text(
-                            da ? 'javimo ti kad neko traži partiju' : 'nepoznati te ne vide niti zovu',
-                            style: t.tekstStil(
-                              velicina: 11,
-                              tezina: FontWeight.w600,
-                              boja: t.tekst.withValues(alpha: .7),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+      padding: const EdgeInsets.only(top: 6),
+      child: InkWell(
+        key: const Key('dostupan'),
+        borderRadius: BorderRadius.circular(999),
+        onTap: () => _promeni(!da),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            children: [
+              Transform.scale(
+                scale: .75,
+                child: Switch(value: da, onChanged: _promeni, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap),
               ),
-            ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text('Dostupan za brzu igru', style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w800)),
+              ),
+            ],
           ),
-          ValueListenableBuilder<int?>(
-            valueListenable: Prisustvo.i.broj,
-            builder: (context, n, _) => n == null
-                ? const SizedBox.shrink()
-                : Material(
-                    color: t.povrsina,
-                    shape: StadiumBorder(side: BorderSide(color: t.ivica ?? t.tekst.withValues(alpha: .2))),
-                    child: InkWell(
-                      key: const Key('u-kvizu'),
-                      customBorder: const StadiumBorder(),
-                      onTap: widget.onKoJeTu,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 9,
-                              height: 9,
-                              decoration: BoxDecoration(
-                                color: n > 0 ? t.tacno : t.naPovrsini.withValues(alpha: .4),
-                                shape: BoxShape.circle,
-                                boxShadow: n > 0 ? [BoxShadow(color: t.tacno, blurRadius: 6)] : null,
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            Text(
-                              '$n u Kvizu',
-                              style: t.tekstStil(velicina: 13, boja: t.naPovrsini, tezina: FontWeight.w800),
-                            ),
-                            Icon(Icons.chevron_right, size: 18, color: t.naPovrsini),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-          ),
-        ],
+        ),
       ),
     );
   }
