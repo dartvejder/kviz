@@ -183,7 +183,7 @@ describe("pregled posle partije", () => {
     const p = pregledPartije(s);
     expect(p[0].vikipedija).toEqual(["Први светски рат"]);
     expect("vikipedija" in p[1]).toBe(false);
-    expect(p[0].opis).toBeUndefined();
+    expect("opis" in p[1]).toBe(false);
   });
 
   it("dodaje kratak opis kad ga pitanje ima", () => {
