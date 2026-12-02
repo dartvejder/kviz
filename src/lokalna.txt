@@ -861,3 +861,46 @@ Koji grad je zbog tekstilne industrije nazivan „srpski Mančester”?|Leskovac
 Koja fabrika iz Paraćina je poznata po staklu?|Srpska fabrika stakla|Jugoslovenska železara|Pirotska tkačnica|Kristal
 Na kojoj planini je Prva armija vojvode Mišića krenula u odlučujući protivnapad u Kolubarskoj bici?|Suvoboru|Rudniku|Ceru|Gučevu
 Kako se zove spomen-kosturnica srpskim ratnicima na Ceru?|Tekeriš|Mačkov kamen|Kajmakčalan|Zejtinlik
+Kod kog grada se Ibar uliva u Zapadnu Moravu?|Kraljeva|Čačka|Kruševca|Novog Pazara
+Na kojoj reci leži Kragujevac?|Lepenici|Moravi|Jasenici|Gruži
+Kod kog grada se spajaju Beli i Crni Timok?|Zaječara|Knjaževca|Negotina|Bora
+Koje jezero u Srbiji je poznato po plutajućim ostrvima od treseta?|Vlasinsko|Palićko|Srebrno|Zavojsko
+U kom mestu je tvrđava Fetislam?|Kladovu|Golupcu|Smederevu|Negotinu
+Na kojoj reci je tvrđava Ram?|Dunavu|Savi|Moravi|Drini
+Čija zadužbina je manastir Ljubostinja?|Kneginje Milice|Kneza Lazara|Despota Stefana|Kralja Milutina
+Čija zadužbina je manastir Kalenić?|Protovestijara Bogdana|Despota Stefana|Kneza Lazara|Kralja Dragutina
+U kom manastiru se školovao Vuk Karadžić?|Tronoši|Studenici|Žiči|Rači
+Gde je rođen slikar Sava Šumanović?|U Vinkovcima|U Šidu|U Novom Sadu|U Zagrebu
+U kom mestu je najveća termoelektrana u Srbiji, „Nikola Tesla”?|Obrenovcu|Kostolcu|Lazarevcu|Kolubari
+Po kome je nazvan autoput Koridor 11 od Beograda prema Čačku?|Milošu Velikom|Karađorđu|Nikoli Tesli|Svetom Savi
+U kom gradu se održava specijalizovana izložba EXPO 2027?|Beogradu|Novom Sadu|Nišu|Kragujevcu
+Kako se zove kula na Beogradskoj tvrđavi uz Dunav, u kojoj je zatvaran Rigas od Fere?|Nebojša|Zindan|Sahat kula|Jakšićeva kula
+Gde se nalazi Ćele kula?|U Nišu|U Kruševcu|U Beogradu|U Pirotu
+Kako se zove klisura u kojoj su smešteni manastiri „Svete gore srpske” između Ovčara i Kablara?|Ovčarsko-kablarska|Đerdapska|Sićevačka|Grdelička
+Kroz koju klisuru Južna Morava prolazi između Vranja i Leskovca?|Grdeličku|Sićevačku|Đerdapsku|Ibarsku
+Čije je lice isklesano u steni na rumunskoj strani Đerdapa?|Decebala|Trajana|Mihaila Hrabrog|Karađorđa
+Kod kog mesta je arheološko nalazište Lepenski vir?|Donjeg Milanovca|Golupca|Kladova|Majdanpeka
+Koji grad u Srbiji je poznat po rudniku zlata i bakra i Rajkovoj pećini?|Majdanpek|Bor|Zaječar|Kučevo
+U kom mestu je nastala Užička republika 1941?|U Užicu|U Čačku|U Kraljevu|U Valjevu
+Kako se zove mesto kod Beograda gde su Nemci streljali zarobljenike iz logora na Banjici?|Jajinci|Šumarice|Bubanj|Kadinjača
+Gde se nalazi rodna kuća Milutina Milankovića?|U Dalju|U Sremskoj Mitrovici|U Beogradu|U Vukovaru
+Kako se zove brdo kod Sremskih Karlovaca gde je sahranjen Branko Radičević?|Stražilovo|Iriški venac|Crveni čot|Vršačka kula
+Kako se zove pećina kod Zlota, kod Bora, koja nosi ime po svetitelju?|Lazareva|Resavska|Rajkova|Petnička
+Kako se zove vodopad na Staroj planini, među najvišima u Srbiji?|Kaluđerski skok|Jelovarnik|Gostilje|Lisine
+Kako se zove vodopad na Zlatiboru, kod sela Gostilje?|Gostiljski vodopad|Lisine|Jelovarnik|Prskalo
+Ko je sahranjen u mauzoleju na vrhu Kopaonika?|Josif Pančić|Jovan Cvijić|Vuk Karadžić|Mihajlo Pupin
+Kako se zove drveni grad Emira Kusturice na Mokroj Gori?|Drvengrad|Andrićgrad|Staro selo|Zlatibor grad
+Kako se zove jezero na Tari, napravljeno branom na reci Beli Rzav?|Zaovinsko|Perućac|Uvac|Vlasinsko
+Kako se zove jezero na Drini kod Bajine Bašte?|Perućac|Zaovinsko|Zvorničko|Uvac
+Na kojoj reci je meandar koji se vidi sa vidikovca Molitva?|Uvcu|Drini|Ibru|Limu
+Šta je neobično na satu Petrovaradinske tvrđave?|Mala kazaljka pokazuje minute|Nema kazaljki|Ide unazad|Ima 24 sata
+Kako se zove centralni trg u Novom Sadu?|Trg slobode|Trg republike|Trg kralja Milana|Trg Dositeja Obradovića
+Čiji spomenik stoji na Trgu slobode u Novom Sadu?|Svetozara Miletića|Jovana Jovanovića Zmaja|Đure Jakšića|Laze Kostića
+Na kom brdu kod Vršca je stara kula?|Vršačkom bregu|Fruškoj gori|Deliblatu|Zlatiboru
+U kom gradu je pronađena skoro ceo skelet mamuta nazvanog Kika?|Kikindi|Kostolcu|Zrenjaninu|Senti
+Kod kog mesta je pronađen mamut Vika?|Kostolca|Kikinde|Smedereva|Požarevca
+Kako se zove peščara kod Golupca na Dunavu?|Ramska|Deliblatska|Subotička|Kladovska
+Ko je sahranjen u manastiru Krušedol, pored članova porodice Branković?|Kneginja Ljubica i kralj Milan|Karađorđe|Knez Lazar|Vuk Karadžić
+U kom gradu je Karlovačka bogoslovija i čuvena česma Četiri lava?|Sremskim Karlovcima|Novom Sadu|Irigu|Inđiji
+Po kome je nazvan Brankov most u Beogradu?|Po Branku Radičeviću|Po Branku Ćopiću|Po Branku Miljkoviću|Po sinu jednog inženjera
+Gde se nalazi Pobednik, simbol Beograda?|Na Kalemegdanu|Na Terazijama|Na Slaviji|Na Adi

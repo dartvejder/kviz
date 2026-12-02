@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mojePrijave, type RedPrijave } from "../src/prijave";
+import { moderatorKljucOk, mojePrijave, type RedPrijave } from "../src/prijave";
 
 const red = (x: Partial<RedPrijave>): RedPrijave => ({
   vrsta: "pitanje",
@@ -49,5 +49,20 @@ describe("moje prijave", () => {
     ]);
     expect(l[0]).toMatchObject({ vrsta: "igrac", naslov: "Pera", avatar: "🦊" });
     expect(l[1].vrsta).toBe("pitanje");
+  });
+});
+
+describe("ključ moderatora", () => {
+  const tajna = "a".repeat(40);
+  it("prolazi samo tačan ključ", () => {
+    expect(moderatorKljucOk(tajna, tajna)).toBe(true);
+    expect(moderatorKljucOk("a".repeat(39) + "b", tajna)).toBe(false);
+    expect(moderatorKljucOk(null, tajna)).toBe(false);
+    expect(moderatorKljucOk("", tajna)).toBe(false);
+  });
+  it("bez tajne ili sa kratkom tajnom je isključen", () => {
+    expect(moderatorKljucOk("", undefined)).toBe(false);
+    expect(moderatorKljucOk("x", "")).toBe(false);
+    expect(moderatorKljucOk("kratko", "kratko")).toBe(false);
   });
 });

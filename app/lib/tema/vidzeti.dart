@@ -528,3 +528,82 @@ class PomicniPoredak extends StatelessWidget {
     );
   }
 }
+
+/// Okruglo dugme sa ikonom i kratkim natpisom ispod (početni ekran, Prijatelji).
+/// [broj] > 0 crta crvenu značku (koliko toga čeka).
+class KrugDugme extends StatelessWidget {
+  const KrugDugme({
+    super.key,
+    required this.ikona,
+    required this.tekst,
+    this.onTap,
+    this.glavno = false,
+    this.broj = 0,
+    this.velicina = 60,
+  });
+  final Widget ikona;
+  final String tekst;
+  final VoidCallback? onTap;
+  final bool glavno;
+  final int broj;
+  final double velicina;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    final oblik = t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle;
+    final boja = glavno ? t.naPrimarnoj : t.istaknut;
+    return Semantics(
+      button: true,
+      label: broj > 0 ? '$tekst ($broj)' : tekst,
+      excludeSemantics: true,
+      child: Opacity(
+        opacity: onTap == null ? .55 : 1,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: oblik == BoxShape.circle ? const CircleBorder() : null,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Badge(
+                  isLabelVisible: broj > 0,
+                  backgroundColor: const Color(0xFFE2463F),
+                  textColor: Colors.white,
+                  label: Text(broj > 9 ? '9+' : '$broj'),
+                  offset: const Offset(2, -2),
+                  child: Container(
+                    width: velicina,
+                    height: velicina,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: oblik,
+                      color: glavno ? t.primarna : t.povrsina,
+                      border: glavno ? null : Border.all(color: t.ivica ?? t.tekst.withValues(alpha: .18)),
+                      boxShadow: glavno ? t.senkaPrimarna : null,
+                    ),
+                    child: IconTheme.merge(
+                      data: IconThemeData(color: boja, size: velicina * .46),
+                      child: DefaultTextStyle.merge(
+                        style: TextStyle(fontSize: velicina * .4),
+                        child: ikona,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  tekst,
+                  maxLines: 1,
+                  style: t.tekstStil(velicina: 13, tezina: FontWeight.w700, boja: t.tekst.withValues(alpha: .9)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -55,27 +55,27 @@ describe("sadržaj izveštaja", () => {
     const juce = Date.UTC(2027, 1, 28, 18); // 28. 2. u 19:00 Beograd
     const ins = (sql: string, ...a: unknown[]) => db.prepare(sql).run(...(a as never[]));
     for (const [id, ime, kad] of [["a", "Ana", juce], ["b", "Boban", juce - 40 * 86400000], ["r", "Robot", juce], ["c", "Ceca", juce]] as const) {
-      ins("INSERT INTO igraci VALUES (?, 'h', ?, '🦊', ?)", id, ime, kad);
+      ins("INSERT INTO igraci (id, token_hash, ime, avatar, napravljen) VALUES (?, 'h', ?, '🦊', ?)", id, ime, kad);
     }
-    ins("INSERT INTO roboti VALUES ('r', 0)");
+    ins("INSERT INTO roboti (igrac_id, vreme) VALUES ('r', 0)");
     // Zajednička partija a+b, brza igra a+c, solo b, robot solo.
-    ins("INSERT INTO igre VALUES ('g1', 'S1', ?, ?, 10)", juce, juce);
-    ins("INSERT INTO igre VALUES ('g2', 'S2', ?, ?, 5)", juce, juce + 1);
-    ins("INSERT INTO igre VALUES ('g3', 'S3', ?, ?, 10)", juce, juce + 2);
-    ins("INSERT INTO igre VALUES ('g4', 'S4', ?, ?, 10)", juce, juce + 3);
-    ins("INSERT INTO nasumicne_igre VALUES ('g2')");
+    ins("INSERT INTO igre (id, soba, pocetak, kraj, broj_pitanja) VALUES ('g1', 'S1', ?, ?, 10)", juce, juce);
+    ins("INSERT INTO igre (id, soba, pocetak, kraj, broj_pitanja) VALUES ('g2', 'S2', ?, ?, 5)", juce, juce + 1);
+    ins("INSERT INTO igre (id, soba, pocetak, kraj, broj_pitanja) VALUES ('g3', 'S3', ?, ?, 10)", juce, juce + 2);
+    ins("INSERT INTO igre (id, soba, pocetak, kraj, broj_pitanja) VALUES ('g4', 'S4', ?, ?, 10)", juce, juce + 3);
+    ins("INSERT INTO nasumicne_igre (igra_id) VALUES ('g2')");
     for (const [g, i, p] of [["g1", "a", 50], ["g1", "b", 30], ["g2", "a", 20], ["g2", "c", 25], ["g3", "b", 35], ["g4", "r", 99]] as const) {
-      ins("INSERT INTO rezultati VALUES (?, ?, ?, 3, ?)", g, i, p, juce);
+      ins("INSERT INTO rezultati (igra_id, igrac_id, poeni, tacnih, kraj) VALUES (?, ?, ?, 3, ?)", g, i, p, juce);
     }
     // Prekjuče: samo b, pa se b "vratio".
-    ins("INSERT INTO rezultati VALUES ('g0', 'b', 10, 1, ?)", juce - 86400000);
-    ins("INSERT INTO izazov VALUES ('a', '2027-02-28', 70, 7, ?)", juce);
-    ins("INSERT INTO izazov VALUES ('c', '2027-02-28', 40, 4, ?)", juce);
-    ins("INSERT INTO push_kljucevi VALUES ('t1', 'a', 'android', ?)", juce);
-    ins("INSERT INTO push_kljucevi VALUES ('t2', 'b', 'ios', ?)", juce);
-    ins("INSERT INTO veze_naloga VALUES ('google', 's1', 'a', ?)", juce);
-    ins("INSERT INTO prijave VALUES (5, 'a', 'netacno', '', ?)", juce);
-    ins("INSERT INTO statistika VALUES ('a', 'Istorija', 5, 8)");
+    ins("INSERT INTO rezultati (igra_id, igrac_id, poeni, tacnih, kraj) VALUES ('g0', 'b', 10, 1, ?)", juce - 86400000);
+    ins("INSERT INTO izazov (igrac_id, dan, poeni, tacnih, kraj) VALUES ('a', '2027-02-28', 70, 7, ?)", juce);
+    ins("INSERT INTO izazov (igrac_id, dan, poeni, tacnih, kraj) VALUES ('c', '2027-02-28', 40, 4, ?)", juce);
+    ins("INSERT INTO push_kljucevi (token, igrac_id, platforma, azuriran) VALUES ('t1', 'a', 'android', ?)", juce);
+    ins("INSERT INTO push_kljucevi (token, igrac_id, platforma, azuriran) VALUES ('t2', 'b', 'ios', ?)", juce);
+    ins("INSERT INTO veze_naloga (provajder, sub, igrac_id, povezan) VALUES ('google', 's1', 'a', ?)", juce);
+    ins("INSERT INTO prijave (pitanje_id, igrac_id, razlog, napomena, vreme) VALUES (5, 'a', 'netacno', '', ?)", juce);
+    ins("INSERT INTO statistika (igrac_id, oblast, tacnih, ukupno) VALUES ('a', 'Istorija', 5, 8)");
 
     const iz = await napraviIzvestaj({ DB: d1 }, "dnevni", SAD);
     expect(iz.sada).toEqual({

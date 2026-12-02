@@ -1,10 +1,11 @@
 # Kviz server
 
-Cloudflare Worker na `kviz.dartchat.trade/api/*` i `/ws/*`, jedan Durable
+Cloudflare Worker na `kviz.dartbyte.app` (ceo domen) i na starom `kviz.dartchat.trade/api/*` i `/ws/*`, jedan Durable
 Object (`Soba`) po sobi, D1 baza `kviz`.
 
 - `src/igra.ts` – bodovanje (+3 tačan, +2 najbrži tačan, −1 netačan), opcije, mešanje
-- `src/soba.ts` – soba: čekaonica, spremnost, prozivka, tajmer (alarm), kraj partije, „Igraj ponovo” (nova soba, ista ekipa), pregled pitanja posle partije
+- `src/soba.ts` – soba: čekaonica, spremnost, prozivka, tajmer (alarm), kraj partije, „Igraj ponovo” (nova soba, ista ekipa), pregled pitanja posle partije; igra sam se pauzira dok je aplikacija u pozadini (poruke `pauza`/`nastavi`, prekid veze)
+- `src/red.ts` – red brze igre i prisustvo: `GET /ws/prisustvo` (veza dok je igrač na početnom ekranu: broj ljudi u Kvizu, „X traži partiju” za dostupne), `GET /api/prisutni` (prijatelji sa imenom, ostali samo nadimak ako su dostupni); sve u memoriji, bez upisa u D1
 - `src/index.ts` – API: `POST /api/igraci`, `GET|PUT|DELETE /api/igraci/ja`, `POST /api/sobe`,
   `GET /api/oblasti`, `GET /api/top?period=dan|nedelja|sve&poredak=ukupno|prosek`, `GET /ws/KOD`,
   `POST /api/pitanja/ID/prijava {razlog, napomena}` (prijava lošeg pitanja, tabela `prijave`),
@@ -19,6 +20,8 @@ Object (`Soba`) po sobi, D1 baza `kviz`.
 - `GET /api/prijave/moje` – „Moje prijave” u Podešavanjima: prijavljena pitanja i igrači, stanje i komentar.
 - `GET /api/admin/prijave`, `POST /api/admin/prijave/odluka {vrsta, cilj, prijavio, stanje: prihvacena|odbijena,
   komentar, mera?: sakrij_ime|zabrani}` – samo nalozi iz `ADMIN_IDS` (u aplikaciji: Podešavanja → Prijave igrača).
+  Umesto naloga radi i zaglavlje `X-Moderator-Kljuc` jednako Cloudflare tajni `MODERATOR_KLJUC` (≥ 32 znaka):
+  tako Claude-ov dnevni zadatak čita i rešava prijave (ključ ubacuje mreža okruženja, nije u kodu).
   Odluka šalje push onome ko je prijavio; nova prijava šalje push adminu odmah.
   Odluka se može upisati i ručno u `odluke_prijava` (bez push-a), npr.
   `INSERT OR REPLACE INTO odluke_prijava (vrsta, cilj, prijavio, stanje, komentar, tekst, vreme)
@@ -43,7 +46,7 @@ npx wrangler dev
 ## Dart Chat
 
 Direktna veza sa Dart Chatom je ukinuta 2026-11-28. Stare putanje `/api/dartchat/*` vraćaju 410.
-Pozivnica je običan link `https://kviz.dartchat.trade/i/KOD` i deli se iz bilo koje aplikacije.
+Pozivnica je običan link `https://kviz.dartbyte.app/i/KOD` (stari `kviz.dartchat.trade` i dalje radi) i deli se iz bilo koje aplikacije.
 
 Postavljanje radi `.github/workflows/server.yml` na main grani (tajna
 `CLOUDFLARE_API_TOKEN`).

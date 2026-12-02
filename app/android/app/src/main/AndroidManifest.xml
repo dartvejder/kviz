@@ -28,7 +28,8 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- Pozivnice https://kviz.dartchat.trade/i/KOD i lični linkovi /p/KOD otvaraju aplikaciju. -->
+            <!-- Pozivnice https://kviz.dartbyte.app/i/KOD, lični linkovi /p/KOD i duel /d/ otvaraju aplikaciju
+                 (i sa starog domena kviz.dartchat.trade). -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
@@ -37,6 +38,9 @@
                 <data android:scheme="https" android:host="kviz.dartchat.trade" android:pathPrefix="/i/"/>
                 <data android:scheme="https" android:host="kviz.dartchat.trade" android:pathPrefix="/p/"/>
                 <data android:scheme="https" android:host="kviz.dartchat.trade" android:pathPrefix="/d/"/>
+                <data android:scheme="https" android:host="kviz.dartbyte.app" android:pathPrefix="/i/"/>
+                <data android:scheme="https" android:host="kviz.dartbyte.app" android:pathPrefix="/p/"/>
+                <data android:scheme="https" android:host="kviz.dartbyte.app" android:pathPrefix="/d/"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

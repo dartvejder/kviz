@@ -1,5 +1,19 @@
 // Čista logika igre, bez Cloudflare API-ja, da može da se testira.
 import { nadimak } from "./nadimci";
+import stranice from "../vikipedija.json";
+import kratkiOpisi from "../opisi.json";
+
+/** Stranice na Vikipediji po id-ju pitanja (vikipedija.json, pravi scripts/vikipedija-pregledac.js). */
+const vikipedija = stranice as Record<string, string[]>;
+
+/** Kratko objašnjenje uz pitanje (opisi.json, za sada probnih 100 pitanja). */
+const opisi = kratkiOpisi as Record<string, string>;
+
+/** Kratak opis pitanja (ili undefined). Prikazuje se i posle otkrivanja odgovora u partiji. */
+export const opisPitanja = (id: number | undefined): string | undefined => (id == null ? undefined : opisi[id]);
+
+/** Pauza posle otkrivanja je za toliko duža kad pitanje ima opis (vlasnik: 0, pauza ostaje 5 s). */
+export const DODATAK_ZA_OPIS = 0;
 
 export const BODOVI = { tacan: 3, najbrzi: 1, netacan: -1 } as const;
 
@@ -30,12 +44,17 @@ export const PODRAZUMEVANE_OPCIJE: Opcije = {
 
 export interface Igrac {
   id: string;
+  /** Oznaka igrača u sobi (jedno slovo): kratak link pozivnice /i/KOD/S kaže ko je podelio link. */
+  s?: string;
   /** Senka: snimljena partija pravog igrača (nema WebSocket, odgovara po snimku). */
   senka?: boolean;
   ime: string;
   /** Brza igra sa nepoznatima: nadimak sa liste, jedinstven u sobi (pravo ime se ne prikazuje). */
   nadimak?: string;
   avatar: string;
+  /** Platforma i build aplikacije (upisuje se uz rezultat partije; ne šalje se drugim igračima). */
+  platforma?: "android" | "ios";
+  build?: number;
   spreman: boolean;
   uIgri: boolean; // igra trenutnu partiju (kasnilci čekaju revanš)
   poeni: number;
@@ -63,6 +82,10 @@ export interface PitanjePregleda {
   tacan: number;
   /** Izbor svakog igrača (null = bez odgovora). */
   odgovori: Record<string, number | null>;
+  /** Proverene stranice na sr.wikipedia (naslov kako stoji na Vikipediji), prva je glavna tema pitanja. */
+  vikipedija?: string[];
+  /** Kratko objašnjenje ili zanimljivost uz tačan odgovor. */
+  opis?: string;
 }
 
 export interface Pitanje {
@@ -73,13 +96,28 @@ export interface Pitanje {
   tacan: number; // indeks tačne u opcije
 }
 
+/** "Ne znam": igrač preskače pitanje (0 poena, bez minusa), partija ne čeka na njega. */
+export const NE_ZNAM = -1;
+
 export interface Odgovor {
+  /** 0-3, ili NE_ZNAM. */
   izbor: number;
   vreme: number; // ms od početka pitanja
 }
 
+/** Prijatelj pozvan u sobu (iz Kviza) i šta je sa pozivom; nestaje kad uđe. */
+export interface Pozvan {
+  id: string;
+  ime: string;
+  avatar: string;
+  /** stiglo: video je poziv; ceka: usred partije je, dobiće ga kad završi; push: nije u Kvizu; ne: "Ne sada". */
+  stanje: "stiglo" | "ceka" | "push" | "ne";
+  vreme: number;
+}
+
 export interface Stanje {
   kod: string;
+  pozvani?: Pozvan[];
   moderatorId: string;
   napravljena: number;
   faza: Faza;
@@ -113,6 +151,10 @@ export interface Stanje {
   startU?: number;
   /** Igra protiv senke: snimak partije drugog igrača (ista pitanja, njegovi odgovori i vremena). */
   senka?: Senka;
+  /** "Igraj sam" iz nove aplikacije: partija kreće čim se igrač poveže (bez čekaonice i dodatnog zahteva). */
+  sam?: boolean;
+  /** Igra sam: aplikacija je u pozadini (poziv, druga aplikacija) od ovog trenutka; 0 = ne. */
+  pauzaOd?: number;
 }
 
 /** Snimak jedne partije za igru protiv senke. odgovori[k] = [originalni odgovor 0-3 ili -1, ms]. */
@@ -128,6 +170,31 @@ export interface Senka {
 }
 
 export const SENKA_ID = "senka";
+
+/**
+ * Igra sam (ne dnevni izazov, ne brza igra, ne senka): samo tada se partija pauzira kad igrač
+ * izađe iz aplikacije (poziv telefonom) ili izgubi vezu. Izazov se ne pauzira da bi bio pošten.
+ */
+export function mozePauza(s: Stanje): boolean {
+  return !s.izazov && !s.nasumicna && !s.senka && s.igraci.length === 1 && (s.faza === "pitanje" || s.faza === "otkriveno");
+}
+
+/** Zaustavlja sat partije (vraća true ako je nešto promenjeno). */
+export function pauziraj(s: Stanje, sad: number): boolean {
+  if (s.pauzaOd || !mozePauza(s)) return false;
+  s.pauzaOd = sad;
+  return true;
+}
+
+/** Nastavlja: pitanje dobija onoliko vremena koliko mu je ostalo kad je pauzirano. */
+export function nastavi(s: Stanje, sad: number): boolean {
+  if (!s.pauzaOd) return false;
+  const pomak = Math.max(0, sad - s.pauzaOd);
+  s.pocetakPitanja += pomak;
+  s.krajPitanja += pomak;
+  s.pauzaOd = 0;
+  return true;
+}
 
 /** Brza igra sa nepoznatima: stalne opcije (bez podešavanja), kreće sama posle odbrojavanja. */
 export const BRZA_OPCIJE: Opcije = {
@@ -226,7 +293,9 @@ export function bodujPitanje(
   let najbrzi: string | null = null;
   let najbrzeVreme = Infinity;
   for (const [id, o] of Object.entries(odgovori)) {
-    if (o.izbor === tacan) {
+    if (o.izbor === NE_ZNAM) {
+      delta[id] = 0;
+    } else if (o.izbor === tacan) {
       delta[id] = BODOVI.tacan;
       if (o.vreme < najbrzeVreme) {
         najbrzeVreme = o.vreme;
@@ -251,6 +320,20 @@ export function noviKod(rnd: () => number = Math.random): string {
   return k;
 }
 export const KOD_REGEX = /^[A-HJ-NP-Z2-9]{6}$/;
+export const SLOT_REGEX = /^[A-HJ-NP-Z2-9]$/;
+
+/** Prvo slobodno slovo za novog igrača u sobi (za kratak link pozivnice). */
+export function noviSlot(igraci: Pick<Igrac, "s">[]): string {
+  const zauzeto = new Set(igraci.map((i) => i.s));
+  return [...SLOVA].find((c) => !zauzeto.has(c)) ?? SLOVA[0];
+}
+
+/** Upisuje pozvane (isti igrač: novi poziv zamenjuje stari); ko je već u sobi se ne dodaje. */
+export function dodajPozvane(s: Stanje, novi: Pozvan[]) {
+  const ids = new Set(novi.map((p) => p.id));
+  const tu = new Set(s.igraci.map((i) => i.id));
+  s.pozvani = [...(s.pozvani ?? []).filter((p) => !ids.has(p.id)), ...novi.filter((p) => !tu.has(p.id))].slice(-30);
+}
 
 /** Dupli poeni: promena poena (i plus i minus) se duplira za one koji su ga uključili. */
 export function primeniDupli(delta: Record<string, number>, dupli: Record<string, true> = {}): Record<string, number> {
@@ -292,9 +375,15 @@ export const IZAZOV_OPCIJE: Opcije = {
 export const REAKCIJE = ["👏", "😂", "😮", "🔥", "😅", "👍"];
 
 /** Pregled sobe za spisak "Moje sobe": faza, broj igrača, moderator i da li sam u sobi. */
-export function pregledSobe(s: Stanje, igracId: string, zivotSobe: number) {
+export function pregledSobe(s: Stanje, igracId: string, zivotSobe: number, slot?: string | null) {
   const moderator = s.igraci.find((i) => i.id === s.moderatorId);
+  const ljudi = s.igraci.filter((i) => !i.senka);
   return {
+    /** Ko je podelio kratak link (/i/KOD/S); samo u običnim sobama. */
+    odSlota: (slot && !s.nasumicna && s.igraci.find((i) => i.s === slot)?.id) || null,
+    /** Za stranicu pozivnice: ko čeka u sobi (u brzoj igri bez imena). */
+    ceka: s.nasumicna ? [] : ljudi.slice(0, 8).map((i) => ({ ime: i.ime, avatar: i.avatar, s: i.s ?? null })),
+    moderatorAvatar: moderator && !s.nasumicna ? moderator.avatar : null,
     kod: s.kod,
     faza: s.faza === "cekaonica" ? "cekaonica" : s.faza === "kraj" ? "kraj" : "igra",
     igraca: s.igraci.length,
@@ -316,6 +405,8 @@ export function pregledPartije(s: Stanje): PitanjePregleda[] {
     opcije: p.opcije,
     tacan: p.tacan,
     odgovori: Object.fromEntries(igraju.map((i) => [i.id, s.istorija?.[i.id]?.[k] ?? null])),
+    ...(vikipedija[p.id] ? { vikipedija: vikipedija[p.id] } : {}),
+    ...(opisi[p.id] ? { opis: opisi[p.id] } : {}),
   }));
 }
 
@@ -325,7 +416,9 @@ export function zapamtiOdgovore(s: Stanje) {
   for (const i of s.igraci) {
     if (!i.uIgri) continue;
     const niz = (s.istorija[i.id] ??= []);
-    niz[s.trenutno] = s.odgovori[i.id]?.izbor ?? null;
+    // "Ne znam" se pamti kao bez odgovora (pregled, senka, "Ponovi šta nisi znao").
+    const izbor = s.odgovori[i.id]?.izbor;
+    niz[s.trenutno] = izbor === undefined || izbor === NE_ZNAM ? null : izbor;
     s.vremena ??= {};
     (s.vremena[i.id] ??= [])[s.trenutno] = s.odgovori[i.id]?.vreme ?? 0;
   }
@@ -433,4 +526,13 @@ export function porukaDuela(ja: { ime: string; avatar: string; poeni: number; id
     podaci: { tip: "dueli", snimak: String(snimak) },
     tag: `dueli-${snimak}-${ja.id}`,
   };
+}
+
+/**
+ * "Dalje": igrač koji igra sam (igraj sam, dnevni izazov, protiv senke) sme da preskoči pauzu
+ * posle otkrivanja odgovora. Kad igraju bar dva živa igrača, pauza ostaje za sve.
+ */
+export function smeDalje(s: Stanje, igrac: Igrac, pitanje: unknown): boolean {
+  if (s.faza !== "otkriveno" || !igrac.uIgri || igrac.senka || pitanje !== s.trenutno) return false;
+  return s.igraci.filter((i) => i.uIgri && !i.senka).length === 1;
 }

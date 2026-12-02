@@ -2,10 +2,16 @@
 // WebSocket hibernacija: stanje je uvek u storage-u, ne samo u memoriji.
 import { DurableObject } from "cloudflare:workers";
 import {
+  opisPitanja,
+  DODATAK_ZA_OPIS,
+  smeDalje,
   IZAZOV_OPCIJE,
   PODRAZUMEVANE_OPCIJE,
   REAKCIJE,
   pregledSobe,
+  dodajPozvane,
+  noviSlot,
+  type Pozvan,
   bodujPitanje,
   ispravneOpcije,
   polaPola,
@@ -33,6 +39,9 @@ import {
   type Igrac,
   type Stanje,
   porukaDuela,
+  NE_ZNAM,
+  pauziraj,
+  nastavi,
 } from "./igra";
 import type { Env } from "./index";
 import { banka } from "./pitanja";
@@ -40,10 +49,16 @@ import { uRed, type Uspeh } from "./banka";
 import { nizDana } from "./period";
 import { pushIgracima } from "./push";
 import { nadimak } from "./nadimci";
+import { verzijaAplikacije } from "./verzija";
 import { NAJVISE_NASUMICNA } from "./red";
 
-/** Pauza posle otkrivanja odgovora; starije sobe nemaju opciju pa važi 5 s. */
-const pauzaMs = (s: { opcije: { pauza?: number } }) => (s.opcije.pauza ?? 5) * 1000;
+/**
+ * Pauza posle otkrivanja odgovora (sekunde); starije sobe nemaju opciju pa važi 5 s.
+ * Kad pitanje ima kratak opis, pauza je duža za DODATAK_ZA_OPIS, da stigne da se pročita.
+ */
+const pauzaS = (s: Stanje) =>
+  (s.opcije.pauza ?? 5) + (opisPitanja(s.pitanja[s.trenutno]?.id) ? DODATAK_ZA_OPIS : 0);
+const pauzaMs = (s: Stanje) => pauzaS(s) * 1000;
 const ZIVOT_SOBE = 24 * 60 * 60 * 1000;
 const PROZIVKA = 60_000;
 const MAX_IGRACA = 30;
@@ -58,6 +73,8 @@ interface Prikljucak {
 
 export class Soba extends DurableObject<Env> {
   private stanje: Stanje | null = null;
+  /** "Igraj sam": pitanja izabrana pri pravljenju sobe (samo u memoriji, za prvu partiju). */
+  private pripremljena: ReturnType<Soba["izaberiPitanja"]> | null = null;
   /** Poslednja reakcija po igraču (u memoriji), da se ne zatrpa soba. */
   private reakcije = new Map<string, number>();
 
@@ -74,8 +91,9 @@ export class Soba extends DurableObject<Env> {
 
   private async zakaziAlarm(s: Stanje) {
     const rokovi = [s.napravljena + ZIVOT_SOBE];
-    if (s.faza === "pitanje") rokovi.push(s.krajPitanja);
-    if (s.faza === "otkriveno") rokovi.push(s.krajPitanja + pauzaMs(s));
+    // Pauzirana partija (igra sam, aplikacija u pozadini): sat stoji.
+    if (s.faza === "pitanje" && !s.pauzaOd) rokovi.push(s.krajPitanja);
+    if (s.faza === "otkriveno" && !s.pauzaOd) rokovi.push(s.krajPitanja + pauzaMs(s));
     if (s.prozivkaDo) rokovi.push(s.prozivkaDo);
     if (s.startU && (s.faza === "cekaonica" || s.faza === "kraj")) rokovi.push(s.startU);
     const senka = this.sledeciOdgovorSenke(s);
@@ -84,7 +102,9 @@ export class Soba extends DurableObject<Env> {
       const predaja = await this.rokPredaje(s);
       if (predaja) rokovi.push(predaja);
     }
-    await this.ctx.storage.setAlarm(Math.min(...rokovi));
+    // Nikad alarm u prošlosti: rok koji alarm ne obradi bi ga palio u krug
+    // (2026-12-02: dve pauzirane partije stare 24h potrošile su dnevni limit Durable Objects).
+    await this.ctx.storage.setAlarm(Math.max(Math.min(...rokovi), Date.now() + 1000));
   }
 
   /** Kad senka odgovara na trenutno pitanje (epoch ms), ako još nije. */
@@ -148,7 +168,8 @@ export class Soba extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/init" && req.method === "POST") {
-      const { kod, moderatorId, izazov, opcije, nasumicna, senka, ponovi } = (await req.json()) as {
+      const { kod, moderatorId, izazov, opcije, nasumicna, senka, ponovi, sam } = (await req.json()) as {
+        sam?: boolean;
         kod: string;
         moderatorId: string;
         nasumicna?: boolean;
@@ -192,6 +213,14 @@ export class Soba extends DurableObject<Env> {
       await this.ctx.storage.put("oblasti", sveOblasti);
       // Opcije prethodne sobe ("Igraj ponovo"); moderator ih menja u čekaonici.
       if (opcije && !izazov && !nasumicna && !senka && !ponovi?.length) s.opcije = ispravneOpcije({ ...PODRAZUMEVANE_OPCIJE, ...opcije } as never, sveOblasti);
+      if (sam && !nasumicna && !senka) {
+        // "Igraj sam": pitanja se biraju već sada (dok se aplikacija povezuje), a partija kreće čim se poveže.
+        s.sam = true;
+        if (!izazov && !s.ponovi?.length) {
+          this.pripremljena = this.izaberiPitanja([moderatorId], s.opcije.oblasti, s.opcije.brojPitanja, s.opcije.tezina ?? "sve");
+          this.pripremljena.catch(() => (this.pripremljena = null));
+        }
+      }
       await this.sacuvaj(s);
       return new Response("ok");
     }
@@ -199,7 +228,32 @@ export class Soba extends DurableObject<Env> {
     if (url.pathname === "/pregled") {
       const s = await this.ucitaj();
       if (!s) return new Response("nema sobe", { status: 404 });
-      return Response.json(pregledSobe(s, url.searchParams.get("id") ?? "", ZIVOT_SOBE));
+      return Response.json(pregledSobe(s, url.searchParams.get("id") ?? "", ZIVOT_SOBE, url.searchParams.get("s")));
+    }
+    // Prijatelji pozvani iz Kviza (Worker zna da li je poziv stigao, čeka kraj partije ili je push).
+    if (url.pathname === "/pozvani" && req.method === "POST") {
+      const s = await this.ucitaj();
+      if (!s) return new Response("nema sobe", { status: 404 });
+      const { lista } = (await req.json()) as { lista: Pozvan[] };
+      dodajPozvane(s, lista);
+      await this.sacuvaj(s);
+      this.posaljiSvima(s);
+      return Response.json({ ok: true });
+    }
+    // Promena poziva (stigao posle partije, "Ne sada"); odgovor kaže da li soba još čeka igrače.
+    if (url.pathname === "/poziv-stanje" && req.method === "POST") {
+      const s = await this.ucitaj();
+      if (!s) return Response.json({ vazi: false });
+      const { id, stanje } = (await req.json()) as { id: string; stanje: Pozvan["stanje"] };
+      const vazi = s.faza === "cekaonica" && !s.igraci.some((i) => i.id === id);
+      const p = s.pozvani?.find((x) => x.id === id);
+      if (vazi && p && p.stanje !== stanje) {
+        p.stanje = stanje;
+        p.vreme = Date.now();
+        await this.sacuvaj(s);
+        this.posaljiSvima(s);
+      }
+      return Response.json({ vazi });
     }
     if (url.pathname === "/ws") {
       if (req.headers.get("Upgrade") !== "websocket") return new Response("ocekujem websocket", { status: 426 });
@@ -222,14 +276,22 @@ export class Soba extends DurableObject<Env> {
             .first();
           if (blok) return new Response("ne možeš u ovu sobu", { status: 403 });
         }
-        igrac = { id, ime, avatar, spreman: false, uIgri: false, poeni: 0, tacnih: 0 };
+        igrac = { id, s: noviSlot(s.igraci), ime, avatar, spreman: false, uIgri: false, poeni: 0, tacnih: 0 };
         // Nadimak se pamti i van brze igre (senka iz solo partije se prikazuje pod nadimkom).
         igrac.nadimak = nadimak(id, s.nasumicna ? s.igraci.map((i) => i.nadimak ?? "") : [], izabran);
         s.igraci.push(igrac);
+        s.pozvani = s.pozvani?.filter((p) => p.id !== id);
         await this.javiModeratoru(s, igrac);
       } else {
         igrac.ime = ime;
         igrac.avatar = avatar;
+        // Sobe od pre kratkih linkova.
+        igrac.s ??= noviSlot(s.igraci);
+      }
+      const verzija = verzijaAplikacije(req.headers.get("X-Verzija"));
+      if (verzija) {
+        igrac.platforma = verzija.platforma;
+        igrac.build = verzija.build;
       }
       if (!s.moderatorId) s.moderatorId = id;
       if (s.opcije.timovi) rasporediUTimove(s.igraci);
@@ -239,6 +301,13 @@ export class Soba extends DurableObject<Env> {
       for (const ws of this.ctx.getWebSockets(id)) ws.close(4000, "novi priključak");
       this.ctx.acceptWebSocket(par[1], [id]);
       par[1].serializeAttachment({ igracId: id } satisfies Prikljucak);
+      // Igra sam: vratio se posle prekida veze, sat nastavlja.
+      nastavi(s, Date.now());
+      // "Igraj sam": kreće odmah, bez čekaonice i bez posebne poruke "pokreni" iz aplikacije.
+      if (s.sam && id === s.moderatorId && s.faza === "cekaonica" && !s.pitanja.length) {
+        s.igraci.find((i) => i.id === id)!.spreman = true;
+        if (!(await this.pokreni(s))) s.faza = "cekaonica";
+      }
       await this.sacuvaj(s);
       this.posaljiSvima(s);
       return new Response(null, { status: 101, webSocket: par[0] });
@@ -282,7 +351,19 @@ export class Soba extends DurableObject<Env> {
       return;
     }
     const jeModerator = igracId === s.moderatorId;
+    // Igra sam: svaka poruka osim "pauza" znači da je igrač opet tu.
+    if (m.t !== "pauza" && nastavi(s, Date.now()) && m.t === "nastavi") {
+      await this.sacuvaj(s);
+      this.posaljiSvima(s);
+      return;
+    }
     switch (m.t) {
+      case "pauza":
+        // Aplikacija ide u pozadinu (poziv, druga aplikacija): samo kad igra sam.
+        if (!pauziraj(s, Date.now())) return;
+        break;
+      case "nastavi":
+        return;
       case "spreman":
         if (s.faza !== "cekaonica" && s.faza !== "kraj") return;
         igrac.spreman = Boolean(m.da);
@@ -331,7 +412,7 @@ export class Soba extends DurableObject<Env> {
         if (s.faza !== "pitanje" || !igrac.uIgri || igracId in s.odgovori) return;
         if (m.pitanje !== s.trenutno) return;
         const izbor = Number(m.izbor);
-        if (!Number.isInteger(izbor) || izbor < 0 || izbor > 3) return;
+        if (!Number.isInteger(izbor) || izbor < NE_ZNAM || izbor > 3) return;
         const sad = Date.now();
         if (sad > s.krajPitanja) return;
         s.odgovori[igracId] = { izbor, vreme: sad - s.pocetakPitanja };
@@ -390,6 +471,12 @@ export class Soba extends DurableObject<Env> {
           i.uIgri = false;
         }
         break;
+      case "dalje": {
+        // "Dalje": igrač koji igra sam (sam, dnevni izazov, protiv senke) preskače pauzu posle otkrivanja.
+        if (!smeDalje(s, igrac, m.pitanje)) return;
+        await this.sledece(s);
+        break;
+      }
       case "izadji":
         s.igraci = s.igraci.filter((i) => i.id !== igracId);
         ws.close(1000, "izašao");
@@ -406,6 +493,12 @@ export class Soba extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket) {
     const s = await this.ucitaj();
     if (!s) return;
+    // Igra sam i veza je pala (a nije zamenjena novom): sat staje dok se ne vrati.
+    const drugih = this.ctx.getWebSockets().filter((w) => w !== ws && w.readyState === WebSocket.OPEN).length;
+    if (!drugih && pauziraj(s, Date.now())) {
+      await this.sacuvaj(s);
+      return;
+    }
     // Moderator je možda otišao: proveri predaju uloge za 2 minuta.
     await this.zakaziAlarm(s);
     this.posaljiSvima(s);
@@ -430,7 +523,8 @@ export class Soba extends DurableObject<Env> {
     const s = await this.ucitaj();
     if (!s) return;
     const sad = Date.now();
-    if (sad >= s.napravljena + ZIVOT_SOBE && (s.faza === "cekaonica" || s.faza === "kraj")) {
+    // Soba stara 24h se briše u svakoj fazi (i pauzirana partija koju niko nije nastavio).
+    if (sad >= s.napravljena + ZIVOT_SOBE) {
       for (const ws of this.ctx.getWebSockets()) ws.close(4001, "soba je istekla");
       await this.ctx.storage.deleteAll();
       this.stanje = null;
@@ -445,7 +539,9 @@ export class Soba extends DurableObject<Env> {
       if (!(await this.pokreni(s))) s.faza = "cekaonica";
     }
     this.odgovoriZaSenku(s, sad);
-    if (s.faza === "pitanje" && sad >= s.krajPitanja) this.otkrij(s);
+    if (s.pauzaOd) {
+      // Pauzirano (igra sam): sat stoji.
+    } else if (s.faza === "pitanje" && sad >= s.krajPitanja) this.otkrij(s);
     else if (s.faza === "otkriveno" && sad >= s.krajPitanja + pauzaMs(s)) await this.sledece(s);
     await this.sacuvaj(s);
     this.posaljiSvima(s);
@@ -460,7 +556,8 @@ export class Soba extends DurableObject<Env> {
       ? zadata.map((id) => banka.poId.get(id)).filter((z) => !!z).map((z) => uRed(z!))
       : s.izazov
       ? await this.pitanjaIzazova(s.izazov, brojPitanja)
-      : await this.izaberiPitanja(igraju.map((i) => i.id), oblasti, brojPitanja, s.opcije.tezina ?? "sve");
+      : await (this.uzmiPripremljena() ??
+          this.izaberiPitanja(igraju.map((i) => i.id), oblasti, brojPitanja, s.opcije.tezina ?? "sve"));
     if (pitanja.length < Math.min(s.ponovi ? 1 : 5, brojPitanja)) return false;
     delete s.sledeca;
     for (const i of s.igraci) {
@@ -509,6 +606,12 @@ export class Soba extends DurableObject<Env> {
     const r = await db.prepare("SELECT pitanja FROM izazov_pitanja WHERE dan = ?").bind(dan).first<{ pitanja: string }>();
     const ids = r ? (JSON.parse(r.pitanja) as number[]) : pitanja.map((p) => p.id);
     return ids.map((id) => banka.poId.get(id)).filter((z) => !!z).map((z) => uRed(z!));
+  }
+
+  private uzmiPripremljena() {
+    const p = this.pripremljena;
+    this.pripremljena = null;
+    return p;
   }
 
   private async izaberiPitanja(igraci: string[], oblasti: string[], broj: number, tezina: Tezina) {
@@ -580,13 +683,9 @@ export class Soba extends DurableObject<Env> {
         s.pitanja.length,
       ),
       ...igraju.map((i) =>
-        this.env.DB.prepare("INSERT INTO rezultati (igra_id, igrac_id, poeni, tacnih, kraj) VALUES (?, ?, ?, ?, ?)").bind(
-          igraId,
-          i.id,
-          i.poeni,
-          i.tacnih,
-          kraj,
-        ),
+        this.env.DB.prepare(
+          "INSERT INTO rezultati (igra_id, igrac_id, poeni, tacnih, kraj, platforma, build) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ).bind(igraId, i.id, i.poeni, i.tacnih, kraj, i.platforma ?? null, i.build ?? null),
       ),
       ...igraju.flatMap((i) =>
         Object.entries(i.poOblasti ?? {}).map(([oblast, [t, u]]) =>
@@ -769,9 +868,12 @@ export class Soba extends DurableObject<Env> {
       dupli: Object.keys(s.dupli ?? {}),
       prozivkaDo: s.prozivkaDo,
       startU: s.startU ?? 0,
+      pauza: !!s.pauzaOd,
       senka: s.senka ? { ime: s.senka.nadimak, avatar: s.senka.avatar, duel: !!s.senka.duel } : null,
       snimci: s.snimci ?? null,
       ponovi: !!s.ponovi,
+      // Pozvani se vide samo dok soba čeka igrače.
+      pozvani: s.faza === "cekaonica" ? (s.pozvani ?? []) : [],
       igraci: s.igraci.map((i: Igrac) => ({
         ...i,
         // Nepoznati vide samo avatar i nadimak sa liste, nikad pravo ime.
@@ -793,8 +895,16 @@ export class Soba extends DurableObject<Env> {
               ...(otkriveno
                 ? {
                     tacan: p.tacan,
-                    odgovori: Object.fromEntries(Object.entries(s.odgovori).map(([k, v]) => [k, v.izbor])),
+                    // "Ne znam" se ne prikazuje kao izbor (isto kao bez odgovora).
+                    odgovori: Object.fromEntries(
+                      Object.entries(s.odgovori)
+                        .filter(([, v]) => v.izbor !== NE_ZNAM)
+                        .map(([k, v]) => [k, v.izbor]),
+                    ),
                     poeni: s.poslednjiPoeni,
+                    // Stvarna pauza do sledećeg pitanja (duža kad ima opisa) i sam opis.
+                    pauza: pauzaS(s),
+                    ...(opisPitanja(p.id) ? { opis: opisPitanja(p.id) } : {}),
                   }
                 : {}),
             }

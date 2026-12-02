@@ -15,3 +15,11 @@ export function minVerzija(env: { MIN_ANDROID?: string; MIN_IOS?: string }) {
     ios: { min: broj(env.MIN_IOS), prodavnica: PRODAVNICA.ios },
   };
 }
+
+/** Verzija aplikacije iz WebSocket adrese (?v=android-2115 ili ?v=ios-17), za rezultate partija. */
+export function verzijaAplikacije(v: string | null | undefined): { platforma: "android" | "ios"; build: number } | null {
+  const m = /^(android|ios)-(\d{1,7})$/.exec(v ?? "");
+  if (!m) return null;
+  const build = Number.parseInt(m[2], 10);
+  return build > 0 ? { platforma: m[1] as "android" | "ios", build } : null;
+}

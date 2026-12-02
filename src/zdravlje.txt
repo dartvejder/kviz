@@ -462,3 +462,47 @@ Ko je osnovao Crveni krst?|Anri Dinan|Florens Najtingejl|Klara Barton|Luj Paster
 U kom gradu je sedište Međunarodnog komiteta Crvenog krsta?|Ženevi|Beču|Briselu|Hagu
 Koja bolničarka je postala simbol modernog sestrinstva u Krimskom ratu?|Florens Najtingejl|Klara Barton|Edit Kavel|Meri Sikol
 Koja organizacija UN se bavi zdravljem?|Svetska zdravstvena organizacija (SZO)|UNICEF|UNESCO|FAO
+Koji mišić može da stvori najveći pritisak u odnosu na svoju veličinu?|Žvačni mišić|Biceps|Srčani mišić|Veliki sedalni mišić
+Gde se nalazi najmanji mišić u ljudskom telu?|U srednjem uhu|U oku|U nosu|U prstu
+Koju kost Ahilova tetiva povezuje sa mišićima lista?|Petnu kost|Butnu kost|Lisnu kost|Čašicu kolena
+Koja je jedina kost u telu koja nije zglobljena ni sa jednom drugom kosti?|Podjezična kost|Čašica kolena|Trtica|Ključna kost
+Po kojoj životinji je Rh faktor krvi dobio ime?|Po majmunu rezusu|Po zecu|Po mišu|Po svinji
+Koliko dugo otprilike živi crveno krvno zrnce?|Oko 120 dana|Oko 3 dana|Oko 2 godine|Oko 10 godina
+Koji organ u trbuhu razgrađuje stara crvena krvna zrnca, a bez njega se može živeti?|Slezina|Jetra|Gušterača|Žučna kesa
+Kako se zovu osnovne jedinice bubrega koje filtriraju krv?|Nefroni|Neuroni|Alveole|Resice
+Šta izaziva štucanje?|Nevoljni grč dijafragme|Vazduh u želucu|Hladna voda|Upala grla
+Kako se zove hrskavični poklopac koji zatvara dušnik pri gutanju?|Epiglotis|Resica|Krajnik|Uvula
+Šta je Adamova jabučica?|Ispupčenje hrskavice grkljana|Žlezda u vratu|Deo jezika|Krajnik
+Koja žlezda luči melatonin, hormon sna?|Epifiza|Hipofiza|Štitna žlezda|Nadbubrežna žlezda
+Nedostatak kog vitamina izaziva bolest beri-beri?|B1 (tiamin)|C|D|A
+Nedostatak kog vitamina izaziva pelagru?|B3 (niacin)|B12|C|K
+Koja supstanca je 1846. prvi put javno korišćena za anesteziju u Bostonu?|Etar|Hloroform|Morfijum|Kokain
+Iz kog drveta se dobija kinin, lek protiv malarije?|Kininovca|Eukaliptusa|Cimetovca|Kaučukovca
+Kako se stručno zove dalekovidost?|Hipermetropija|Miopija|Astigmatizam|Daltonizam
+Kako se zove stalno zujanje ili zvonjenje u ušima?|Tinitus|Vertigo|Otitis|Migrena
+Koja nasledna bolest je nazvana „kraljevskom” jer je pogađala potomke kraljice Viktorije?|Hemofilija|Daltonizam|Giht|Porfirija
+Kako se zove meko mesto na glavi bebe gde kosti lobanje još nisu srasle?|Fontanela|Temeljača|Fisura|Potiljak
+Koji enzim u pljuvački počinje da razgrađuje skrob?|Amilaza|Pepsin|Lipaza|Laktaza
+Kako se zove deo unutrašnjeg uha u obliku puža?|Pužnica|Bubna opna|Eustahijeva tuba|Ušna školjka
+Koji deo tela je odgovoran za osećaj ravnoteže?|Unutrašnje uho|Mali mozak|Stopala|Oči
+Koliko puta otprilike srce otkuca u toku jednog dana?|Oko 100.000|Oko 10.000|Oko 1.000.000|Oko 50.000
+Kako se zove deo mozga za govor, nazvan po francuskom lekaru?|Brokin centar|Vernikeov centar|Hipokampus|Talamus
+Kako se zove stanje kada osoba ne može da prepozna lica?|Prozopagnozija|Afazija|Amnezija|Disleksija
+Kako se zove poremećaj čitanja, kada se slova teško povezuju u reči?|Disleksija|Diskalkulija|Afazija|Disgrafija
+Kako se zove zub koji poslednji izbija, često tek posle 18. godine?|Umnjak|Očnjak|Sekutić|Pretkutnjak
+Šta je kod zdravog čoveka normalan nivo šećera u krvi natašte?|Oko 4 do 6 mmol/L|Oko 10 do 15 mmol/L|Oko 1 do 2 mmol/L|Oko 20 mmol/L
+Kako se zove sitna izraslina na koži koju izaziva virus?|Bradavica|Mladež|Pega|Bubuljica
+Šta je herpes zoster?|Ponovno buđenje virusa ovčjih boginja|Gljivična infekcija|Alergija na sunce|Bakterijska upala kože
+Koju bolest izaziva Kohov bacil, a narod ju je zvao „sušica”?|Tuberkuloza|Kolera|Kuga|Tifus
+Koji ugljeni hidrat ljudi bez enzima laktaze ne podnose?|Laktozu|Fruktozu|Saharozu|Skrob
+Kako se zove krvni sud koji vodi krv od srca?|Arterija|Vena|Kapilar|Limfni sud
+Koja vena dovodi krv iz creva u jetru?|Vratna vena|Šuplja vena|Plućna vena|Jugularna vena
+Koji krvni sud je jedini koji nosi krv bogatu kiseonikom, a zove se vena?|Plućna vena|Šuplja vena|Vratna vena|Jugularna vena
+Gde se stvaraju krvna zrnca kod odraslih?|U koštanoj srži|U jetri|U slezini|U srcu
+Koliko puta otprilike udari srce odraslog čoveka u minuti, u mirovanju?|60 do 100|20 do 40|120 do 150|150 do 200
+Koliko otprilike puta u minuti diše odrasla osoba u mirovanju?|12 do 20|5 do 8|30 do 40|50 do 60
+Koliko je dugačko tanko crevo odraslog čoveka?|Oko 6 metara|Oko 1 metar|Oko 15 metara|Oko 30 centimetara
+Koliko otprilike traje varenje hrane od jela do izbacivanja?|Oko 24 do 72 sata|Oko 2 sata|Oko nedelju dana|Oko 30 minuta
+Kako se zove stručnjak za bolesti srca?|Kardiolog|Neurolog|Nefrolog|Dermatolog
+Koliko otprilike ukusa razlikuje ljudski jezik?|Pet|Tri|Sedam|Deset
+Koliko otprilike vremena čovek može da preživi bez vode?|Oko tri dana|Oko tri nedelje|Oko tri sata|Oko tri meseca

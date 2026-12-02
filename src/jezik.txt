@@ -521,3 +521,50 @@ Kako se kaže „hvala” na kineskom?|Sjesje (xièxie)|Arigato|Kamsahamnida|Nam
 Kako se kaže „zdravo” na havajskom?|Aloha|Namaste|Ciao|Hola
 Kako se kaže „zdravo” na hindiju?|Namaste|Aloha|Salaam|Sawadee
 Na kom jeziku je reč „ciao”?|Italijanskom|Španskom|Portugalskom|Francuskom
+Šta je izvorno značio pozdrav „ćao”?|„Tvoj sam sluga”|„Zdravo, prijatelju”|„Dobar dan”|„Idem kući”
+Po kome je nazvana reč „bojkot”?|Po irskom upravniku imanja Bojkotu|Po francuskom generalu|Po engleskom kralju|Po američkom bokseru
+Po kome je gilotina dobila ime?|Po lekaru Gijotenu|Po kralju Luju XVI|Po krvniku Sansonu|Po Robespjeru
+Od čijeg imena potiče reč „šovinizam”?|Nikole Šovena|Napoleona|Šarla de Gola|Žana Šovena
+Po kome je nazvana silueta, crni obris lika?|Po ministru Etjenu de Siluetu|Po slikaru Silvestru|Po grofu Silu|Po glumici Silvi
+Po kome je nazvana mansarda, stan u potkrovlju?|Po arhitekti Fransoa Mansaru|Po kralju Mansuru|Po gradu Mansu|Po slikaru Manseu
+Po kome je nazvan džemper na kopčanje, kardigan?|Po grofu od Kardigana|Po velškom gradu|Po škotskom kralju|Po krojaču Kardiganu
+Od koje latinske reči potiče reč „lunatik”?|Luna (mesec)|Lux (svetlost)|Lupus (vuk)|Ludus (igra)
+Zašto se kandidat zove kandidat?|Rimski kandidati nosili su belu togu|Kandidat znači „hrabri”|Po rimskom senatoru Kandidu|Kandidat znači „pozvani”
+Od koje reči potiče latinsko „salarium”, od kog je nastala engleska reč za platu?|Od soli|Od zlata|Od hleba|Od žita
+Zašto se karantin tako zove?|Brodovi su čekali 40 dana|Po gradu Karantu|Po lekaru Karantiniju|Znači „zatvoreni prostor”
+Iz kog jezika potiču reči „iglu” i „kajak”?|Inuitskog|Ruskog|Norveškog|Finskog
+Šta znači izraz „Prokrustova postelja”?|Nasilno prilagođavanje nečega zadatoj meri|Udoban život|Mesto gde se dobro spava|Nevolja iz koje nema izlaza
+Šta znači izraz „okačiti nešto o klin”?|Prestati se baviti nečim|Sačuvati za kasnije|Pohvaliti se nečim|Prodati nešto
+Šta znači latinski izraz „bona fide”?|U dobroj veri|Dobar dan|Dobra cena|Lepa duša
+Šta znači latinski izraz „quid pro quo”?|Usluga za uslugu|Ko je kriv|Sve teče|Čovek čoveku vuk
+Šta znači latinski izraz „terra incognita”?|Nepoznata zemlja|Plodna zemlja|Sveta zemlja|Ničija zemlja
+Šta znači izraz „deus ex machina”?|Neočekivano rešenje koje dolazi spolja|Bog mašina|Pametan izum|Nesreća koju niko nije predvideo
+Šta znači latinska izreka „Sic transit gloria mundi”?|Tako prolazi slava sveta|Slava pripada hrabrima|Svet je velik|Sve je prolazno osim ljubavi
+Šta znači francuski izraz „šerše la fam”?|Tražite ženu|Lepa žena|Žena je kriva|Ženite se
+Šta znači francuski izraz „kom il fo”?|Kako treba|Kao i obično|Sve je u redu|Na brzinu
+Šta znači francuski izraz „tet-a-tet”?|U četiri oka|Licem u lice na dvoboju|Glavom kroz zid|Sa svima zajedno
+Šta znači francuski izraz „fe akompli”?|Svršen čin|Lepo urađeno|Prava ljubav|Lažna nada
+Kako se zove nečiji dvojnik, po nemačkoj reči?|Dopelgenger|Vunderkind|Kitsch|Lajtmotiv
+Šta znači italijanski izraz „dolče far nijente”?|Slatko ne raditi ništa|Slatki život|Dobar ručak|Lep dan
+Šta znači skraćenica „ASAP”?|Što pre|Uskoro na pošti|Odgovori svima|Sve po planu
+Šta znači skraćenica „RSVP” na pozivnici?|Molimo odgovorite|Rezervisano mesto|Pozivnica za dvoje|Svečano odelo
+Šta znači skraćenica „DIY”?|Uradi sam|Dan ispred|Digitalni internet|Dobro izvedeno
+Šta je „lingua franca”?|Zajednički jezik ljudi koji govore različite jezike|Francuski jezik|Mrtav jezik|Jezik znakova
+Koji jezik se piše pismom hangul?|Korejski|Japanski|Kineski|Tajlandski
+Koji je jedini semitski jezik koji je zvanični jezik Evropske unije?|Malteški|Arapski|Hebrejski|Aramejski
+Koji jezik je zvanični u Andori?|Katalonski|Francuski|Španski|Baskijski
+Iz kog jezika je nastao afrikans?|Holandskog|Engleskog|Nemačkog|Portugalskog
+Koje godine je potpisan Novosadski dogovor o srpskohrvatskom jeziku?|1954.|1945.|1850.|1974.
+Kako se zove dogovor iz 1850. u Beču o zajedničkom književnom jeziku Srba i Hrvata?|Bečki književni dogovor|Novosadski dogovor|Bečki kongres|Karlovački mir
+Šta je „firanga”?|Zavesa|Tepih|Stolnjak|Jastuk
+Šta znači reč „bajagi”?|Tobože|Zaista|Odmah|Zauvek
+Šta znači izraz „po ćefu”?|Po volji|Po zakonu|Bez novca|Na brzinu
+Šta znači reč „bircuz”?|Jeftina kafana|Pijaca|Bioskop|Radionica
+Šta znači reč „ćuskija”?|Gvozdena poluga|Mala čaša|Ćebe|Šešir
+Šta znači reč „dunđer”?|Zidar, graditelj|Krojač|Prodavac|Pekar
+Kako se zove majstor koji pravi i prodaje alvu i slatkiše (iz turskog)?|Alvadžija|Ćevabdžija|Ćurčija|Sajdžija
+Kako se zove majstor koji popravlja satove (iz turskog)?|Sajdžija|Kujundžija|Ćurčija|Abadžija
+Kako se zove zlatar na starom srpskom (iz turskog)?|Kujundžija|Sajdžija|Ćurčija|Kazandžija
+Kako se zove krznar na starom srpskom (iz turskog)?|Ćurčija|Kujundžija|Abadžija|Mutavdžija
+Kako se zove majstor koji pravi bakarne kazane (iz turskog)?|Kazandžija|Kujundžija|Sajdžija|Ćurčija
+Kako se zove vrsta reči kojom se izražava osećanje, kao „jao” ili „oh”?|Uzvik|Rečca|Predlog|Veznik

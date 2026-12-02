@@ -176,7 +176,7 @@ def prepare_signing(p12_path, password, out_dir):
     bundle_id = find_bundle_id()
     # Morning push with the daily challenge result (FCM via APNs).
     ensure_push(bundle_id)
-    # Invite links https://kviz.dartchat.trade/i/CODE open the app.
+    # Invite links https://kviz.dartbyte.app/i/CODE (and old kviz.dartchat.trade) open the app.
     ensure_capability(bundle_id, "ASSOCIATED_DOMAINS")
     # Prijava preko Apple naloga ("Sačuvaj napredak").
     ensure_capability(bundle_id, "APPLE_ID_AUTH", [

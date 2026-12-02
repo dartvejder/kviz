@@ -109,7 +109,11 @@ class _TopEkranState extends State<TopEkran> {
               future: _lista,
               builder: (context, snap) {
                 if (snap.hasError) return Center(child: Text('${snap.error}'));
-                if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                // Dok stiže nova lista ne prikazuj staru: ona nema polja za novi poredak/period
+                // (stara „ukupno“ lista u „prosek“ prikazu je pokazivala „null“).
+                if (!snap.hasData || snap.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
                 final (lista, svi) = snap.data!;
                 if (lista.isEmpty) {
                   return Column(
@@ -162,7 +166,7 @@ class _TopEkranState extends State<TopEkran> {
                   final ispod = izazov
                       ? '${r['tacnih']} tačnih'
                       : _poredak == 'prosek'
-                      ? partija(r['partija'] as int)
+                      ? (r['partija'] is int ? partija(r['partija'] as int) : null)
                       : null;
                   // Koliko ti fali do mesta iznad.
                   String? doGore;
@@ -179,7 +183,7 @@ class _TopEkranState extends State<TopEkran> {
                     avatar: r['avatar'] as String,
                     ime: r['ime'] as String,
                     poeni: v is int ? v : 0,
-                    tekstPoena: v is int ? null : (v is num ? v.toStringAsFixed(1).replaceAll('.', ',') : '$v'),
+                    tekstPoena: v is int ? null : (v is num ? v.toStringAsFixed(1).replaceAll('.', ',') : (v == null ? '–' : '$v')),
                     ja: r['id'] == ja,
                     ispod: doGore ?? ispod,
                   );

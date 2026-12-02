@@ -38,73 +38,85 @@ Future<void> izazoviPrijatelje(BuildContext context, int snimak, int poeni) asyn
           ],
         ),
       );
-      return SizedBox(
-        height: MediaQuery.of(c).size.height * .75,
-        child: FutureBuilder(
-          future: Api.i.prijatelji(),
-          builder: (c, snap) {
-            final zaglavlje = Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Izazovi prijatelje', style: t.naslov(velicina: 20, tezina: FontWeight.w800)),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Svako igra ista pitanja protiv tvog rezultata, kad mu odgovara.',
-                    style: t.tekstStil(velicina: 13, boja: t.tekst.withValues(alpha: .8)),
-                  ),
-                ],
-              ),
-            );
-            if (snap.hasError) {
-              return Column(children: [zaglavlje, Expanded(child: Center(child: Text('${snap.error}'))), link]);
-            }
-            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            final lista = snap.data!;
-            if (lista.isEmpty) {
-              // Bez prazne liste: odmah link.
-              return Column(
-                children: [
-                  zaglavlje,
-                  const Expanded(
-                    child: Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'Još nemaš prijatelje u Kvizu. Pošalji link, pa kad tvoj prijatelj odigra, postajete prijatelji.',
-                          textAlign: TextAlign.center,
+      // SafeArea: donji deo (Podeli izazov) iznad Android navigacione trake.
+      return SafeArea(
+        top: false,
+        child: SizedBox(
+          height: MediaQuery.of(c).size.height * .75,
+          child: FutureBuilder(
+            future: Api.i.prijatelji(),
+            builder: (c, snap) {
+              final zaglavlje = Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Izazovi prijatelje', style: t.naslov(velicina: 20, tezina: FontWeight.w800)),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Svako igra ista pitanja protiv tvog rezultata, kad mu odgovara.',
+                      style: t.tekstStil(velicina: 13, boja: t.tekst.withValues(alpha: .8)),
+                    ),
+                  ],
+                ),
+              );
+              if (snap.hasError) {
+                return Column(
+                  children: [
+                    zaglavlje,
+                    Expanded(child: Center(child: Text('${snap.error}'))),
+                    link,
+                  ],
+                );
+              }
+              if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+              final lista = snap.data!;
+              if (lista.isEmpty) {
+                // Bez prazne liste: odmah link.
+                return Column(
+                  children: [
+                    zaglavlje,
+                    const Expanded(
+                      child: Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'Još nemaš prijatelje u Kvizu. Pošalji link, pa kad tvoj prijatelj odigra, postajete prijatelji.',
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  link,
-                ],
-              );
-            }
-            return StatefulBuilder(
-              builder: (c, postavi) => Column(
-                children: [
-                  zaglavlje,
-                  Expanded(
-                    child: ListaPrijatelja(lista: lista, izabrani: izabrani, promena: () => postavi(() {})),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        key: const Key('duel-posalji'),
-                        onPressed: izabrani.isEmpty ? null : () => Navigator.pop(c, 'posalji'),
-                        child: Text(izabrani.isEmpty ? 'Izaberi prijatelje' : 'Izazovi ${izabrani.length} prijatelja'),
+                    link,
+                  ],
+                );
+              }
+              return StatefulBuilder(
+                builder: (c, postavi) => Column(
+                  children: [
+                    zaglavlje,
+                    Expanded(
+                      child: ListaPrijatelja(lista: lista, izabrani: izabrani, promena: () => postavi(() {})),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          key: const Key('duel-posalji'),
+                          onPressed: izabrani.isEmpty ? null : () => Navigator.pop(c, 'posalji'),
+                          child: Text(
+                            izabrani.isEmpty ? 'Izaberi prijatelje' : 'Izazovi ${izabrani.length} prijatelja',
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  link,
-                ],
-              ),
-            );
-          },
+                    link,
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       );
     },
@@ -191,7 +203,10 @@ class _DuelPozivEkranState extends State<DuelPozivEkran> {
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   lice(d['avatar'] as String? ?? '🙂', ime),
-                  Text('VS', style: t.naslov(velicina: 22, boja: t.istaknut, tezina: FontWeight.w900)),
+                  Text(
+                    'VS',
+                    style: t.naslov(velicina: 22, boja: t.istaknut, tezina: FontWeight.w900),
+                  ),
                   lice(ja.avatar, 'Ti'),
                 ],
               ),
@@ -300,19 +315,9 @@ class _DueliEkranState extends State<DueliEkran> {
               if (cekaju.isNotEmpty) ...[
                 naslov('ČEKAJU NA TEBE'),
                 for (final d in cekaju)
-                  Card(
-                    child: ListTile(
-                      leading: Text(d['avatar'] as String, style: const TextStyle(fontSize: 28)),
-                      title: Text('${d['ime']} te izaziva'),
-                      subtitle: Text(_kada(d['vreme'] as int)),
-                      trailing: FilledButton(onPressed: () => _igraj(d), child: const Text('Igraj')),
-                    ),
-                  ),
+                  DuelCekaKartica(duel: d, kada: _kada(d['vreme'] as int), igraj: () => _igraj(d)),
               ],
-              for (final m in moji) ...[
-                naslov('TVOJ IZAZOV · ${_datum(m['vreme'] as int)}'),
-                ..._poredak(m, t, slabo),
-              ],
+              for (final m in moji) ...[naslov('TVOJ IZAZOV · ${_datum(m['vreme'] as int)}'), ..._poredak(m, t, slabo)],
             ],
           );
         },
@@ -342,7 +347,10 @@ class _DueliEkranState extends State<DueliEkran> {
           ),
           child: Row(
             children: [
-              SizedBox(width: 26, child: Text('${k + 1}.', style: t.tekstStil(velicina: 15, tezina: FontWeight.w700))),
+              SizedBox(
+                width: 26,
+                child: Text('${k + 1}.', style: t.tekstStil(velicina: 15, tezina: FontWeight.w700)),
+              ),
               Text(r.$1, style: const TextStyle(fontSize: 20)),
               const SizedBox(width: 8),
               Expanded(child: Text(r.$2, overflow: TextOverflow.ellipsis)),
@@ -358,7 +366,13 @@ class _DueliEkranState extends State<DueliEkran> {
               const SizedBox(width: 26),
               Text(r.$1, style: const TextStyle(fontSize: 20)),
               const SizedBox(width: 8),
-              Expanded(child: Text(r.$2, style: TextStyle(color: slabo), overflow: TextOverflow.ellipsis)),
+              Expanded(
+                child: Text(
+                  r.$2,
+                  style: TextStyle(color: slabo),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               Text('čeka se', style: TextStyle(color: slabo)),
             ],
           ),
@@ -377,4 +391,26 @@ class _DueliEkranState extends State<DueliEkran> {
     if (d.inHours < 24) return 'pre ${d.inHours} h';
     return d.inDays == 1 ? 'juče' : 'pre ${d.inDays} dana';
   }
+}
+
+/// Duel koji čeka na mene: ko izaziva, kada, i dugme Igraj.
+class DuelCekaKartica extends StatelessWidget {
+  const DuelCekaKartica({super.key, required this.duel, required this.kada, required this.igraj});
+  final Map<String, dynamic> duel;
+  final String kada;
+  final VoidCallback igraj;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      leading: Text(duel['avatar'] as String, style: const TextStyle(fontSize: 28)),
+      title: Text('${duel['ime']} te izaziva'),
+      subtitle: Text(kada),
+      trailing: FilledButton(
+        onPressed: igraj,
+        // Tema daje dugmetu punu širinu; u redu liste mora biti usko, inače naslovu ne ostane mesta.
+        style: FilledButton.styleFrom(minimumSize: const Size(88, 44)),
+        child: const Text('Igraj'),
+      ),
+    ),
+  );
 }

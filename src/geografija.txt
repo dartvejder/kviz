@@ -739,3 +739,57 @@ U kojoj zemlji je poluostrvo Istra najvećim delom?|Hrvatskoj|Sloveniji|Italiji|
 Na granici kojih zemalja je Materhorn?|Švajcarske i Italije|Francuske i Italije|Austrije i Švajcarske|Francuske i Švajcarske
 Na granici kojih zemalja je Mon Blan?|Francuske i Italije|Švajcarske i Italije|Francuske i Švajcarske|Austrije i Italije
 U kojoj zemlji su Dolomiti?|Italiji|Austriji|Švajcarskoj|Sloveniji
+Na kojoj reci leži Lisabon?|Težu|Duru|Gvadijani|Ebru
+Na kojoj reci leži Madrid?|Mansanares|Težu|Ebru|Gvadalkiviru
+Na kojoj reci leži Bagdad?|Tigru|Eufratu|Jordanu|Nilu
+Na kojoj reci leži Sankt Peterburg?|Nevi|Volgi|Moskvi|Dnjepru
+Na kojoj reci leži Bordo?|Garoni|Loari|Seni|Roni
+Koje se dve reke spajaju u Lionu?|Rona i Sona|Sena i Marna|Loara i Alije|Garona i Dordonja
+Koji je najviši vrh Rumunije?|Moldoveanu|Negoju|Omu|Pietrosul
+Koji je najviši vrh Španije?|Teide|Mulasen|Aneto|Veleta
+Koji je najviši vrh Turske?|Ararat|Erdžijes|Kačkar|Uludag
+Koje je najveće ostrvo u Jadranskom moru?|Krk|Cres|Brač|Hvar
+Koje je najveće od Balearskih ostrva?|Majorka|Minorka|Ibica|Formentera
+Kojoj zemlji pripada ostrvo Sokotra, poznato po zmajevom drvetu?|Jemenu|Omanu|Somaliji|Egiptu
+Koji moreuz razdvaja Australiju i Tasmaniju?|Basov|Torisov|Kukov|Magelanov
+Koji moreuz razdvaja Severno i Južno ostrvo Novog Zelanda?|Kukov|Basov|Torisov|Magelanov
+Koji moreuz razdvaja Italiju i Albaniju?|Otrantski|Mesinski|Bosfor|Bonifačo
+Na kom jezeru se sastaju tri države: Severna Makedonija, Albanija i Grčka?|Prespanskom|Ohridskom|Skadarskom|Dojranskom
+Kako se drugačije zove Ženevsko jezero?|Leman|Bodensko|Lucernsko|Cirih
+Koja je najmanja država Afrike po površini?|Sejšeli|Gambija|Zelenortska Ostrva|Komori
+Koja je najmanja država Južne Amerike?|Surinam|Gvajana|Urugvaj|Ekvador
+Kako se zove pustinja uz obalu Namibije, jedna od najstarijih na svetu?|Namib|Kalahari|Atakama|Sahara
+Koja je najveća pustinja Australije?|Velika Viktorijina|Simpsonova|Gibsonova|Tanami
+Koja velika afrička reka dva puta preseca ekvator?|Kongo|Nil|Niger|Zambezi
+U kojoj zemlji je grad Timbuktu?|Maliju|Nigeru|Mauritaniji|Čadu
+U kojoj zemlji su hramovi Bagana?|Mjanmaru|Tajlandu|Kambodži|Laosu
+Koji je glavni grad Mjanmara od 2006?|Nejpjido|Jangon|Mandalaj|Bagan
+Koja država na svetu ima samo jednu vremensku zonu iako je ogromna?|Kina|Rusija|Kanada|Brazil
+Koje dve države su „dvostruko zatvorene”, odvojene od mora sa dve granice?|Lihtenštajn i Uzbekistan|Švajcarska i Austrija|Mongolija i Nepal|Bolivija i Paragvaj
+U kojoj zemlji je deo Sahare zvani Erg Šebi, sa najvišim dinama Maroka?|Maroku|Alžiru|Tunisu|Libiji
+U kojoj zemlji je najniža tačka na kopnu, obala Mrtvog mora?|Izraelu i Jordanu|Egiptu|Saudijskoj Arabiji|Iranu
+Koje more nema nijednu obalu?|Sargaško|Crveno|Kaspijsko|Beringovo
+Koji zaliv je najveći na svetu?|Bengalski|Meksički|Persijski|Hadsonov
+Koje je more najmanje slano u Evropi?|Baltičko|Crno|Sredozemno|Severno
+Kako se zove poluostrvo na kom su Norveška i Švedska?|Skandinavsko|Jitlandsko|Kolsko|Iberijsko
+Na kom poluostrvu je Danska?|Jitlandu|Skandinavskom|Kolskom|Kornvolu
+Kako se zove poluostrvo na kom su Španija i Portugalija?|Iberijsko|Apeninsko|Balkansko|Bretanja
+Koje poluostrvo zauzima Italija?|Apeninsko|Iberijsko|Balkansko|Krimsko
+Kako se zove pokrajina na „peti” italijanske čizme?|Apulija|Kalabrija|Sicilija|Kampanija
+Koja italijanska pokrajina je „vrh” čizme?|Kalabrija|Apulija|Bazilikata|Kampanija
+Kojoj zemlji pripada Gibraltar?|Velikoj Britaniji|Španiji|Maroku|Portugaliji
+Koja dva grada povezuje Eresundski most?|Kopenhagen i Malme|Oslo i Geteborg|Stokholm i Helsinki|Hamburg i Kopenhagen
+Kroz koje planine prolazi Gotardski tunel?|Alpe|Pirineje|Apenine|Karpate
+Koja je jedina država na svetu čija zastava nije pravougaona?|Nepal|Švajcarska|Vatikan|Butan
+Koje dve države imaju kvadratnu zastavu?|Švajcarska i Vatikan|Nepal i Butan|Danska i Norveška|Japan i Kina
+Koja zastava ima mapu ostrva na sebi?|Kipra|Malte|Islanda|Kube
+Koja država ima AK-47 na svojoj zastavi?|Mozambik|Angola|Zimbabve|Južni Sudan
+Koja evropska država ima zmaja na zastavi, kao deo Ujedinjenog Kraljevstva?|Vels|Škotska|Severna Irska|Engleska
+Koji deo Ujedinjenog Kraljevstva nije predstavljen na britanskoj zastavi?|Vels|Škotska|Engleska|Severna Irska
+Kako se zove britanska zastava?|Junion Džek|Stars and Stripes|Džoli Rodžer|Sent Džordž
+Koji je najveći grad Švajcarske?|Cirih|Bern|Ženeva|Bazel
+Kroz koji grad teče reka Rona pre nego što uđe u Francusku?|Ženevu|Cirih|Bern|Bazel
+Koja velika reka teče kroz Bamako i Tombuktu?|Niger|Nil|Kongo|Senegal
+Koja reka teče kroz Bangkok?|Čao Praja|Mekong|Iravadi|Salven
+Koje more okružuje Krim?|Crno i Azovsko|Kaspijsko|Egejsko|Baltičko
+Koje more je između evropskog i azijskog dela Turske, između Bosfora i Dardanela?|Mramorno|Egejsko|Crno|Kaspijsko

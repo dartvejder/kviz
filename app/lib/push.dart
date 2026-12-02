@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'obavestenja.dart';
 import 'push_opcije.dart';
+import 'tokom_igre.dart';
 
 /// Push koji vodi u sobu: prijatelj me zove (tip "poziv") ili je neko ušao u moju sobu (tip "soba").
 class PushSoba {
@@ -65,7 +66,13 @@ class Push {
 
   bool _ekran(RemoteMessage m) {
     final tip = m.data['tip'];
-    if (tip != 'prijava' && tip != 'admin' && tip != 'prijatelj' && tip != 'vece' && tip != 'duel' && tip != 'dueli') {
+    if (tip != 'prijava' &&
+        tip != 'admin' &&
+        tip != 'prijatelj' &&
+        tip != 'vece' &&
+        tip != 'duel' &&
+        tip != 'dueli' &&
+        tip != 'zahtev') {
       return false;
     }
     _ekrani.add(tip as String);
@@ -77,6 +84,9 @@ class Push {
 
   /// Push-evi koji vode u sobu; početni ekran pokazuje dijalog ili otvara sobu.
   Stream<PushSoba> get sobe => _sobe.stream;
+
+  /// "Uđi" iz spiska "Dok si igrao": isto kao dodir na obaveštenje o pozivu.
+  void uSobu(String kod) => _sobe.add(PushSoba(tip: 'poziv', kod: kod, ime: '', dodir: true));
 
   Future<void> ucitaj() async {
     final p = await SharedPreferences.getInstance();
@@ -95,6 +105,8 @@ class Push {
         if (m.data['poruka'] is String) Api.i.neprocitano.value++;
         if (m.data['tip'] == 'zahtev') {
           _zahtevi.add(null);
+          final n = m.notification;
+          if (TokomIgre.i.uPartiji && n != null) TokomIgre.i.dodaj(Propusteno(tekst: n.body ?? n.title ?? ''));
           return;
         }
         final s = PushSoba.iz(m, dodir: false);
@@ -103,7 +115,13 @@ class Push {
           return;
         }
         final n = m.notification;
-        if (n != null) Obavestenja.i.prikazi(n.title ?? 'Dnevni izazov', n.body ?? '');
+        if (n == null) return;
+        // Tokom partije bez banera preko pitanja: čeka u zvoncetu i na kraju partije.
+        if (TokomIgre.i.uPartiji) {
+          TokomIgre.i.dodaj(Propusteno(tekst: [n.title, n.body].whereType<String>().join(': ')));
+          return;
+        }
+        Obavestenja.i.prikazi(n.title ?? 'Dnevni izazov', n.body ?? '');
       });
       FirebaseMessaging.onMessageOpenedApp.listen((m) {
         _procitan(m);

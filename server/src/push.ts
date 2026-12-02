@@ -180,6 +180,8 @@ export async function pushIgracima(
   vrsta: "pozivi" | "admin" | "prijave",
   poruka: Poruka,
   f: typeof fetch = fetch,
+  /** Samo u listu obaveštenja (aplikacija je otvorena i poziv je već prikazala). */
+  samoLista = false,
 ): Promise<number> {
   ids = [...new Set(ids)].slice(0, 50);
   if (!ids.length) return 0;
@@ -189,7 +191,7 @@ export async function pushIgracima(
     poruka = { ...poruka, podaci: { ...poruka.podaci, poruka: tagPoruke(poruka) } };
     await env.DB.batch(upisiPoruke(env.DB, ids, poruka, Date.now())).catch((e) => console.log("Poruke:", e));
   }
-  if (!env.FCM_SERVIS) return 0;
+  if (samoLista || !env.FCM_SERVIS) return 0;
   try {
     const sv = JSON.parse(env.FCM_SERVIS) as Servis;
     const r = await env.DB.prepare(

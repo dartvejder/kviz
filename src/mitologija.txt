@@ -479,3 +479,48 @@ Kog datuma se slavi Velika Gospojina?|28. avgusta|19. avgusta|21. septembra|4. d
 Kog datuma se slavi Mala Gospojina?|21. septembra|28. avgusta|4. decembra|14. oktobra
 Kog datuma se slavi Bogojavljenje?|19. januara|7. januara|14. januara|27. januara
 Kog datuma se slavi Mitrovdan?|8. novembra|21. novembra|19. decembra|26. oktobra
+Ko je bio Ahilov najbolji prijatelj, čija ga je smrt vratila u borbu?|Patroklo|Ajant|Odisej|Nestor
+Koja nimfa je zadržala Odiseja sedam godina na svom ostrvu?|Kalipso|Kirka|Nausikaja|Penelopa
+Kako se zove reka zaborava u podzemnom svetu?|Leta|Stiks|Aheront|Kokit
+Koji kralj je kažnjen da večno stoji u vodi, a ne može ni da pije ni da dohvati voće?|Tantal|Sizif|Iksion|Mida
+Koji je bio prvi Heraklov zadatak?|Ubijanje Nemejskog lava|Ubijanje Lernejske hidre|Čišćenje Augijevih štala|Hvatanje Kerbera
+Koja boginja je majka Persefone?|Demetra|Hera|Afrodita|Artemida
+Šta je Persefona pojela u podzemlju, zbog čega mora da se vraća Hadu svake godine?|Zrna nara|Jabuku|Smokvu|Grožđe
+Šta je Odin žrtvovao da bi dobio mudrost?|Jedno oko|Ruku|Svog konja|Svoje koplje
+Kako se zove džinovska zmija koja obavija ceo svet u nordijskoj mitologiji?|Jermungand|Fenrir|Nidhog|Slejpnir
+Šta se na egipatskom sudu mrtvih meri naspram pera?|Srce pokojnika|Mozak|Duša u obliku ptice|Mumija
+Kako se zove biće koje u srpskom predanju noću pritiska ljude u snu?|Mora|Vila|Bauk|Karakondžula
+Kako se zove u srpskom predanju demonsko biće koje predvodi oblake sa gradom i uništava useve?|Ala|Vila|Vampir|Bauk
+Koji apostol je, po predanju, razapet na krstu u obliku slova X?|Andrej|Petar|Pavle|Jakov
+Koji apostol je razapet naopačke, glavom nadole?|Petar|Andrej|Pavle|Toma
+Na putu za koji grad se Savle obratio i postao apostol Pavle?|Damask|Jerusalim|Antiohiju|Rim
+Ko je najstariji čovek pomenut u Bibliji?|Metusalem|Noje|Adam|Avram
+Ko je bratu prodao prvenaštvo za činiju sočiva?|Isav|Jakov|Kain|Josif
+Kog Jakovljevog sina su braća prodala u ropstvo u Egipat?|Josifa|Venijamina|Judu|Ruvima
+Kako se zove poslednja knjiga Novog zaveta?|Otkrovenje Jovanovo|Dela apostolska|Poslanica Rimljanima|Jevanđelje po Jovanu
+Kom svecu je posvećen Mitrovdan?|Svetom Dimitriju|Svetom Mitru|Svetom Mihailu|Svetom Mrati
+Kom svetitelju je posvećen Aranđelovdan?|Arhangelu Mihailu|Arhangelu Gavrilu|Svetom Ilji|Svetom Nikoli
+Koliko dana posle Uskrsa se slave Duhovi (Trojice)?|50|40|30|7
+Kako se zove crni kamen u kocki u Meki?|Hadžer el esved|Kamen sudbine|Kamen mudrosti|Omfalos
+Kako se zove hinduistički bog sa plavom kožom, osmi Višnuov avatar?|Krišna|Rama|Ganeša|Šiva
+Koji majmun je pomogao Rami u Ramajani?|Hanuman|Ganeša|Garuda|Sugriva
+Kako se zovu crvena vrata na ulazu u japanska šintoistička svetilišta?|Torii|Pagoda|Stupa|Mandala
+Kako se zove kineski mudrac koji je učio o poštovanju starijih i redu u porodici i državi?|Konfučije|Lao Ce|Buda|Sun Cu
+Kako se zove keltski praznik iz kog je nastao Noć veštica?|Samhejn|Beltejn|Imbolk|Lunasa
+Koji grčki junak je pobedio Himeru, jašući Pegaza?|Belerofont|Persej|Tezej|Jason
+Kako se zove čudovište sa glavom lava, telom koze i repom zmije?|Himera|Hidra|Mantikora|Grifon
+Kako se zove polužena, poluptica iz grčke mitologije koja otima ljude?|Harpija|Sirena|Gorgona|Himera
+Koja ptica je bila posvećena boginji Heri?|Paun|Sova|Orao|Labud
+Kako se zove stooki div koji je čuvao Iju za Heru?|Arg|Kiklop|Kerber|Tifon
+Koji je poslednji, dvanaesti Heraklov zadatak?|Izvođenje Kerbera iz podzemlja|Ubijanje Hidre|Čišćenje Augijevih štala|Krađa Hesperidinih jabuka
+Kako je Herakle očistio Augijeve štale za jedan dan?|Preusmerio je dve reke|Spalio ih je|Pozvao je kiklope|Koristio je Zevsov grom
+Po kom kralju je nazvano Egejsko more?|Egeju, Tezejevom ocu|Minosu|Posejdonu|Ahilu
+Kako se zove princeza koju je Persej spasao od morskog čudovišta?|Andromeda|Arijadna|Medeja|Helena
+Koje dve nemani su čuvale moreuz kroz koji je prošao Odisej?|Scila i Haribda|Gorgone i Harpije|Sirene i Kiklopi|Hidra i Kerber
+Koje ime je Odisej rekao Polifemu?|Niko|Odisej|Ahil|Telemah
+Ko je presudio u sporu tri boginje oko zlatne jabuke?|Paris|Hektor|Ahil|Zevs
+Koja boginja je bacila zlatnu jabuku „najlepšoj” među boginje?|Erida|Hera|Atina|Nemeza
+Kako se zove kraljica Kartagine koja se ubila iz ljubavi prema Eneju?|Didona|Kleopatra|Medeja|Fedra
+Koji je bog vina kod Rimljana?|Bakhus|Merkur|Saturn|Vulkan
+Kako se kod Rimljana zove bog Hermes?|Merkur|Mars|Vulkan|Neptun
+Kako se zove rimska boginja ognjišta, čiju su vatru čuvale sveštenice?|Vesta|Junona|Cerera|Dijana
