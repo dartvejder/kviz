@@ -35,7 +35,7 @@ class PregledEkran extends StatelessWidget {
                   ),
                 );
               }
-              return _PitanjeKartica(n: k, p: pregled[k - 1], ja: ja);
+              return PitanjeKartica(n: k, p: pregled[k - 1], ja: ja);
             },
           ),
         ),
@@ -44,11 +44,14 @@ class PregledEkran extends StatelessWidget {
   }
 }
 
-class _PitanjeKartica extends StatelessWidget {
-  const _PitanjeKartica({required this.n, required this.p, required this.ja});
+/// Kartica pitanja u pregledu: tačan odgovor, tvoj izbor, opis ili Vikipedija i prijava.
+/// [avatari] (id igrača → avatar): uz svaki odgovor se vide avatari onih koji su ga izabrali.
+class PitanjeKartica extends StatelessWidget {
+  const PitanjeKartica({super.key, required this.n, required this.p, required this.ja, this.avatari});
   final int n;
   final Map<String, dynamic> p;
   final String? ja;
+  final Map<String, String>? avatari;
 
   @override
   Widget build(BuildContext context) {
@@ -93,8 +96,10 @@ class _PitanjeKartica extends StatelessWidget {
                     tooltip: 'Pročitaj više',
                     visualDensity: VisualDensity.compact,
                     icon: Icon(Icons.menu_book_outlined, size: 20, color: slabo),
-                    onPressed: () =>
-                        launchUrl(vikipedija(p['tekst'] as String, opcije[tacan]), mode: LaunchMode.externalApplication),
+                    onPressed: () => launchUrl(
+                      vikipedija(p['tekst'] as String, opcije[tacan]),
+                      mode: LaunchMode.externalApplication,
+                    ),
                   ),
                 IconButton(
                   tooltip: 'Prijavi loše pitanje',
@@ -134,6 +139,12 @@ class _PitanjeKartica extends StatelessWidget {
                         style: t.tekstStil(velicina: 14.5, tezina: k == tacan ? FontWeight.w800 : FontWeight.w500),
                       ),
                     ),
+                    if (avatari != null)
+                      for (final e in odgovori.entries.where((e) => e.value == k && e.key != ja))
+                        Padding(
+                          padding: const EdgeInsets.only(left: 2),
+                          child: Text(avatari![e.key] ?? '🙂', style: const TextStyle(fontSize: 17)),
+                        ),
                   ],
                 ),
               ),
@@ -154,7 +165,11 @@ class _PitanjeKartica extends StatelessWidget {
                     Expanded(
                       child: Text(
                         opis,
-                        style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w500, boja: t.tekst.withValues(alpha: .85)),
+                        style: t.tekstStil(
+                          velicina: 13.5,
+                          tezina: FontWeight.w500,
+                          boja: t.tekst.withValues(alpha: .85),
+                        ),
                       ),
                     ),
                   ],
@@ -178,7 +193,7 @@ class _PitanjeKartica extends StatelessWidget {
                   ],
                 ),
               ),
-            if (odgovori.length > 1)
+            if (odgovori.length > 1 && avatari == null)
               Text(
                 'Tačno odgovorilo: $tacnoIh od ${odgovori.length}',
                 style: t.tekstStil(velicina: 12.5, tezina: FontWeight.w500, boja: slabo),
@@ -201,9 +216,36 @@ Uri vikipedija(String pitanje, String odgovor) {
 Uri stranicaVikipedije(String naslov) => Uri.https('sr.wikipedia.org', '/sr-el/${naslov.replaceAll(' ', '_')}');
 
 const _cirilica = {
-  'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'ђ': 'đ', 'е': 'e', 'ж': 'ž', 'з': 'z', 'и': 'i',
-  'ј': 'j', 'к': 'k', 'л': 'l', 'љ': 'lj', 'м': 'm', 'н': 'n', 'њ': 'nj', 'о': 'o', 'п': 'p', 'р': 'r',
-  'с': 's', 'т': 't', 'ћ': 'ć', 'у': 'u', 'ф': 'f', 'х': 'h', 'ц': 'c', 'ч': 'č', 'џ': 'dž', 'ш': 'š',
+  'а': 'a',
+  'б': 'b',
+  'в': 'v',
+  'г': 'g',
+  'д': 'd',
+  'ђ': 'đ',
+  'е': 'e',
+  'ж': 'ž',
+  'з': 'z',
+  'и': 'i',
+  'ј': 'j',
+  'к': 'k',
+  'л': 'l',
+  'љ': 'lj',
+  'м': 'm',
+  'н': 'n',
+  'њ': 'nj',
+  'о': 'o',
+  'п': 'p',
+  'р': 'r',
+  'с': 's',
+  'т': 't',
+  'ћ': 'ć',
+  'у': 'u',
+  'ф': 'f',
+  'х': 'h',
+  'ц': 'c',
+  'ч': 'č',
+  'џ': 'dž',
+  'ш': 'š',
 };
 
 /// Naslov sa Vikipedije (ćirilica) za prikaz latinicom.

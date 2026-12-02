@@ -6,6 +6,7 @@ import { domenZa, NOVI_DOMEN, pocetna, stranicaPozivnice, upitPoziva, wellKnown,
 import { PrijavaGreska, proveriIdToken, type PrijavaEnv, type Provajder } from "./prijava";
 import { spisakTema, tema } from "./teme";
 import { banka } from "./pitanja";
+import { citajPodatke, mesto, pitanjaIstorije, SQL_VRSTA, STRANA_ISTORIJE, ucesnici, VRSTE, type RedRezultata, type Vrsta } from "./istorija";
 import { NAJVISE_PORUKA, SQL_NEPROCITANO, ZIVOT_PORUKE, zaAplikaciju, type RedPoruke } from "./poruke";
 import { ispravanPushToken, jutarnjiPush, PLATFORME, pushIgracima, satUBeogradu, type PushEnv } from "./push";
 import { moderatorKljucOk, mojePrijave, type RedPrijave } from "./prijave";
@@ -949,6 +950,147 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       }),
     );
     return json({ poslato: ok.length }, 201);
+  }
+
+  // Istorija partija: moje partije, najnovije prvo (strana po 30; ?pre=kraj za sledeću, ?vrsta= filter).
+  if (put === "/api/istorija" && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const pre = Number(url.searchParams.get("pre")) || Number.MAX_SAFE_INTEGER;
+    const vrsta = VRSTE.find((v) => v === url.searchParams.get("vrsta")) ?? null;
+    const redovi = (
+      await env.DB.prepare(
+        `SELECT * FROM (
+           SELECT r.igra_id, r.poeni, r.tacnih, r.kraj, g.broj_pitanja, g.podaci, g.pitanja IS NOT NULL AS detalji,
+                  ${SQL_VRSTA} AS vrsta
+           FROM rezultati r JOIN igre g ON g.id = r.igra_id
+           WHERE r.igrac_id = ?1 AND r.kraj < ?2 ORDER BY r.kraj DESC
+         ) WHERE ?3 IS NULL OR vrsta = ?3 LIMIT ${STRANA_ISTORIJE + 1}`,
+      )
+        .bind(ja.id, pre, vrsta)
+        .all<{ igra_id: string; poeni: number; tacnih: number; kraj: number; broj_pitanja: number; podaci: string | null; detalji: number; vrsta: Vrsta }>()
+    ).results;
+    const jos = redovi.length > STRANA_ISTORIJE;
+    const strana = redovi.slice(0, STRANA_ISTORIJE);
+    const ostali = strana.length
+      ? (
+          await env.DB.prepare(
+            `SELECT r.igra_id, r.igrac_id, r.poeni, r.tacnih, i.ime, i.avatar FROM rezultati r LEFT JOIN igraci i ON i.id = r.igrac_id
+             WHERE r.igra_id IN (${strana.map(() => "?").join(",")})`,
+          )
+            .bind(...strana.map((r) => r.igra_id))
+            .all<RedRezultata & { igra_id: string }>()
+        ).results
+      : [];
+    // Dnevni izazov: mesto među svima tog dana (kao na top listi izazova).
+    const izazovi = strana.filter((r) => r.vrsta === "izazov");
+    const mestaIzazova = izazovi.length
+      ? await env.DB.batch(
+          izazovi.map((r) =>
+            env.DB.prepare(
+              `SELECT z.dan, (SELECT COUNT(*) FROM izazov x WHERE x.dan = z.dan AND x.kraj > 0 AND (x.poeni > z.poeni OR (x.poeni = z.poeni AND x.kraj < z.kraj))
+                 AND x.igrac_id NOT IN (SELECT igrac_id FROM roboti)) + 1 AS mesto,
+               (SELECT COUNT(*) FROM izazov x WHERE x.dan = z.dan AND x.kraj > 0 AND x.igrac_id NOT IN (SELECT igrac_id FROM roboti)) AS svih
+               FROM izazov z WHERE z.igrac_id = ? AND z.kraj = ?`,
+            ).bind(ja.id, r.kraj),
+          ),
+        )
+      : [];
+    const izazovMesto = new Map(
+      izazovi.map((r, k) => [r.igra_id, (mestaIzazova[k]?.results[0] as { mesto: number; svih: number } | undefined) ?? null]),
+    );
+    let zbir: { partija: number; pobeda: number; tacnih: number; pitanja: number } | null = null;
+    if (pre === Number.MAX_SAFE_INTEGER && !vrsta) {
+      zbir = await env.DB.prepare(
+        `SELECT COUNT(*) AS partija, COALESCE(SUM(r.tacnih), 0) AS tacnih, COALESCE(SUM(g.broj_pitanja), 0) AS pitanja,
+           COALESCE(SUM(CASE WHEN (EXISTS (SELECT 1 FROM rezultati o WHERE o.igra_id = r.igra_id AND o.igrac_id != r.igrac_id)
+                                   AND NOT EXISTS (SELECT 1 FROM rezultati o WHERE o.igra_id = r.igra_id AND o.poeni > r.poeni)
+                                   AND COALESCE(json_extract(g.podaci, '$.senka.poeni'), -1000) <= r.poeni)
+                              OR json_extract(g.podaci, '$.senka.poeni') < r.poeni THEN 1 ELSE 0 END), 0) AS pobeda
+         FROM rezultati r JOIN igre g ON g.id = r.igra_id WHERE r.igrac_id = ?`,
+      )
+        .bind(ja.id)
+        .first();
+    }
+    return json({
+      zbir,
+      jos,
+      partije: strana.map((r) => {
+        const podaci = citajPodatke(r.podaci);
+        const svi = ucesnici(
+          ostali.filter((o) => o.igra_id === r.igra_id),
+          podaci,
+          ja.id,
+          r.vrsta,
+        );
+        const iz = izazovMesto.get(r.igra_id);
+        return {
+          id: r.igra_id,
+          vrsta: r.vrsta,
+          kraj: r.kraj,
+          poeni: r.poeni,
+          tacnih: r.tacnih,
+          pitanja: r.broj_pitanja,
+          detalji: !!r.detalji,
+          mesto: r.vrsta === "izazov" ? (iz?.mesto ?? null) : svi.length > 1 ? mesto(svi, r.poeni) : null,
+          ...(r.vrsta === "izazov" ? { svih: iz?.svih ?? null } : {}),
+          protivnici: svi.filter((u) => !u.ja).map((u) => ({ ime: u.ime, avatar: u.avatar, poeni: u.poeni })),
+        };
+      }),
+    });
+  }
+
+  // Detalji jedne partije iz istorije: poredak i sva pitanja sa izborom svakog igrača.
+  const partija = put.match(/^\/api\/istorija\/([0-9a-f-]{36})$/);
+  if (partija && req.method === "GET") {
+    const ja = await prijavljen(req, env);
+    if (!ja) return greska("Nisi prijavljen.", 401);
+    const id = partija[1];
+    const g = await env.DB.prepare(
+      `SELECT g.soba, g.pocetak, g.kraj, g.broj_pitanja, g.pitanja, g.podaci, ${SQL_VRSTA} AS vrsta
+       FROM rezultati r JOIN igre g ON g.id = r.igra_id WHERE r.igra_id = ? AND r.igrac_id = ?`,
+    )
+      .bind(id, ja.id)
+      .first<{ soba: string; pocetak: number; kraj: number; broj_pitanja: number; pitanja: string | null; podaci: string | null; vrsta: Vrsta }>();
+    if (!g) return greska("Ova partija nije u tvojoj istoriji.", 404);
+    const redovi = (
+      await env.DB.prepare(
+        `SELECT r.igrac_id, r.poeni, r.tacnih, r.odgovori, i.ime, i.avatar FROM rezultati r LEFT JOIN igraci i ON i.id = r.igrac_id
+         WHERE r.igra_id = ?`,
+      )
+        .bind(id)
+        .all<RedRezultata & { odgovori: string | null }>()
+    ).results;
+    const podaci = citajPodatke(g.podaci);
+    const svi = ucesnici(redovi, podaci, ja.id, g.vrsta);
+    const odgovori: Record<string, string | null> = Object.fromEntries(redovi.map((r) => [r.igrac_id, r.odgovori]));
+    if (podaci.senka) odgovori.senka = podaci.senka.odgovori;
+    const moj = redovi.find((r) => r.igrac_id === ja.id)!;
+    let izazov: { mesto: number; svih: number } | null = null;
+    if (g.vrsta === "izazov") {
+      izazov = await env.DB.prepare(
+        `SELECT (SELECT COUNT(*) FROM izazov x WHERE x.dan = z.dan AND x.kraj > 0 AND (x.poeni > z.poeni OR (x.poeni = z.poeni AND x.kraj < z.kraj))
+           AND x.igrac_id NOT IN (SELECT igrac_id FROM roboti)) + 1 AS mesto,
+         (SELECT COUNT(*) FROM izazov x WHERE x.dan = z.dan AND x.kraj > 0 AND x.igrac_id NOT IN (SELECT igrac_id FROM roboti)) AS svih
+         FROM izazov z WHERE z.igrac_id = ? AND z.kraj = ?`,
+      )
+        .bind(ja.id, g.kraj)
+        .first<{ mesto: number; svih: number }>();
+    }
+    return json({
+      id,
+      vrsta: g.vrsta,
+      // Kod sobe samo za partije sa društvom (brza igra i izazov imaju interne sobe).
+      soba: g.vrsta === "soba" ? g.soba : null,
+      pocetak: g.pocetak,
+      kraj: g.kraj,
+      brojPitanja: g.broj_pitanja,
+      vreme: podaci.vreme ?? null,
+      mesto: g.vrsta === "izazov" ? (izazov?.mesto ?? null) : svi.length > 1 ? mesto(svi, moj.poeni) : null,
+      svih: izazov?.svih ?? null,
+      igraci: svi,
+      pitanja: pitanjaIstorije(g.pitanja, odgovori),
+    });
   }
 
   // Dueli: izazovi koji čekaju mene (7 dana) i moji izazovi sa poretkom svih koje sam izazvao.

@@ -1,5 +1,6 @@
 // Jedna soba = jedan Durable Object. Drži igrače, opcije, tajmer i bodovanje.
 // WebSocket hibernacija: stanje je uvek u storage-u, ne samo u memoriji.
+import { odgovoriZaIstoriju, pitanjaZaIstoriju, podaciZaIstoriju, vrstaPartije } from "./istorija";
 import { DurableObject } from "cloudflare:workers";
 import {
   opisPitanja,
@@ -697,17 +698,23 @@ export class Soba extends DurableObject<Env> {
     // Senka nije pravi igrač: ne upisuje se u rezultate, statistiku ni značke.
     const igraju = s.igraci.filter((i) => i.uIgri && !i.senka);
     const upiti = [
-      this.env.DB.prepare("INSERT INTO igre (id, soba, pocetak, kraj, broj_pitanja) VALUES (?, ?, ?, ?, ?)").bind(
+      // Istorija partija: vrsta, pitanja (sa redosledom odgovora) i izbori idu u iste redove, bez novih upisa.
+      this.env.DB.prepare(
+        "INSERT INTO igre (id, soba, pocetak, kraj, broj_pitanja, vrsta, pitanja, podaci) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(
         igraId,
         s.kod,
         s.pocetakIgre,
         kraj,
         s.pitanja.length,
+        vrstaPartije(s, igraju.length),
+        JSON.stringify(pitanjaZaIstoriju(s)),
+        JSON.stringify(podaciZaIstoriju(s, igraju)),
       ),
       ...igraju.map((i) =>
         this.env.DB.prepare(
-          "INSERT INTO rezultati (igra_id, igrac_id, poeni, tacnih, kraj, platforma, build) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ).bind(igraId, i.id, i.poeni, i.tacnih, kraj, i.platforma ?? null, i.build ?? null),
+          "INSERT INTO rezultati (igra_id, igrac_id, poeni, tacnih, kraj, platforma, build, odgovori) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        ).bind(igraId, i.id, i.poeni, i.tacnih, kraj, i.platforma ?? null, i.build ?? null, odgovoriZaIstoriju(s, i.id)),
       ),
       ...igraju.flatMap((i) =>
         Object.entries(i.poOblasti ?? {}).map(([oblast, [t, u]]) =>

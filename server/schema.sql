@@ -38,7 +38,13 @@ CREATE TABLE IF NOT EXISTS igre (
   soba TEXT NOT NULL,
   pocetak INTEGER NOT NULL,
   kraj INTEGER NOT NULL,
-  broj_pitanja INTEGER NOT NULL
+  broj_pitanja INTEGER NOT NULL,
+  -- Istorija partija (2026-12-02): soba | brza | izazov | sam | duel; pitanja = JSON [[id, "red"], ...]
+  -- (red: za svako mesto u izmešanim opcijama originalni broj iz banke, 0 = tačan); podaci = JSON
+  -- (vreme, dan izazova, nadimci u brzoj igri, senka). Na postojećoj bazi kolone dodaje server.yml.
+  vrsta TEXT,
+  pitanja TEXT,
+  podaci TEXT
 );
 
 CREATE TABLE IF NOT EXISTS rezultati (
@@ -51,6 +57,8 @@ CREATE TABLE IF NOT EXISTS rezultati (
   -- korak "Nove kolone" u .github/workflows/server.yml.
   platforma TEXT,
   build INTEGER,
+  -- Izbor po pitanju (cifra 0-3 = mesto u izmešanim opcijama, "-" = bez odgovora), za istoriju partija.
+  odgovori TEXT,
   PRIMARY KEY (igra_id, igrac_id)
 );
 CREATE INDEX IF NOT EXISTS rezultati_kraj ON rezultati(kraj);

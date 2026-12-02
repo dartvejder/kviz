@@ -6,6 +6,7 @@ import 'api.dart';
 import 'azuriranje.dart';
 import 'ekrani/dueli.dart';
 import 'ekrani/igra.dart';
+import 'ekrani/istorija.dart';
 import 'ekrani/podesavanja.dart';
 import 'ekrani/pozvan.dart';
 import 'ekrani/poruke.dart';
@@ -1075,7 +1076,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
               ),
             ),
           ),
-          // Donji red: dva okrugla dugmeta, uvek vidljiva.
+          // Donji red: tri okrugla dugmeta, uvek vidljiva.
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
             child: ConstrainedBox(
@@ -1088,6 +1089,12 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                     ikona: const Icon(Icons.login),
                     tekst: 'Uđi kodom',
                     onTap: _radim ? null : _udjiKodom,
+                  ),
+                  KrugDugme(
+                    key: const Key('istorija'),
+                    ikona: const Icon(Icons.history),
+                    tekst: 'Istorija',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const IstorijaEkran())),
                   ),
                   KrugDugme(
                     key: const Key('top-lista'),

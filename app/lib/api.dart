@@ -361,6 +361,19 @@ class Api {
     return r['poslato'] as int? ?? 0;
   }
 
+  /// Istorija partija: "partije" (id, vrsta, kraj, poeni, tacnih, pitanja, detalji, mesto, svih,
+  /// protivnici), "jos" (ima još starijih) i "zbir" (samo prva strana bez filtera).
+  Future<Map<String, dynamic>> istorija({int? pre, String? vrsta}) async => _json(
+    await http.get(
+      Uri.parse('$server/api/istorija').replace(queryParameters: {if (pre != null) 'pre': '$pre', 'vrsta': ?vrsta}),
+      headers: _zaglavlja,
+    ),
+  );
+
+  /// Jedna partija iz istorije: poredak ("igraci") i "pitanja" kao pregled posle partije (null za stare).
+  Future<Map<String, dynamic>> partija(String id) async =>
+      _json(await http.get(Uri.parse('$server/api/istorija/$id'), headers: _zaglavlja));
+
   /// Dueli: "cekaju" (izazovi za mene: snimak, vreme, ime, avatar, pitanja) i "moji" (snimak, vreme,
   /// poeni, igraci: ime, avatar, poeni ili null dok ne odigra).
   Future<Map<String, dynamic>> dueli() async =>
@@ -403,11 +416,7 @@ class Api {
   /// Označava pročitanim jedno obaveštenje ([tag]) ili sva (bez taga).
   Future<void> procitano([String? tag]) async {
     _json(
-      await http.post(
-        Uri.parse('$server/api/poruke/procitano'),
-        headers: _zaglavlja,
-        body: jsonEncode({'tag': ?tag}),
-      ),
+      await http.post(Uri.parse('$server/api/poruke/procitano'), headers: _zaglavlja, body: jsonEncode({'tag': ?tag})),
     );
   }
 
@@ -488,11 +497,7 @@ class Api {
   /// null ako još nema snimljenih partija.
   /// [duel]: tačno taj snimak (link "Pobedi moj rezultat"); bez njega nasumična senka.
   Future<(String, Map<String, dynamic>)?> senka({int? duel}) async {
-    final r = await http.post(
-      Uri.parse('$server/api/senka'),
-      headers: _zaglavlja,
-      body: jsonEncode({'id': ?duel}),
-    );
+    final r = await http.post(Uri.parse('$server/api/senka'), headers: _zaglavlja, body: jsonEncode({'id': ?duel}));
     if (r.statusCode == 404 && duel == null) return null;
     final m = _json(r);
     return (m['kod'] as String, (m['senka'] as Map).cast<String, dynamic>());
