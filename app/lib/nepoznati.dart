@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'tema.dart';
+import 'zvuk.dart';
 
 /// Brza igra sa nepoznatima i "Dostupan za brzu igru" (prekidač ispod dugmeta Brza igra; podrazumevano
 /// isključeno dok igrač prvi put ne pristane). Igrač ulazi u red, a server spoji 2 do 6 igrača u novu
@@ -469,9 +470,23 @@ class TrazenjeDijalog extends StatefulWidget {
 class _TrazenjeDijalogState extends State<TrazenjeDijalog> with TickerProviderStateMixin {
   late final _radar = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600))..repeat();
   late final _vreme = AnimationController(vsync: this, duration: widget.trajanje)..forward();
+  double _prosliKrug = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Sonar „ping” na početku i svaki put kad linija radara završi krug.
+    Zvuk.i.sonar();
+    _radar.addListener(() {
+      if (_radar.value < _prosliKrug) Zvuk.i.sonar();
+      _prosliKrug = _radar.value;
+    });
+  }
 
   @override
   void dispose() {
+    // Dijalog se zatvara kad je protivnik nađen, na Odustani ili "Ne čekaj": ping odmah staje.
+    Zvuk.i.utisaj('sonar');
     _radar.dispose();
     _vreme.dispose();
     super.dispose();

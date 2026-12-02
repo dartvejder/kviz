@@ -39,6 +39,14 @@ class Zvuk {
     }
   }
 
+  /// Zaustavlja zvuk koji još traje (npr. sonar kad se zatvori traženje).
+  void utisaj(String ime) {
+    _plejeri[ime]?.stop().ignore();
+  }
+
+  /// Sonar „ping” dok se traže protivnici u brzoj igri; jedan po krugu radara.
+  void sonar() => _pusti('sonar');
+
   void tacno() {
     _pusti('tacno');
     if (vibracija) HapticFeedback.lightImpact();

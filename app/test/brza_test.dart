@@ -5,10 +5,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kviz/api.dart';
 import 'package:kviz/nepoznati.dart';
+import 'package:kviz/zvuk.dart';
 
 void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
-  setUp(() => Api.i.nalog = Nalog(id: 'a', token: 't', ime: 'A', avatar: '🦊'));
+  setUp(() {
+    Api.i.nalog = Nalog(id: 'a', token: 't', ime: 'A', avatar: '🦊');
+    Zvuk.i.zvuk = false; // bez audio plugina u testovima
+  });
 
   // Server drži igrača u redu (niko ne stiže), pa vraća prazan kod.
   final server = MockClient((r) async {
