@@ -325,6 +325,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     final kod = p['kod'] as String;
     setState(() => _pozivi = _pozivi.where((x) => x['kod'] != kod).toList());
     Api.i.skloniPoziv(kod).ignore();
+    if (!await _sobaPostoji(kod)) return;
     await _uSobu(kod);
   }
 
@@ -859,7 +860,23 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     // 8 znakova: lični kod prijatelja ("Dodaj me u Kviz"), 6: kod sobe.
     if (k.length == 8) return _otvoriPozivnicu(Pozivnica.licni(k));
     if (k.length != 6) return;
+    // Pogrešan ili istekao kod: poruka odmah, umesto praznog ekrana sobe.
+    if (!await _sobaPostoji(k)) return;
     await _uSobu(k);
+  }
+
+  /// Pre ulaska po kodu ili pozivu: da li soba još postoji (bez interneta se pokušava svejedno).
+  Future<bool> _sobaPostoji(String kod) async {
+    try {
+      final p = await Api.i.pregledSobe(kod).timeout(const Duration(seconds: 6));
+      if (p != null) return true;
+    } catch (_) {
+      return true;
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Soba $kod ne postoji ili je istekla.')));
+    }
+    return false;
   }
 
   /// Gornja traka sa ikonama; sadržaj se pomera ispod nje, a ne preko nje.

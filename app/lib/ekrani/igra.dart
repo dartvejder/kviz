@@ -130,8 +130,8 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
         Zvuk.i.pola();
         setState(() => _sakriveno[m['pitanje'] as int] = (m['sakrij'] as List).cast<int>());
       } else if (m['t'] == 'zatvoreno') {
-        if (m['kod'] == 4001) MojeSobe.zaboravi(widget.kod);
-        setState(() => _greska = m['kod'] == 4001 ? 'Soba je istekla.' : 'Ušao si u ovu sobu sa drugog uređaja.');
+        if (m['kod'] == 4001 || m['kod'] == 4004) MojeSobe.zaboravi(widget.kod);
+        setState(() => _greska = porukaZatvaranja(m['kod'] as int?, m['razlog'] as String?));
       } else {
         _zvukZa(m);
         setState(() {
@@ -2808,4 +2808,15 @@ class OpisOtkrivanja extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tekst kad server zatvori vezu sa sobom (kod zatvaranja WebSocket-a i razlog koji šalje server).
+String porukaZatvaranja(int? kod, String? razlog) {
+  if (razlog != null && razlog.trim().isNotEmpty && (kod == 4003 || kod == 4004)) return razlog;
+  return switch (kod) {
+    4001 => 'Soba je istekla.',
+    4004 => 'Soba ne postoji ili je istekla.',
+    4003 => 'Ne možeš u ovu sobu.',
+    _ => 'Ušao si u ovu sobu sa drugog uređaja.',
+  };
 }
