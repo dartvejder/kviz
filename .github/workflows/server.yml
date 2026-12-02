@@ -71,11 +71,13 @@ jobs:
       - name: Nove kolone (dodaju se samo ako ih još nema)
         if: steps.tok.outputs.present == 'true'
         run: |
-          kolone=$(npx wrangler d1 execute kviz --remote --json --command "PRAGMA table_info(rezultati)")
-          for k in "platforma TEXT" "build INTEGER"; do
+          for t in "rezultati:platforma TEXT" "rezultati:build INTEGER" "rezultati:odgovori TEXT" "igre:vrsta TEXT" "igre:pitanja TEXT" "igre:podaci TEXT"; do
+            tabela=${t%%:*}
+            k=${t#*:}
             ime=${k%% *}
+            kolone=$(npx wrangler d1 execute kviz --remote --json --command "PRAGMA table_info($tabela)")
             if ! echo "$kolone" | grep -q "\"name\": *\"$ime\""; then
-              npx wrangler d1 execute kviz --remote --command "ALTER TABLE rezultati ADD COLUMN $k"
+              npx wrangler d1 execute kviz --remote --command "ALTER TABLE $tabela ADD COLUMN $k"
             fi
           done
       - name: Postavi Worker
