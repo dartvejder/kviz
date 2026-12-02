@@ -8,7 +8,7 @@ import { spisakTema, tema } from "./teme";
 import { banka } from "./pitanja";
 import { NAJVISE_PORUKA, SQL_NEPROCITANO, ZIVOT_PORUKE, zaAplikaciju, type RedPoruke } from "./poruke";
 import { ispravanPushToken, jutarnjiPush, PLATFORME, pushIgracima, satUBeogradu, type PushEnv } from "./push";
-import { mojePrijave, type RedPrijave } from "./prijave";
+import { moderatorKljucOk, mojePrijave, type RedPrijave } from "./prijave";
 import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, noviLicniKod, par } from "./krug";
 import { nadimak, validanNadimak } from "./nadimci";
 
@@ -29,6 +29,8 @@ export interface Env extends PrijavaEnv, PushEnv {
   JAVNO?: string;
   /** Id-jevi igrača koji ujutru dobijaju izveštaj o prijavama (zarezom). */
   ADMIN_IDS?: string;
+  /** Tajna za Claude-ovu dnevnu moderaciju (zaglavlje X-Moderator-Kljuc na /api/admin/prijave*). */
+  MODERATOR_KLJUC?: string;
 }
 
 /** Jutarnji push adminu: koliko je novih prijava igrača i primedbi na pitanja za 24 h (samo ako ih ima). */
@@ -54,6 +56,15 @@ async function izvestajAdminu(env: Env, sad = Date.now()) {
     podaci: { tip: "admin" },
     tag: "admin",
   });
+}
+
+/** Admin rute: nalog iz ADMIN_IDS ili ključ moderatora (Claude-ova dnevna provera). null = sme. */
+async function adminPristup(req: Request, env: Env): Promise<Response | null> {
+  if (moderatorKljucOk(req.headers.get("x-moderator-kljuc"), env.MODERATOR_KLJUC)) return null;
+  const ja = await prijavljen(req, env);
+  if (!ja) return greska("Nisi prijavljen.", 401);
+  if (!admini(env).includes(ja.id)) return greska("Nemaš pristup.", 403);
+  return null;
 }
 
 const admini = (env: Env) => (env.ADMIN_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -1185,9 +1196,8 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
 
   // Admin: sve prijave (pitanja i igrača) sa odlukama; samo nalozi iz ADMIN_IDS.
   if (put === "/api/admin/prijave" && req.method === "GET") {
-    const ja = await prijavljen(req, env);
-    if (!ja) return greska("Nisi prijavljen.", 401);
-    if (!admini(env).includes(ja.id)) return greska("Nemaš pristup.", 403);
+    const zabrana = await adminPristup(req, env);
+    if (zabrana) return zabrana;
     const [pitanja, igraci] = await env.DB.batch([
       env.DB.prepare(
         `SELECT p.pitanje_id, p.igrac_id AS prijavio, k.ime AS prijavio_ime, k.avatar AS prijavio_avatar,
@@ -1250,9 +1260,8 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
   // Admin: odluka o prijavi (prihvaćena/odbijena + komentar), uz opcionu meru za igrača
   // (sakrij ime, zabrani nalog). Onaj ko je prijavio dobija push i vidi odgovor u "Moje prijave".
   if (put === "/api/admin/prijave/odluka" && req.method === "POST") {
-    const ja = await prijavljen(req, env);
-    if (!ja) return greska("Nisi prijavljen.", 401);
-    if (!admini(env).includes(ja.id)) return greska("Nemaš pristup.", 403);
+    const zabrana = await adminPristup(req, env);
+    if (zabrana) return zabrana;
     const telo = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const vrsta = telo.vrsta === "pitanje" || telo.vrsta === "igrac" ? telo.vrsta : null;
     const cilj = typeof telo.cilj === "string" && telo.cilj.length <= 64 ? telo.cilj : "";
