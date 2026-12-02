@@ -4699,7 +4699,7 @@ const BANK = [
 ["Razno", "Zašto se sat na Petrovaradinu zove „pijani”?", "Velika kazaljka pokazuje sate, a mala minute", "Stalno kasni", "Kuca nasumično", "Nema brojeva"],
 ["Razno", "U kom gradu se nalazi Gradska kuća u secesijskom stilu i Palić u blizini?", "Subotica", "Sombor", "Kikinda", "Zrenjanin"],
 ["Razno", "Koji grad u Srbiji se zove „zeleni grad” zbog drveća?", "Sombor", "Subotica", "Kikinda", "Vršac"],
-["Razno", "Po kom vinu je poznat Vršac?", "Belo vino i berbe grožđa", "Šljivovica", "Pivo", "Kafa"],
+["Razno", "Po kom piću je poznat Vršac?", "Belo vino", "Šljivovica", "Pivo", "Kafa"],
 ["Razno", "Koji grad je poznat po „Dužijanci”, prazniku žetve?", "Subotica", "Sombor", "Novi Sad", "Kikinda"],
 ["Razno", "Koji grad je poznat po mamutu Kiki?", "Kikinda", "Zrenjanin", "Pančevo", "Sombor"],
 ["Razno", "Koji grad je poznat po Danima piva?", "Zrenjanin", "Pančevo", "Kikinda", "Apatin"],
