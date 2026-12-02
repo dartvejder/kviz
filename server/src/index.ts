@@ -29,6 +29,8 @@ export interface Env extends PrijavaEnv, PushEnv {
   JAVNO?: string;
   /** Id-jevi igrača koji ujutru dobijaju izveštaj o prijavama (zarezom). */
   ADMIN_IDS?: string;
+  /** Nalozi koji dobijaju push kad neko iz njihovog kruga uđe u Kviz (za sada samo admin). */
+  JAVI_ULAZAK?: string;
   /** Tajna za Claude-ovu dnevnu moderaciju (zaglavlje X-Moderator-Kljuc na /api/admin/prijave*). */
   MODERATOR_KLJUC?: string;
 }
