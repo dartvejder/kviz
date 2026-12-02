@@ -11,9 +11,13 @@
 import { DurableObject } from "cloudflare:workers";
 import { noviKod } from "./igra";
 import type { Env } from "./index";
+import { KRUG } from "./krug";
 import {
   ishodPoziva,
   jedinstveni,
+  komeJavitiUlazak,
+  listaIdova,
+  pushUlaska,
   naCekanje,
   porukaTrazi,
   slobodanZaBrzu,
@@ -126,11 +130,13 @@ export class Red extends DurableObject<Env> {
     const [klijent, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, [p.id]);
     server.serializeAttachment(p);
-    const ids = new Set(this.veze().map((v) => v.p.id));
+    const ids = new Set(this.veze(server).map((v) => v.p.id));
+    const vecTu = ids.has(p.id);
     ids.add(p.id);
     Red.posalji(server, { t: "broj", n: ids.size - 1 });
     if (slobodanZaBrzu(p)) this.posaljiTrazenja(server, p);
     this.javiBroj();
+    if (!vecTu) this.ctx.waitUntil(this.javiUlazak(p).catch((e) => console.log("Ulazak:", e)));
     return new Response(null, { status: 101, webSocket: klijent });
   }
 
@@ -236,6 +242,36 @@ export class Red extends DurableObject<Env> {
   async webSocketError(ws: WebSocket) {
     this.izgubljeniPozivi(ws);
     this.javiBroj(ws);
+  }
+
+  /** Krug prijatelja onih koji prate ulaske (JAVI_ULAZAK), čuva se 10 minuta. */
+  private krugovi = new Map<string, { do: number; ids: Set<string> }>();
+
+  private async krugOd(ko: string): Promise<Set<string>> {
+    const k = this.krugovi.get(ko);
+    if (k && k.do > Date.now()) return k.ids;
+    const r = await this.env.DB.prepare(KRUG).bind(ko).all<{ id: string }>();
+    const ids = new Set(r.results.map((x) => x.id));
+    this.krugovi.set(ko, { do: Date.now() + 10 * 60_000, ids });
+    return ids;
+  }
+
+  /**
+   * Prijatelj je upravo otvorio aplikaciju (prva veza prisustva): push onima iz JAVI_ULAZAK
+   * kojima je u krugu, najviše jednom u 3 sata po prijatelju (vreme se čuva u skladištu objekta).
+   */
+  private async javiUlazak(p: Prisutan) {
+    const prate = listaIdova(this.env.JAVI_ULAZAK).filter((ko) => ko !== p.id);
+    if (!prate.length) return;
+    const krugovi = new Map<string, Set<string>>();
+    for (const ko of prate) krugovi.set(ko, await this.krugOd(ko));
+    const kljuc = (ko: string) => `ulazak:${ko}:${p.id}`;
+    const poslednje = await this.ctx.storage.get<number>(prate.map(kljuc));
+    const sad = Date.now();
+    const kome = komeJavitiUlazak(p.id, prate, (ko) => !!krugovi.get(ko)?.has(p.id), (ko) => poslednje.get(kljuc(ko)), sad);
+    if (!kome.length) return;
+    await this.ctx.storage.put(Object.fromEntries(kome.map((ko) => [kljuc(ko), sad])));
+    await pushIgracima(this.env, kome, "pozivi", pushUlaska(p));
   }
 
   /** Ko je trenutno u Kvizu (za /api/prisutni; Worker odlučuje šta ko sme da vidi). */

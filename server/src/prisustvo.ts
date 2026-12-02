@@ -108,3 +108,31 @@ export function podeliPrisutne(drugi: Prisutan[], krug: Set<string>, blok: Set<s
 export function porukaTrazi(t: Trazi, sad: number) {
   return { t: "trazi", k: t.k, avatar: t.avatar, nadimak: t.nadimak, za: Math.max(0, t.do - sad) };
 }
+
+/** Koliko se najmanje čeka između dva obaveštenja "X je ušao u Kviz" za istog prijatelja. */
+export const RAZMAK_ULASKA = 3 * 60 * 60 * 1000;
+
+/**
+ * Kome treba javiti da je [id] upravo ušao u Kviz: onima sa liste [prate] (podešavanje JAVI_ULAZAK)
+ * kojima je u krugu prijatelja, osim njemu samom, i ako im za njega nije javljeno u poslednja 3 sata.
+ */
+export function komeJavitiUlazak(
+  id: string,
+  prate: string[],
+  uKrugu: (ko: string) => boolean,
+  poslednje: (ko: string) => number | undefined,
+  sad: number,
+): string[] {
+  return prate.filter((ko) => ko !== id && uKrugu(ko) && sad - (poslednje(ko) ?? 0) >= RAZMAK_ULASKA);
+}
+
+/** Push "prijatelj je ušao u Kviz"; dodir otvara ekran Prijatelji (odakle se zove u igru). */
+export const pushUlaska = (p: Pick<Prisutan, "id" | "ime" | "avatar">) => ({
+  naslov: `${p.avatar} ${p.ime} je u Kvizu`,
+  tekst: "Sad je u aplikaciji. Dodirni i pozovi na partiju.",
+  podaci: { tip: "prijatelj" },
+  tag: `usao-${p.id}`,
+});
+
+/** Lista naloga iz podešavanja (id-jevi razdvojeni zarezom). */
+export const listaIdova = (x: string | undefined) => (x ?? "").split(",").map((s) => s.trim()).filter(Boolean);
