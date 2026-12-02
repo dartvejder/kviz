@@ -5646,7 +5646,7 @@ const BANK = [
 ["Priroda", "Čime se hrani koala?", "Lišćem eukaliptusa", "Bambusom", "Insektima", "Ribom"],
 ["Priroda", "Čime se pretežno hrani velika panda?", "Bambusom", "Eukaliptusom", "Ribom", "Medom"],
 ["Priroda", "Iz koje zemlje potiče velika panda?", "Kine", "Japana", "Indije", "Tajlanda"],
-["Priroda", "Koja životinja je sisar koji leže jaja, sa pačjim kljunom?", "Čudnovati kljunar", "Ehidna", "Vidra", "Dabar"],
+["Priroda", "Koja životinja je sisar koji leže jaja, sa pačjim kljunom?", "Kljunar", "Ehidna", "Vidra", "Dabar"],
 ["Priroda", "Kako se slepi miševi orijentišu u mraku?", "Eholokacijom", "Mirisom", "Toplotom", "Magnetnim poljem"],
 ["Priroda", "Koja životinja menja boju kože da bi se prikrila?", "Kameleon", "Gekon", "Iguana", "Daždevnjak"],
 ["Priroda", "S kojom životinjom je čovek najbliže srodan?", "Šimpanzom", "Gorilom", "Orangutanom", "Gibonom"],

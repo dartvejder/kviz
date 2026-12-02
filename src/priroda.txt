@@ -47,7 +47,7 @@ Koja životinja je torbar sa Tasmanije poznat po glasnom vrisku?|Tasmanijski đa
 Čime se hrani koala?|Lišćem eukaliptusa|Bambusom|Insektima|Ribom
 Čime se pretežno hrani velika panda?|Bambusom|Eukaliptusom|Ribom|Medom
 Iz koje zemlje potiče velika panda?|Kine|Japana|Indije|Tajlanda
-Koja životinja je sisar koji leže jaja, sa pačjim kljunom?|Čudnovati kljunar|Ehidna|Vidra|Dabar
+Koja životinja je sisar koji leže jaja, sa pačjim kljunom?|Kljunar|Ehidna|Vidra|Dabar
 Koji sisar može da leti?|Slepi miš|Leteća veverica|Kolibri|Leteća riba
 Kako se slepi miševi orijentišu u mraku?|Eholokacijom|Mirisom|Toplotom|Magnetnim poljem
 Koja životinja menja boju kože da bi se prikrila?|Kameleon|Gekon|Iguana|Daždevnjak
