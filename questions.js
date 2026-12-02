@@ -1399,7 +1399,7 @@ const BANK = [
 ["Muzika", "Koji srpski džez pijanista živi u Parizu i poznat je kao Bojan Z?", "Bojan Zulfikarpašić", "Vasil Hadžimanov", "Lazar Tošić", "Duško Gojković"],
 ["Muzika", "Koji instrument svira Vasil Hadžimanov?", "Klavir i klavijature", "Trubu", "Saksofon", "Bas-gitaru"],
 ["Muzika", "Kako se zove pravim imenom reper Marčelo?", "Marko Šelić", "Ognjen Golubović", "Milan Mladenović", "Nikola Vranjković"],
-["Muzika", "Koja grupa je snimila „Lutka sa naslovne strane”?", "Parni valjak", "Riblja čorba", "Bijelo dugme", "Prljavo kazalište"],
+["Muzika", "Koja grupa je snimila „Lutka sa naslovne strane”?", "Riblja čorba", "Parni valjak", "Bijelo dugme", "Prljavo kazalište"],
 ["Muzika", "Iz kog grada je grupa Parni valjak?", "Zagreb", "Beograd", "Sarajevo", "Rijeka"],
 ["Muzika", "Koja grupa je snimila „Mi plešemo”?", "Prljavo kazalište", "Parni valjak", "Azra", "Haustor"],
 ["Muzika", "Ko je bio frontmen grupe Azra?", "Džoni Štulić", "Darko Rundek", "Jasenko Houra", "Davorin Bogović"],
