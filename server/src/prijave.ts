@@ -55,3 +55,14 @@ export function mojePrijave(redovi: RedPrijave[]): MojaPrijava[] {
     })
     .sort((a, b) => (b.odluka_vreme ?? b.vreme) - (a.odluka_vreme ?? a.vreme));
 }
+
+/**
+ * Ključ za Claude-ovu dnevnu moderaciju: zaglavlje `X-Moderator-Kljuc` mora da se poklopi sa tajnom
+ * `MODERATOR_KLJUC` u Cloudflare-u (najmanje 32 znaka). Bez tajne ključ je isključen.
+ */
+export function moderatorKljucOk(zaglavlje: string | null, tajna: string | undefined): boolean {
+  if (!tajna || tajna.length < 32 || !zaglavlje || zaglavlje.length !== tajna.length) return false;
+  let razlika = 0;
+  for (let i = 0; i < tajna.length; i++) razlika |= tajna.charCodeAt(i) ^ zaglavlje.charCodeAt(i);
+  return razlika === 0;
+}

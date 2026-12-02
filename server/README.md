@@ -20,6 +20,8 @@ Object (`Soba`) po sobi, D1 baza `kviz`.
 - `GET /api/prijave/moje` – „Moje prijave” u Podešavanjima: prijavljena pitanja i igrači, stanje i komentar.
 - `GET /api/admin/prijave`, `POST /api/admin/prijave/odluka {vrsta, cilj, prijavio, stanje: prihvacena|odbijena,
   komentar, mera?: sakrij_ime|zabrani}` – samo nalozi iz `ADMIN_IDS` (u aplikaciji: Podešavanja → Prijave igrača).
+  Umesto naloga radi i zaglavlje `X-Moderator-Kljuc` jednako Cloudflare tajni `MODERATOR_KLJUC` (≥ 32 znaka):
+  tako Claude-ov dnevni zadatak čita i rešava prijave (ključ ubacuje mreža okruženja, nije u kodu).
   Odluka šalje push onome ko je prijavio; nova prijava šalje push adminu odmah.
   Odluka se može upisati i ručno u `odluke_prijava` (bez push-a), npr.
   `INSERT OR REPLACE INTO odluke_prijava (vrsta, cilj, prijavio, stanje, komentar, tekst, vreme)
