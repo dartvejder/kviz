@@ -102,7 +102,9 @@ export class Soba extends DurableObject<Env> {
       const predaja = await this.rokPredaje(s);
       if (predaja) rokovi.push(predaja);
     }
-    await this.ctx.storage.setAlarm(Math.min(...rokovi));
+    // Nikad alarm u prošlosti: rok koji alarm ne obradi bi ga palio u krug
+    // (2026-12-02: dve pauzirane partije stare 24h potrošile su dnevni limit Durable Objects).
+    await this.ctx.storage.setAlarm(Math.max(Math.min(...rokovi), Date.now() + 1000));
   }
 
   /** Kad senka odgovara na trenutno pitanje (epoch ms), ako još nije. */
@@ -521,7 +523,8 @@ export class Soba extends DurableObject<Env> {
     const s = await this.ucitaj();
     if (!s) return;
     const sad = Date.now();
-    if (sad >= s.napravljena + ZIVOT_SOBE && (s.faza === "cekaonica" || s.faza === "kraj")) {
+    // Soba stara 24h se briše u svakoj fazi (i pauzirana partija koju niko nije nastavio).
+    if (sad >= s.napravljena + ZIVOT_SOBE) {
       for (const ws of this.ctx.getWebSockets()) ws.close(4001, "soba je istekla");
       await this.ctx.storage.deleteAll();
       this.stanje = null;
