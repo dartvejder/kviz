@@ -13,6 +13,7 @@ import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, noviLicniKod, par } from "./krug";
 import { nadimak, validanNadimak } from "./nadimci";
 
 export { Soba } from "./soba";
+import { odbijVezu } from "./soba";
 export { Red } from "./red";
 import { podeliPrisutne, type Ishod, type Prisutan } from "./prisustvo";
 import { pushPoziva } from "./red";
@@ -1099,10 +1100,34 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
        WHERE p.kome = ? AND p.vreme > ? ORDER BY p.vreme DESC LIMIT 20`,
     )
       .bind(ja.id, Date.now() - ZIVOT_SOBE)
-      .all();
+      .all<{ kod: string }>();
+    // Samo pozivi u sobe koje još čekaju igrače; ostali (partija počela, završena, soba istekla)
+    // se brišu, da baner na početnom ekranu ne vodi u tuđu partiju ili u sobu koje nema.
+    const stanja = await Promise.all(
+      r.results.map(async (p) => {
+        try {
+          const o = await env.SOBA.get(env.SOBA.idFromName(p.kod)).fetch(`https://soba/pregled?id=${encodeURIComponent(ja.id)}`);
+          if (o.status === 404) return false;
+          if (!o.ok) return true;
+          const x = (await o.json()) as { faza: string; ja: boolean };
+          return x.faza === "cekaonica" && !x.ja;
+        } catch {
+          return true;
+        }
+      }),
+    );
+    const zastareli = r.results.filter((_, i) => !stanja[i]).map((p) => p.kod);
+    if (zastareli.length) {
+      ctx.waitUntil(
+        env.DB.prepare(`DELETE FROM pozivi WHERE kome = ? AND kod IN (${zastareli.map(() => "?").join(",")})`)
+          .bind(ja.id, ...zastareli)
+          .run()
+          .then(() => undefined),
+      );
+    }
     // Broj nepročitanih obaveštenja za zvonce (isti poziv koji početni ekran već šalje na 3 min).
     const n = await env.DB.prepare(SQL_NEPROCITANO).bind(ja.id, Date.now() - ZIVOT_PORUKE).first<{ n: number }>();
-    return json({ lista: r.results, poruke: n?.n ?? 0 });
+    return json({ lista: r.results.filter((_, i) => stanja[i]), poruke: n?.n ?? 0 });
   }
 
   const poziv = put.match(/^\/api\/pozivi\/([A-Za-z0-9]{6})$/);
@@ -1477,12 +1502,14 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
   }
 
   // WebSocket: /ws/KOD?id=...&token=...
-  const ws = put.match(/^\/ws\/([A-Z0-9]{6})$/);
+  const ws = put.match(/^\/ws\/([A-Za-z0-9]{6})$/);
   if (ws) {
-    const kod = ws[1];
-    if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
+    const kod = ws[1].toUpperCase();
+    // Aplikacija na grešku bez veze pokušava ponovo zauvek: veza se zato zatvara sa razlogom.
+    const odbij = req.headers.get("Upgrade") === "websocket";
+    if (!KOD_REGEX.test(kod)) return odbij ? odbijVezu(4004, "Soba ne postoji ili je istekla.") : greska("Pogrešan kod.", 400);
     const ja = await prijavljen(req, env);
-    if (!ja) return greska("Nisi prijavljen.", 401);
+    if (!ja) return odbij ? odbijVezu(4003, "Nisi prijavljen.") : greska("Nisi prijavljen.", 401);
     const zaglavlja = new Headers(req.headers);
     zaglavlja.set("X-Igrac-Id", ja.id);
     zaglavlja.set("X-Igrac-Ime", encodeURIComponent(ja.ime));
@@ -1523,6 +1550,8 @@ export default {
         await env.DB.prepare("DELETE FROM senke WHERE kraj < ?").bind(Date.now() - ZIVOT_SENKE).run();
         await env.DB.prepare("DELETE FROM dueli WHERE snimak NOT IN (SELECT id FROM senke)").run();
         await env.DB.prepare("DELETE FROM odlozeni WHERE vreme < ?").bind(Date.now() - ODLOZENI_ROK).run();
+        // Pozivi u sobe starije od 24 sata (soba je tada već obrisana).
+        await env.DB.prepare("DELETE FROM pozivi WHERE vreme < ?").bind(Date.now() - ZIVOT_SOBE).run();
       })(),
     );
   },

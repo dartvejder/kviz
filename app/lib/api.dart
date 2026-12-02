@@ -618,8 +618,10 @@ class Soba {
     if (_zatvoreno) return;
     povezan.value = false;
     final kod = k.closeCode;
-    if (kod == 4000 || kod == 4001) {
-      _stanja.add({'t': 'zatvoreno', 'kod': kod});
+    // 4000: ušao sa drugog uređaja, 4001: soba istekla, 4003: ne može u sobu (puna, blokiran...),
+    // 4004: soba ne postoji. Tada nema ponovnog povezivanja (ranije se vrtelo zauvek).
+    if (kod == 4000 || kod == 4001 || kod == 4003 || kod == 4004) {
+      _stanja.add({'t': 'zatvoreno', 'kod': kod, 'razlog': k.closeReason});
       return;
     }
     _pokusaj++;
