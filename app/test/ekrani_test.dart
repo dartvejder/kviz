@@ -56,8 +56,10 @@ void main() {
     expect(find.text('Pobedili su Plavi!'), findsOneWidget);
     expect(find.text('Nova značka!'), findsOneWidget);
     expect(find.text('4,5'), findsWidgets);
-    expect(find.text('Revanš'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Pregled pitanja'), 200);
+    // "Pregled pitanja" i "Početna" su uvek vidljivi ispod liste, bez skrolovanja.
+    expect(find.text('Pregled pitanja').hitTestable(), findsOneWidget);
+    expect(find.text('Početna').hitTestable(), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Revanš'), 200);
     await tester.tap(find.text('Pregled pitanja'));
     await tester.pumpAndSettle();
     expect(find.byType(PregledEkran), findsOneWidget);
