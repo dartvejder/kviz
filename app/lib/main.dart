@@ -652,8 +652,9 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
       return;
     }
     final pitanje = p.tip == 'soba' ? '${p.ime} je u tvojoj sobi ${p.kod}.' : '${p.ime} te zove u sobu ${p.kod}.';
-    // Tokom partije bez trake preko odgovora: poziv čeka u zvoncetu i na kraju partije.
-    if (TokomIgre.i.uPartiji) {
+    // Na ekranu igre (i u čekaonici, jer partija može da krene svakog trena) bez trake na dnu:
+    // ona je prekrivala odgovore. Poziv čeka u zvoncetu i na kraju partije.
+    if (TokomIgre.i.uPartiji || TokomIgre.i.uIgri) {
       TokomIgre.i.dodaj(Propusteno(tekst: pitanje.substring(0, pitanje.length - 1), kod: p.kod));
       return;
     }
@@ -661,6 +662,8 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           duration: const Duration(seconds: 8),
+          // Traka sa dugmetom bi inače ostala dok je igrač ne skloni (novije ponašanje Fluttera).
+          persist: false,
           content: Text(pitanje),
           action: SnackBarAction(
             label: 'Otvori',

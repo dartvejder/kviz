@@ -113,6 +113,7 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    TokomIgre.i.otvorenEkranIgre();
     // Da se posle "Nazad" vratim u sobu sa početnog ekrana.
     if (!widget.solo && !widget.izazov) MojeSobe.zapamti(widget.kod);
     _sub = _soba.stanja.listen((m) {
@@ -133,6 +134,10 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
         if (m['kod'] == 4001 || m['kod'] == 4004) MojeSobe.zaboravi(widget.kod);
         setState(() => _greska = porukaZatvaranja(m['kod'] as int?, m['razlog'] as String?));
       } else {
+        // Kad partija krene, nijedna traka sa dna ne sme da ostane preko odgovora.
+        if (m['faza'] == 'pitanje' && _s?['faza'] != 'pitanje' && _s?['faza'] != 'otkriveno') {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        }
         _zvukZa(m);
         setState(() {
           _s = m;
@@ -161,6 +166,7 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
     // Gotova partija ne ostaje u "Tvoje sobe" na početnom ekranu.
     if (_s?['faza'] == 'kraj') MojeSobe.zaboravi(widget.kod);
     TokomIgre.i.uPartiji = false;
+    TokomIgre.i.zatvorenEkranIgre();
     Prisustvo.i.uPartiji = false;
     WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
