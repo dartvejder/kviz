@@ -51,7 +51,12 @@ class _PorukeEkranState extends State<PorukeEkran> {
   Future<void> _osvezi() async {
     try {
       final l = await Api.i.poruke();
-      if (mounted) setState(() => (_lista, _greska) = (l, false));
+      if (mounted) {
+        setState(() {
+          _lista = l;
+          _greska = false;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _greska = true);
     }
