@@ -10,6 +10,7 @@ import {
   PODRAZUMEVANE_OPCIJE,
   REAKCIJE,
   pregledSobe,
+  novoStanjePoziva,
   dodajPozvane,
   noviSlot,
   type Pozvan,
@@ -273,8 +274,9 @@ export class Soba extends DurableObject<Env> {
       const { id, stanje } = (await req.json()) as { id: string; stanje: Pozvan["stanje"] };
       const vazi = s.faza === "cekaonica" && !s.igraci.some((i) => i.id === id);
       const p = s.pozvani?.find((x) => x.id === id);
-      if (vazi && p && p.stanje !== stanje) {
-        p.stanje = stanje;
+      const novo = p ? novoStanjePoziva(p.stanje, stanje) : null;
+      if (vazi && p && novo) {
+        p.stanje = novo;
         p.vreme = Date.now();
         await this.sacuvaj(s);
         this.posaljiSvima(s);

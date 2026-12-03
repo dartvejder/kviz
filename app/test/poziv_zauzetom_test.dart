@@ -78,7 +78,14 @@ void main() {
         home: Scaffold(
           body: Column(
             children: [
-              for (final (id, st) in const [('s', 'ceka'), ('j', 'stiglo'), ('i', 'push'), ('m', 'ne')])
+              for (final (id, st) in const [
+                ('s', 'ceka'),
+                ('j', 'stiglo'),
+                ('i', 'push'),
+                ('m', 'ne'),
+                ('a', 'igra'),
+                ('g', 'otisao'),
+              ])
                 RedPozvanog(p: {'id': id, 'ime': id, 'avatar': '🙂', 'stanje': st}),
             ],
           ),
@@ -86,7 +93,9 @@ void main() {
       ),
     );
     expect(find.text('u partiji · poziv stiže čim završi'), findsOneWidget);
-    expect(find.text('poziv je stigao'), findsOneWidget);
+    expect(find.text('u Kvizu · poziv je stigao'), findsOneWidget);
+    expect(find.text('u drugoj partiji · poziv je video'), findsOneWidget);
+    expect(find.text('izašao iz Kviza'), findsOneWidget);
     expect(find.text('nije u Kvizu · poslato obaveštenje'), findsOneWidget);
     expect(find.text('ne sada'), findsOneWidget);
   });

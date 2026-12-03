@@ -652,7 +652,9 @@ class RedPozvanog extends StatelessWidget {
       'ceka' => ('u partiji · poziv stiže čim završi', Icons.schedule, narandzasta),
       'push' => ('nije u Kvizu · poslato obaveštenje', Icons.notifications_none, t.tekst.withValues(alpha: .7)),
       'ne' => ('ne sada', Icons.close, t.netacno),
-      _ => ('poziv je stigao', Icons.mark_email_read_outlined, t.tacno),
+      'igra' => ('u drugoj partiji · poziv je video', Icons.sports_esports_outlined, narandzasta),
+      'otisao' => ('izašao iz Kviza', Icons.logout, t.tekst.withValues(alpha: .7)),
+      _ => ('u Kvizu · poziv je stigao', Icons.mark_email_read_outlined, t.tacno),
     };
     return Opacity(
       opacity: .8,

@@ -7,9 +7,10 @@
 // igrač (početni ekran, partija, drugo). Objekat šalje koliko je ljudi u Kvizu, onima na početnom
 // ekranu koji su "Dostupni za brzu igru" javlja kad neko traži partiju ({t:'trazi'}), a poziv
 // prijatelja u sobu dok je igrač usred partije čuva uz njegovu vezu i šalje kad partija završi
-// ({t:'poziv'}). Ni ovo ne piše u bazu.
+// ({t:'poziv'}). Ni ovo ne piše u bazu; pola sata posle poziva pamti (u svom skladištu, ne u D1)
+// u koje je sobe ko pozvan, da te sobe odmah vide kad otvori Kviz, uđe u partiju ili izađe.
 import { DurableObject } from "cloudflare:workers";
-import { noviKod } from "./igra";
+import { noviKod, type StanjePoziva } from "./igra";
 import type { Env } from "./index";
 import { KRUG } from "./krug";
 import {
@@ -47,6 +48,14 @@ const OTVORENA = 20_000;
 /** Koliko dugo se drugima prikazuje "X traži partiju" (koliko i traženje u aplikaciji). */
 export const TRAZI = 15_000;
 export const NAJVISE_NASUMICNA = 6;
+/** Koliko dugo se soba obaveštava gde je pozvani (otvorio Kviz, u partiji, izašao). */
+const PRATI_POZIV = 30 * 60_000;
+
+/** Poziv koji se prati: kad je poslat i šta soba poslednje zna o pozvanom. */
+interface Pracen {
+  vreme: number;
+  s: StanjePoziva;
+}
 
 interface Cekalac {
   id: string;
@@ -139,6 +148,7 @@ export class Red extends DurableObject<Env> {
     if (slobodanZaBrzu(p)) this.posaljiTrazenja(server, p);
     this.javiBroj();
     if (!vecTu) this.ctx.waitUntil(this.javiUlazak(p).catch((e) => console.log("Ulazak:", e)));
+    if (!p.stari) this.ctx.waitUntil(this.pratiPozvanog(p.id));
     return new Response(null, { status: 101, webSocket: klijent });
   }
 
@@ -153,6 +163,7 @@ export class Red extends DurableObject<Env> {
     const p = ws.deserializeAttachment() as Prisutan | null;
     if (!p) return;
     const bio = slobodanZaBrzu(p);
+    const uIgri = p.stanje === "igra";
     if (m.t === "dostupan") p.dostupan = m.da === true;
     else if (m.t === "stanje") p.stanje = stanjeIz(m.s);
     else return;
@@ -162,6 +173,37 @@ export class Red extends DurableObject<Env> {
     ws.serializeAttachment(p);
     if (!bio && slobodanZaBrzu(p)) this.posaljiTrazenja(ws, p);
     if (cekaju.length) await this.isporuci(ws, p.id, cekaju);
+    if (uIgri !== (p.stanje === "igra")) this.ctx.waitUntil(this.pratiPozvanog(p.id));
+  }
+
+  /**
+   * Pozvani je otvorio Kviz, ušao u partiju ili izašao: sobe u koje je pozvan (poslednjih pola sata)
+   * to odmah prikazuju u redu "Pozvani". Šalje se samo promena; soba koja više ne čeka se zaboravlja.
+   */
+  private async pratiPozvanog(id: string, bez?: WebSocket) {
+    try {
+      const pozivi = await this.ctx.storage.list<Pracen>({ prefix: `p:${id}:` });
+      if (!pozivi.size) return;
+      const njegove = this.veze(bez).filter((v) => v.p.id === id && !v.p.stari);
+      const sada: StanjePoziva = !njegove.length
+        ? "otisao"
+        : njegove.every((v) => v.p.stanje === "igra")
+          ? "igra"
+          : "stiglo";
+      const sad = Date.now();
+      for (const [kljuc, r] of pozivi) {
+        if (sad - r.vreme > PRATI_POZIV) {
+          await this.ctx.storage.delete(kljuc);
+          continue;
+        }
+        if (r.s === sada) continue;
+        const kod = kljuc.slice(kljuc.lastIndexOf(":") + 1);
+        if (await this.javiSobi(kod, id, sada)) await this.ctx.storage.put(kljuc, { ...r, s: sada });
+        else await this.ctx.storage.delete(kljuc);
+      }
+    } catch (e) {
+      console.log("Praćenje poziva:", e);
+    }
   }
 
   /** Šalje pozive koji su čekali, samo za sobe koje još čekaju igrače (soba to i zapisuje). */
@@ -173,7 +215,7 @@ export class Red extends DurableObject<Env> {
   }
 
   /** Javlja sobi šta je sa pozivom; vraća da li soba još čeka igrače. */
-  private async javiSobi(kod: string, id: string, stanje: Ishod | "ne"): Promise<boolean> {
+  private async javiSobi(kod: string, id: string, stanje: StanjePoziva): Promise<boolean> {
     try {
       const r = await this.env.SOBA.get(this.env.SOBA.idFromName(kod)).fetch("https://soba/poziv-stanje", {
         method: "POST",
@@ -212,6 +254,8 @@ export class Red extends DurableObject<Env> {
       const njegove = sve.filter((v) => v.p.id === id && !v.p.stari);
       const ishod = ishodPoziva(njegove.map((v) => v.p));
       ishodi[id] = ishod;
+      // Soba pola sata saznaje gde je pozvani (vidi pratiPozvanog).
+      this.ctx.storage.put(`p:${id}:${kod}`, { vreme: sad, s: ishod } satisfies Pracen).catch(() => {});
       for (const v of njegove) {
         if (ishod === "stiglo") {
           Red.posalji(v.ws, porukaPoziva(p, false));
@@ -222,6 +266,13 @@ export class Red extends DurableObject<Env> {
       }
     }
     return { ishodi, vec };
+  }
+
+  /** Poslednja veza igrača se zatvorila: sobe u koje je pozvan vide da je izašao iz Kviza. */
+  private izasao(ws: WebSocket) {
+    const p = ws.deserializeAttachment() as Prisutan | null;
+    if (!p || p.stari || this.veze(ws).some((v) => v.p.id === p.id)) return;
+    this.ctx.waitUntil(this.pratiPozvanog(p.id, ws));
   }
 
   /** Veza se zatvorila usred partije: pozivi koji su čekali idu kao push (ako nema druge veze). */
@@ -248,6 +299,7 @@ export class Red extends DurableObject<Env> {
 
   async webSocketClose(ws: WebSocket, kod: number) {
     this.izgubljeniPozivi(ws);
+    this.izasao(ws);
     try {
       ws.close(kod === 1005 || kod === 1006 ? 1000 : kod, "kraj");
     } catch {
@@ -258,6 +310,7 @@ export class Red extends DurableObject<Env> {
 
   async webSocketError(ws: WebSocket) {
     this.izgubljeniPozivi(ws);
+    this.izasao(ws);
     this.javiBroj(ws);
   }
 
