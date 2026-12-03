@@ -20,6 +20,14 @@ class TokomIgre {
   /// true dok se igra pitanje ili gleda otkriveni odgovor (ne u čekaonici i ne na kraju).
   bool uPartiji = false;
 
+  /// Koliko je ekrana igre otvoreno (brojač, jer "Igraj ponovo" otvori novi pre nego što se stari zatvori).
+  /// Dok je ekran igre otvoren (i u čekaonici i na kraju), pozivi ne idu u traku na dnu ekrana,
+  /// jer bi prekrili odgovore kad partija krene.
+  int _ekraniIgre = 0;
+  bool get uIgri => _ekraniIgre > 0;
+  void otvorenEkranIgre() => _ekraniIgre++;
+  void zatvorenEkranIgre() => _ekraniIgre = _ekraniIgre > 0 ? _ekraniIgre - 1 : 0;
+
   final lista = ValueNotifier<List<Propusteno>>(const []);
 
   void dodaj(Propusteno p) {
