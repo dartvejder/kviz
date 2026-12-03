@@ -17,6 +17,7 @@ import {
   jedinstveni,
   komeJavitiUlazak,
   listaIdova,
+  NedavniPozivi,
   pushUlaska,
   naCekanje,
   porukaTrazi,
@@ -57,6 +58,7 @@ export class Red extends DurableObject<Env> {
   private cekaju: Cekalac[] = [];
   private traze = new Map<string, Trazi & { tajmer: ReturnType<typeof setTimeout> }>();
   private brojTajmer: ReturnType<typeof setTimeout> | null = null;
+  private nedavni = new NedavniPozivi();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -187,11 +189,26 @@ export class Red extends DurableObject<Env> {
    * Poziv prijateljima u sobu: ko je u aplikaciji, a nije usred partije, dobija ga odmah; ko je
    * usred partije, dobija ga čim završi; ko nema otvorenu aplikaciju, dobija push (radi Worker).
    */
-  private pozovi(kod: string, od: { ime: string; avatar: string }, kome: string[]): Record<string, Ishod> {
+  private pozovi(
+    kod: string,
+    od: { id?: string; ime: string; avatar: string; medjusobno?: boolean },
+    kome: string[],
+  ): { ishodi: Record<string, Ishod>; vec: Record<string, string> } {
     const ishodi: Record<string, Ishod> = {};
+    const vec: Record<string, string> = {};
     const sve = this.veze();
-    const p: PozivNaCekanju = { kod, ime: od.ime, avatar: od.avatar, vreme: Date.now() };
+    const sad = Date.now();
+    const p: PozivNaCekanju = { kod, ime: od.ime, avatar: od.avatar, vreme: sad };
     for (const id of kome) {
+      if (od.id) {
+        // Pozvali su jedno drugo u isto vreme: važi raniji poziv, ovaj se ne šalje.
+        const njegova = od.medjusobno ? this.nedavni.obrnut(od.id, id, kod, sad) : null;
+        if (njegova) {
+          vec[id] = njegova;
+          continue;
+        }
+        this.nedavni.zapamti(od.id, id, kod, sad);
+      }
       const njegove = sve.filter((v) => v.p.id === id && !v.p.stari);
       const ishod = ishodPoziva(njegove.map((v) => v.p));
       ishodi[id] = ishod;
@@ -204,7 +221,7 @@ export class Red extends DurableObject<Env> {
         }
       }
     }
-    return ishodi;
+    return { ishodi, vec };
   }
 
   /** Veza se zatvorila usred partije: pozivi koji su čekali idu kao push (ako nema druge veze). */
@@ -320,8 +337,15 @@ export class Red extends DurableObject<Env> {
     }
     if (url.pathname === "/prisutni") return Response.json({ lista: this.prisutni() });
     if (url.pathname === "/pozovi" && req.method === "POST") {
-      const t = (await req.json()) as { kod: string; ime: string; avatar: string; kome: string[] };
-      return Response.json({ ishodi: this.pozovi(t.kod, t, t.kome) });
+      const t = (await req.json()) as {
+        kod: string;
+        id?: string;
+        ime: string;
+        avatar: string;
+        kome: string[];
+        medjusobno?: boolean;
+      };
+      return Response.json(this.pozovi(t.kod, t, t.kome));
     }
     const id = url.searchParams.get("id") ?? "";
     if (!id) return new Response("nema id", { status: 400 });

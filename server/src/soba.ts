@@ -249,7 +249,12 @@ export class Soba extends DurableObject<Env> {
     if (url.pathname === "/pregled") {
       const s = await this.ucitaj();
       if (!s) return new Response("nema sobe", { status: 404 });
-      return Response.json(pregledSobe(s, url.searchParams.get("id") ?? "", ZIVOT_SOBE, url.searchParams.get("s")));
+      const pregled = pregledSobe(s, url.searchParams.get("id") ?? "", ZIVOT_SOBE, url.searchParams.get("s"));
+      // Da li je onaj ko je poslao poziv još u sobi i povezan (za međusobni poziv).
+      const od = url.searchParams.get("od");
+      if (!od) return Response.json(pregled);
+      const odUSobi = s.igraci.some((i) => i.id === od);
+      return Response.json({ ...pregled, odUSobi, odTu: odUSobi && this.povezan(od) });
     }
     // Prijatelji pozvani iz Kviza (Worker zna da li je poziv stigao, čeka kraj partije ili je push).
     if (url.pathname === "/pozvani" && req.method === "POST") {

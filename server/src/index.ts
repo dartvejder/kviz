@@ -1148,11 +1148,13 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
   if (put === "/api/pozivi" && req.method === "POST") {
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
-    const telo = (await req.json().catch(() => ({}))) as { kod?: unknown; kome?: unknown };
+    const telo = (await req.json().catch(() => ({}))) as { kod?: unknown; kome?: unknown; medjusobno?: unknown };
     const kod = typeof telo.kod === "string" ? telo.kod.toUpperCase() : "";
     if (!KOD_REGEX.test(kod)) return greska("Pogrešan kod.", 400);
     const kome = Array.isArray(telo.kome) ? [...new Set(telo.kome.filter((x): x is string => typeof x === "string"))].slice(0, 29) : [];
     if (!kome.length) return greska("Izaberi koga zoveš.", 400);
+    // Nova aplikacija ume da pređe u sobu prijatelja koji ju je već pozvao (stara radi kao ranije).
+    const medjusobno = telo.medjusobno === true;
     const soba = await env.SOBA.get(env.SOBA.idFromName(kod)).fetch(`https://soba/pregled?id=${encodeURIComponent(ja.id)}`);
     if (!soba.ok) return greska("Soba je istekla.", 404);
     if (!((await soba.json()) as { ja: boolean }).ja) return greska("Nisi u toj sobi.", 403);
@@ -1163,27 +1165,74 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const ok = uKrugu.results.map((r) => r.id).filter((id) => id !== ja.id);
     if (!ok.length) return greska("Možeš da zoveš samo prijatelje iz svog kruga.", 400);
     const sad = Date.now();
-    await env.DB.batch(
-      ok.map((id) =>
-        env.DB.prepare("INSERT OR REPLACE INTO pozivi (kome, kod, od, vreme) VALUES (?, ?, ?, ?)").bind(id, kod, ja.id, sad),
-      ),
-    );
+    // Da li prijatelj [od] u sobi [k] još čeka igrače (i mene u njoj nema).
+    const njegovaSoba = async (od: string, k: string) => {
+      try {
+        const r = await env.SOBA.get(env.SOBA.idFromName(k)).fetch(
+          `https://soba/pregled?id=${encodeURIComponent(ja.id)}&od=${encodeURIComponent(od)}`,
+        );
+        if (!r.ok) return false;
+        const x = (await r.json()) as { faza: string; ja: boolean; odTu?: boolean };
+        return x.faza === "cekaonica" && !x.ja && x.odTu === true;
+      } catch {
+        return false;
+      }
+    };
+    // Ko me je već pozvao u svoju sobu: njemu se ovaj poziv ne šalje, aplikacija nudi da pređem kod njega.
+    const vecPozvan: Record<string, string> = {};
+    if (medjusobno) {
+      const stari = await env.DB.prepare(
+        `SELECT od, kod FROM pozivi WHERE kome = ?1 AND kod != ?2 AND vreme > ?3
+         AND od IN (${ok.map((_, i) => `?${i + 4}`).join(",")}) ORDER BY vreme`,
+      )
+        .bind(ja.id, kod, sad - ZIVOT_SOBE, ...ok)
+        .all<{ od: string; kod: string }>();
+      await Promise.all(
+        stari.results.map(async (r) => {
+          if (await njegovaSoba(r.od, r.kod)) vecPozvan[r.od] = r.kod;
+        }),
+      );
+    }
+    let saljem = ok.filter((id) => !vecPozvan[id]);
     // Ko je u aplikaciji dobija poziv odmah (ili kad završi partiju); push samo onima koji nisu tu.
     let ishodi: Record<string, Ishod> = {};
-    try {
-      const red = env.RED.get(env.RED.idFromName("red"));
+    const red = env.RED.get(env.RED.idFromName("red"));
+    const prekoReda = async (ids: string[], proveri: boolean) => {
       const r = await red.fetch("https://red/pozovi", {
         method: "POST",
-        body: JSON.stringify({ kod, ime: ja.ime, avatar: ja.avatar, kome: ok }),
+        body: JSON.stringify({ kod, id: ja.id, ime: ja.ime, avatar: ja.avatar, kome: ids, medjusobno: proveri }),
       });
-      ishodi = ((await r.json()) as { ishodi: Record<string, Ishod> }).ishodi;
-    } catch (e) {
-      console.log("Prisustvo za poziv:", e);
+      return (await r.json()) as { ishodi: Record<string, Ishod>; vec?: Record<string, string> };
+    };
+    if (saljem.length) {
+      try {
+        const r = await prekoReda(saljem, medjusobno);
+        ishodi = r.ishodi;
+        // Pozvali smo jedno drugo u isto vreme (Red ih obrađuje redom): njegov poziv je stigao prvi.
+        const ipak: string[] = [];
+        await Promise.all(
+          Object.entries(r.vec ?? {}).map(async ([id, k]) => {
+            if (await njegovaSoba(id, k)) vecPozvan[id] = k;
+            else ipak.push(id);
+          }),
+        );
+        if (ipak.length) Object.assign(ishodi, (await prekoReda(ipak, false)).ishodi);
+      } catch (e) {
+        console.log("Prisustvo za poziv:", e);
+      }
+      saljem = saljem.filter((id) => !vecPozvan[id]);
+    }
+    if (saljem.length) {
+      await env.DB.batch(
+        saljem.map((id) =>
+          env.DB.prepare("INSERT OR REPLACE INTO pozivi (kome, kod, od, vreme) VALUES (?, ?, ?, ?)").bind(id, kod, ja.id, sad),
+        ),
+      );
     }
     const ishod = (id: string): Ishod => ishodi[id] ?? "push";
     const poruka = pushPoziva(kod, ja.ime, ja.avatar);
-    const telefon = ok.filter((id) => ishod(id) === "push");
-    const uAplikaciji = ok.filter((id) => ishod(id) !== "push");
+    const telefon = saljem.filter((id) => ishod(id) === "push");
+    const uAplikaciji = saljem.filter((id) => ishod(id) !== "push");
     ctx.waitUntil(
       Promise.all([
         pushIgracima(env, telefon, "pozivi", poruka),
@@ -1194,13 +1243,23 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const ko = await env.DB.prepare(`SELECT id, ime, avatar FROM igraci WHERE id IN (${ok.map(() => "?").join(",")})`)
       .bind(...ok)
       .all<{ id: string; ime: string; avatar: string }>();
-    const lista = ko.results.map((i) => ({ ...i, stanje: ishod(i.id), vreme: sad }));
-    ctx.waitUntil(
+    const lista = ko.results.filter((i) => !vecPozvan[i.id]).map((i) => ({ ...i, stanje: ishod(i.id), vreme: sad }));
+    if (lista.length) ctx.waitUntil(
       env.SOBA.get(env.SOBA.idFromName(kod))
         .fetch("https://soba/pozvani", { method: "POST", body: JSON.stringify({ lista }) })
         .then(() => undefined),
     );
-    return json({ pozvano: ok.length, ishodi: lista.map((i) => ({ id: i.id, ime: i.ime, avatar: i.avatar, ishod: i.stanje })) }, 201);
+    // "vec": taj prijatelj me je već pozvao u svoju sobu (kod), pa mu ovaj poziv nije poslat.
+    const vec = ko.results
+      .filter((i) => vecPozvan[i.id])
+      .map((i) => ({ id: i.id, ime: i.ime, avatar: i.avatar, ishod: "vec", kod: vecPozvan[i.id] }));
+    return json(
+      {
+        pozvano: saljem.length,
+        ishodi: [...lista.map((i) => ({ id: i.id, ime: i.ime, avatar: i.avatar, ishod: i.stanje })), ...vec],
+      },
+      201,
+    );
   }
 
   // Pozvani kaže "Ne sada": onaj ko zove to vidi u sobi.
@@ -1258,23 +1317,28 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
        WHERE p.kome = ? AND p.vreme > ? ORDER BY p.vreme DESC LIMIT 20`,
     )
       .bind(ja.id, Date.now() - ZIVOT_SOBE)
-      .all<{ kod: string }>();
+      .all<{ kod: string; id: string }>();
     // Samo pozivi u sobe koje još čekaju igrače; ostali (partija počela, završena, soba istekla)
     // se brišu, da baner na početnom ekranu ne vodi u tuđu partiju ili u sobu koje nema.
     const stanja = await Promise.all(
       r.results.map(async (p) => {
         try {
-          const o = await env.SOBA.get(env.SOBA.idFromName(p.kod)).fetch(`https://soba/pregled?id=${encodeURIComponent(ja.id)}`);
+          const o = await env.SOBA.get(env.SOBA.idFromName(p.kod)).fetch(
+            `https://soba/pregled?id=${encodeURIComponent(ja.id)}&od=${encodeURIComponent(p.id)}`,
+          );
           if (o.status === 404) return false;
-          if (!o.ok) return true;
-          const x = (await o.json()) as { faza: string; ja: boolean };
-          return x.faza === "cekaonica" && !x.ja;
+          if (!o.ok) return null;
+          const x = (await o.json()) as { faza: string; ja: boolean; odUSobi?: boolean; odTu?: boolean };
+          // Onaj ko zove je izašao iz sobe (prešao kod nekog drugog): poziv više ne važi.
+          if (x.faza !== "cekaonica" || x.ja || x.odUSobi === false) return false;
+          // "tu": on je sada u sobi (aplikacija tada nudi njegovu sobu umesto nove).
+          return { tu: x.odTu === true };
         } catch {
-          return true;
+          return null;
         }
       }),
     );
-    const zastareli = r.results.filter((_, i) => !stanja[i]).map((p) => p.kod);
+    const zastareli = r.results.filter((_, i) => stanja[i] === false).map((p) => p.kod);
     if (zastareli.length) {
       ctx.waitUntil(
         env.DB.prepare(`DELETE FROM pozivi WHERE kome = ? AND kod IN (${zastareli.map(() => "?").join(",")})`)
@@ -1285,7 +1349,11 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
     // Broj nepročitanih obaveštenja za zvonce (isti poziv koji početni ekran već šalje na 3 min).
     const n = await env.DB.prepare(SQL_NEPROCITANO).bind(ja.id, Date.now() - ZIVOT_PORUKE).first<{ n: number }>();
-    return json({ lista: r.results.filter((_, i) => stanja[i]), poruke: n?.n ?? 0 });
+    const lista = r.results.flatMap((p, i) => {
+      const x = stanja[i];
+      return x === false ? [] : [{ ...p, tu: x?.tu ?? false }];
+    });
+    return json({ lista, poruke: n?.n ?? 0 });
   }
 
   const poziv = put.match(/^\/api\/pozivi\/([A-Za-z0-9]{6})$/);

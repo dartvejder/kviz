@@ -398,12 +398,14 @@ class Api {
 
   /// Zove prijatelje u sobu; vraća šta je sa svakim pozivom (id, ime, avatar, ishod: stiglo = u
   /// Kvizu je i video je poziv, ceka = usred partije je i dobiće ga kad završi, push = nije u Kvizu).
-  Future<List<Map<String, dynamic>>> pozovi(String kod, List<String> kome) async {
+  /// [medjusobno]: ako me je neko od njih već pozvao u svoju sobu, poziv mu se ne šalje, nego
+  /// stiže ishod 'vec' sa kodom njegove sobe (aplikacija nudi prelazak kod njega).
+  Future<List<Map<String, dynamic>>> pozovi(String kod, List<String> kome, {bool medjusobno = false}) async {
     final r = _json(
       await _k.post(
         Uri.parse('$server/api/pozivi'),
         headers: _zaglavlja,
-        body: jsonEncode({'kod': kod, 'kome': kome}),
+        body: jsonEncode({'kod': kod, 'kome': kome, if (medjusobno) 'medjusobno': true}),
       ),
     );
     return ((r['ishodi'] as List?) ?? const []).cast<Map<String, dynamic>>();
@@ -414,7 +416,7 @@ class Api {
     await _k.post(Uri.parse('$server/api/pozivi/$kod/ne'), headers: _zaglavlja);
   }
 
-  /// Pozivi za mene: kod, vreme, id, ime, avatar (ko zove).
+  /// Pozivi za mene: kod, vreme, id, ime, avatar (ko zove), tu (on je sada u toj sobi).
   Future<List<Map<String, dynamic>>> pozivi() async {
     final r = _json(await _k.get(Uri.parse('$server/api/pozivi'), headers: _zaglavlja));
     final n = r['poruke'];
@@ -738,6 +740,12 @@ class Soba {
     final ja = (stanje['igraci'] as List?)?.cast<Map<String, dynamic>>().where((i) => i['id'] == mojId).firstOrNull;
     if (stanje['faza'] != 'pitanje' || p == null || ja?['odgovorio'] == true) return [];
     return naCekanju.where((m) => m['pitanje'] == p['n']).toList();
+  }
+
+  /// Izlazim iz sobe zauvek (server me briše sa spiska igrača) i zatvaram vezu.
+  void izadji() {
+    posalji({'t': 'izadji'});
+    zatvori();
   }
 
   void zatvori() {

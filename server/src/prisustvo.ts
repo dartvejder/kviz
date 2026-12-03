@@ -136,3 +136,29 @@ export const pushUlaska = (p: Pick<Prisutan, "id" | "ime" | "avatar">) => ({
 
 /** Lista naloga iz podešavanja (id-jevi razdvojeni zarezom). */
 export const listaIdova = (x: string | undefined) => (x ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+
+/** Koliko dugo se pamti ko je koga upravo pozvao (za pozive poslate u isto vreme). */
+export const ROK_MEDJUSOBNOG = 2 * 60 * 1000;
+
+/**
+ * Nedavni pozivi (ko -> kome -> soba), samo u memoriji objekta Red. Kad dvoje pozovu jedno drugo
+ * u isto vreme, Red ih obrađuje jedan za drugim, pa drugi poziv vidi prvi: važi raniji poziv, a
+ * drugi igrač prelazi u tu sobu (umesto dve sobe sa po jednim igračem).
+ */
+export class NedavniPozivi {
+  private mapa = new Map<string, { kod: string; vreme: number }>();
+
+  /** Soba u koju me je [kome] već pozvao (ako je poziv nedavni i nije u istu sobu), ili null. */
+  obrnut(od: string, kome: string, kod: string, sad: number): string | null {
+    const r = this.mapa.get(`${kome}>${od}`);
+    if (!r || sad - r.vreme > ROK_MEDJUSOBNOG || r.kod === kod) return null;
+    return r.kod;
+  }
+
+  zapamti(od: string, kome: string, kod: string, sad: number) {
+    this.mapa.set(`${od}>${kome}`, { kod, vreme: sad });
+    if (this.mapa.size > 500) {
+      for (const [k, v] of this.mapa) if (sad - v.vreme > ROK_MEDJUSOBNOG) this.mapa.delete(k);
+    }
+  }
+}
