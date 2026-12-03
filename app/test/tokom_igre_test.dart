@@ -135,4 +135,15 @@ void main() {
     expect(find.text('početna'), findsOneWidget);
     expect(find.textContaining('Nema veze'), findsOneWidget);
   });
+
+  test('ekran igre: brojač ostaje otvoren dok se „Igraj ponovo“ menja sobu', () {
+    expect(TokomIgre.i.uIgri, isFalse);
+    TokomIgre.i.otvorenEkranIgre();
+    TokomIgre.i.otvorenEkranIgre(); // nova soba pre nego što se stara zatvori
+    TokomIgre.i.zatvorenEkranIgre();
+    expect(TokomIgre.i.uIgri, isTrue);
+    TokomIgre.i.zatvorenEkranIgre();
+    TokomIgre.i.zatvorenEkranIgre();
+    expect(TokomIgre.i.uIgri, isFalse);
+  });
 }
