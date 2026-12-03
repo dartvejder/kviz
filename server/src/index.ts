@@ -224,12 +224,21 @@ interface IgracRed {
  * Igrač iz "Authorization: Bearer ID.TOKEN" ili iz ?id=&token= (za WebSocket).
  * Zabranjen nalog baca [Zabranjen] (403), osim kad je [zaBrisanje] (brisanje naloga mora uvek da radi).
  */
-async function prijavljen(req: Request, env: Env, zaBrisanje = false): Promise<IgracRed | null> {
+/** Id i token iz zaglavlja "Bearer id.token" (ili ?id=&token=); još nisu provereni. */
+function nalogIzZahteva(req: Request): { id: string | null; token: string | null } {
   const url = new URL(req.url);
   let id = url.searchParams.get("id");
   let token = url.searchParams.get("token");
   const auth = req.headers.get("authorization");
   if (auth?.startsWith("Bearer ")) [id, token] = auth.slice(7).split(".");
+  return { id: id || null, token: token || null };
+}
+
+/** Id igrača iz zahteva, pre provere tokena (samo za upite koji idu uporedo sa [prijavljen]). */
+const idIzZahteva = (req: Request) => nalogIzZahteva(req).id;
+
+async function prijavljen(req: Request, env: Env, zaBrisanje = false): Promise<IgracRed | null> {
+  const { id, token } = nalogIzZahteva(req);
   if (!id || !token) return null;
   const red = await env.DB.prepare(
     "SELECT id, ime, avatar, token_hash, EXISTS (SELECT 1 FROM zabrane WHERE igrac_id = igraci.id) AS zabranjen, (SELECT nadimak FROM nadimci WHERE igrac_id = igraci.id) AS nadimak FROM igraci WHERE id = ?",
@@ -1210,15 +1219,22 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
   }
 
   // Obaveštenja u aplikaciji (zvonce): poslednjih 50 za 30 dana, "novo" dok ih igrač ne dodirne.
+  // Lista se čita istovremeno sa proverom naloga (id iz zaglavlja), pa telefon čeka jedan krug
+  // do baze manje; ako provera ne prođe, pročitano se baca i ništa se ne vraća.
   if (put === "/api/poruke" && req.method === "GET") {
+    const id = idIzZahteva(req);
+    const upit = id
+      ? env.DB.prepare(
+          `SELECT tag, naslov, tekst, podaci, vreme, procitano FROM poruke WHERE igrac_id = ? AND vreme > ?
+           ORDER BY vreme DESC LIMIT ${NAJVISE_PORUKA}`,
+        )
+          .bind(id, Date.now() - ZIVOT_PORUKE)
+          .all<RedPoruke>()
+      : null;
+    upit?.catch(() => {});
     const ja = await prijavljen(req, env);
-    if (!ja) return greska("Nisi prijavljen.", 401);
-    const r = await env.DB.prepare(
-      `SELECT tag, naslov, tekst, podaci, vreme, procitano FROM poruke WHERE igrac_id = ? AND vreme > ?
-       ORDER BY vreme DESC LIMIT ${NAJVISE_PORUKA}`,
-    )
-      .bind(ja.id, Date.now() - ZIVOT_PORUKE)
-      .all<RedPoruke>();
+    if (!ja || !upit || ja.id !== id) return greska("Nisi prijavljen.", 401);
+    const r = await upit;
     return json({ lista: r.results.map(zaAplikaciju) });
   }
   // Pročitano: jedna poruka (tag, dodir u listi ili na push) ili sve. Upisuje samo nepročitane.

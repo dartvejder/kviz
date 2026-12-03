@@ -35,12 +35,26 @@ class PorukeEkran extends StatefulWidget {
 }
 
 class _PorukeEkranState extends State<PorukeEkran> {
-  late Future<List<Map<String, dynamic>>> _lista = Api.i.poruke();
+  /// Lista na ekranu: odmah poslednja poznata (sa telefona), pa sveža sa servera.
+  List<Map<String, dynamic>>? _lista;
+  bool _greska = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Api.i.sacuvanePoruke().then((s) {
+      if (mounted && _lista == null && s != null) setState(() => _lista = s);
+    });
+    _osvezi();
+  }
 
   Future<void> _osvezi() async {
-    final f = Api.i.poruke();
-    setState(() => _lista = f);
-    await f.catchError((_) => <Map<String, dynamic>>[]);
+    try {
+      final l = await Api.i.poruke();
+      if (mounted) setState(() => (_lista, _greska) = (l, false));
+    } catch (_) {
+      if (mounted) setState(() => _greska = true);
+    }
   }
 
   Future<void> _sveProcitano(List<Map<String, dynamic>> lista) async {
@@ -67,63 +81,58 @@ class _PorukeEkranState extends State<PorukeEkran> {
   @override
   Widget build(BuildContext context) {
     final t = temaOd(context);
-    return FutureBuilder(
-      future: _lista,
-      builder: (context, snap) {
-        final lista = snap.data;
-        final imaNovih = lista?.any((p) => p['novo'] == true) ?? false;
-        return KvizEkran(
-          tema: t,
-          naslov: 'Obaveštenja',
-          akcije: [
-            if (imaNovih)
-              IconButton(
-                tooltip: 'Označi sve kao pročitano',
-                icon: const Icon(Icons.done_all),
-                onPressed: () => _sveProcitano(lista!),
-              ),
-          ],
-          body: Builder(
-            builder: (context) {
-              if (snap.hasError) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('Obaveštenja nisu stigla. Proveri internet.', textAlign: TextAlign.center),
-                        TextButton(onPressed: _osvezi, child: const Text('Pokušaj ponovo')),
-                      ],
-                    ),
-                  ),
-                );
-              }
-              if (lista == null) return const Center(child: CircularProgressIndicator());
-              return RefreshIndicator(
-                onRefresh: _osvezi,
-                child: lista.isEmpty
-                    ? ListView(
-                        children: const [
-                          Padding(
-                            padding: EdgeInsets.all(32),
-                            child: Text(
-                              'Nema obaveštenja. Ovde stižu pozivi u sobu, zahtevi za prijateljstvo, '
-                              'novi prijatelji i odgovori na tvoje prijave, i kad propustiš push.',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        ],
-                      )
-                    : ListView(
-                        padding: const EdgeInsets.all(12),
-                        children: [for (final p in lista) KarticaPoruke(p: p, tema: t, onTap: () => _otvori(p))],
-                      ),
-              );
-            },
+    final lista = _lista;
+    final imaNovih = lista?.any((p) => p['novo'] == true) ?? false;
+    return KvizEkran(
+      tema: t,
+      naslov: 'Obaveštenja',
+      akcije: [
+        if (imaNovih)
+          IconButton(
+            tooltip: 'Označi sve kao pročitano',
+            icon: const Icon(Icons.done_all),
+            onPressed: () => _sveProcitano(lista!),
           ),
-        );
-      },
+      ],
+      body: Builder(
+        builder: (context) {
+          if (_greska && lista == null) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Obaveštenja nisu stigla. Proveri internet.', textAlign: TextAlign.center),
+                    TextButton(onPressed: _osvezi, child: const Text('Pokušaj ponovo')),
+                  ],
+                ),
+              ),
+            );
+          }
+          if (lista == null) return const Center(child: CircularProgressIndicator());
+          return RefreshIndicator(
+            onRefresh: _osvezi,
+            child: lista.isEmpty
+                ? ListView(
+                    children: const [
+                      Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Text(
+                          'Nema obaveštenja. Ovde stižu pozivi u sobu, zahtevi za prijateljstvo, '
+                          'novi prijatelji i odgovori na tvoje prijave, i kad propustiš push.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: [for (final p in lista) KarticaPoruke(p: p, tema: t, onTap: () => _otvori(p))],
+                  ),
+          );
+        },
+      ),
     );
   }
 }
