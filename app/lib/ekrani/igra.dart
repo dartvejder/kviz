@@ -1650,11 +1650,47 @@ class _KrajState extends State<Kraj> {
     final duel = (widget.s['senka'] as Map?)?['duel'] == true;
     final pobeda =
         duel && mene != null && igraci.every((i) => i == mene || (i['poeni'] as int) < (mene['poeni'] as int));
-    return Stack(
+    // "Pregled pitanja" i "Početna" stoje ispod liste, uvek vidljivi, i kad lista ne stane na ekran.
+    return Column(
       children: [
-        _listaKraja(context, t, igraci, viseIgraca, timovi, pobednikTimova, nove),
-        if (viseIgraca && !_konfeteGotove && (!duel || pobeda))
-          Positioned.fill(child: Konfete(boje: [t.istaknut, t.primarna, t.tacno, const Color(0xFFE5484D)])),
+        Expanded(
+          child: Stack(
+            children: [
+              _listaKraja(context, t, igraci, viseIgraca, timovi, pobednikTimova, nove),
+              if (viseIgraca && !_konfeteGotove && (!duel || pobeda))
+                Positioned.fill(child: Konfete(boje: [t.istaknut, t.primarna, t.tacno, const Color(0xFFE5484D)])),
+            ],
+          ),
+        ),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 10), child: _dugmiciKraja(context)),
+      ],
+    );
+  }
+
+  Widget _dugmiciKraja(BuildContext context) {
+    return Row(
+      children: [
+        if (widget.s['pregled'] is List && (widget.s['pregled'] as List).isNotEmpty) ...[
+          Expanded(
+            child: TemaDugme(
+              poravnanje: MainAxisAlignment.center,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => PregledEkran(pregled: (widget.s['pregled'] as List).cast<Map<String, dynamic>>()),
+                ),
+              ),
+              child: const Text('Pregled pitanja', textAlign: TextAlign.center),
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
+        Expanded(
+          child: TemaDugme(
+            poravnanje: MainAxisAlignment.center,
+            onTap: () => Navigator.of(context).pop(),
+            child: const Text('Početna'),
+          ),
+        ),
       ],
     );
   }
@@ -1940,32 +1976,6 @@ class _KrajState extends State<Kraj> {
           const SizedBox(height: 12),
           ReakcijeTraka(soba: widget.soba),
         ],
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            if (widget.s['pregled'] is List && (widget.s['pregled'] as List).isNotEmpty) ...[
-              Expanded(
-                child: TemaDugme(
-                  poravnanje: MainAxisAlignment.center,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => PregledEkran(pregled: (widget.s['pregled'] as List).cast<Map<String, dynamic>>()),
-                    ),
-                  ),
-                  child: const Text('Pregled pitanja', textAlign: TextAlign.center),
-                ),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: TemaDugme(
-                poravnanje: MainAxisAlignment.center,
-                onTap: () => Navigator.of(context).pop(),
-                child: const Text('Početna'),
-              ),
-            ),
-          ],
-        ),
       ],
     );
   }
