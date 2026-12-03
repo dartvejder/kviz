@@ -10,6 +10,7 @@ import {
   PODRAZUMEVANE_OPCIJE,
   REAKCIJE,
   pregledSobe,
+  novoStanjePoziva,
   dodajPozvane,
   noviSlot,
   type Pozvan,
@@ -249,7 +250,12 @@ export class Soba extends DurableObject<Env> {
     if (url.pathname === "/pregled") {
       const s = await this.ucitaj();
       if (!s) return new Response("nema sobe", { status: 404 });
-      return Response.json(pregledSobe(s, url.searchParams.get("id") ?? "", ZIVOT_SOBE, url.searchParams.get("s")));
+      const pregled = pregledSobe(s, url.searchParams.get("id") ?? "", ZIVOT_SOBE, url.searchParams.get("s"));
+      // Da li je onaj ko je poslao poziv još u sobi i povezan (za međusobni poziv).
+      const od = url.searchParams.get("od");
+      if (!od) return Response.json(pregled);
+      const odUSobi = s.igraci.some((i) => i.id === od);
+      return Response.json({ ...pregled, odUSobi, odTu: odUSobi && this.povezan(od) });
     }
     // Prijatelji pozvani iz Kviza (Worker zna da li je poziv stigao, čeka kraj partije ili je push).
     if (url.pathname === "/pozvani" && req.method === "POST") {
@@ -268,8 +274,9 @@ export class Soba extends DurableObject<Env> {
       const { id, stanje } = (await req.json()) as { id: string; stanje: Pozvan["stanje"] };
       const vazi = s.faza === "cekaonica" && !s.igraci.some((i) => i.id === id);
       const p = s.pozvani?.find((x) => x.id === id);
-      if (vazi && p && p.stanje !== stanje) {
-        p.stanje = stanje;
+      const novo = p ? novoStanjePoziva(p.stanje, stanje) : null;
+      if (vazi && p && novo) {
+        p.stanje = novo;
         p.vreme = Date.now();
         await this.sacuvaj(s);
         this.posaljiSvima(s);

@@ -293,6 +293,7 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
                 widget.kod,
                 {for (final i in (_s?['igraci'] as List?) ?? const []) (i as Map)['id'] as String},
                 slot: mojSlot(_s),
+                soba: _soba,
               ),
             ),
           ),
@@ -457,8 +458,13 @@ class Cekaonica extends StatelessWidget {
                   builder: (c) => FilledButton.icon(
                     key: const Key('pozovi-prijatelje'),
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
-                    onPressed: () =>
-                        pozoviUSobu(c, s['kod'], {for (final i in igraci) i['id'] as String}, slot: mojSlot(s)),
+                    onPressed: () => pozoviUSobu(
+                      c,
+                      s['kod'],
+                      {for (final i in igraci) i['id'] as String},
+                      slot: mojSlot(s),
+                      soba: soba,
+                    ),
                     icon: const Icon(Icons.person_add_alt_1, size: 20),
                     label: const Text('Pozovi'),
                   ),
@@ -646,7 +652,9 @@ class RedPozvanog extends StatelessWidget {
       'ceka' => ('u partiji · poziv stiže čim završi', Icons.schedule, narandzasta),
       'push' => ('nije u Kvizu · poslato obaveštenje', Icons.notifications_none, t.tekst.withValues(alpha: .7)),
       'ne' => ('ne sada', Icons.close, t.netacno),
-      _ => ('poziv je stigao', Icons.mark_email_read_outlined, t.tacno),
+      'igra' => ('u drugoj partiji · poziv je video', Icons.sports_esports_outlined, narandzasta),
+      'otisao' => ('izašao iz Kviza', Icons.logout, t.tekst.withValues(alpha: .7)),
+      _ => ('u Kvizu · poziv je stigao', Icons.mark_email_read_outlined, t.tacno),
     };
     return Opacity(
       opacity: .8,

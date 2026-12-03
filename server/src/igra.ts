@@ -106,12 +106,29 @@ export interface Odgovor {
 }
 
 /** Prijatelj pozvan u sobu (iz Kviza) i šta je sa pozivom; nestaje kad uđe. */
+export type StanjePoziva = "stiglo" | "ceka" | "push" | "ne" | "igra" | "otisao";
+
+/**
+ * Novo stanje pozvanog kad se promeni gde je (otvorio Kviz, ušao u partiju, izašao). "Ne sada" se ne
+ * menja, a opštija vest ne briše tačniju: partija ne briše "poziv čeka kraj partije", izlazak ne briše
+ * "poslato obaveštenje". Vraća null kad nema promene.
+ */
+export function novoStanjePoziva(staro: StanjePoziva, novo: StanjePoziva): StanjePoziva | null {
+  if (staro === novo || staro === "ne") return null;
+  if (novo === "igra" && staro === "ceka") return null;
+  if (novo === "otisao" && staro === "push") return null;
+  return novo;
+}
+
 export interface Pozvan {
   id: string;
   ime: string;
   avatar: string;
-  /** stiglo: video je poziv; ceka: usred partije je, dobiće ga kad završi; push: nije u Kvizu; ne: "Ne sada". */
-  stanje: "stiglo" | "ceka" | "push" | "ne";
+  /**
+   * stiglo: video je poziv (u Kvizu je); ceka: usred partije je, dobiće ga kad završi; push: nije u
+   * Kvizu; ne: "Ne sada"; igra: poziv je video, ali je sad u drugoj partiji; otisao: izašao iz Kviza.
+   */
+  stanje: StanjePoziva;
   vreme: number;
 }
 
