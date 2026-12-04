@@ -7,10 +7,6 @@
         android:label="Kviz"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
-        <!-- AdMob aplikacija "Kviz opšte kulture" (Android) -->
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3335292709595505~5007732631"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"
