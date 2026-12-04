@@ -6,6 +6,8 @@ adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 adb logcat -c
 adb shell screenrecord --time-limit 170 /sdcard/snimak.mp4 &
 REC=$!
+# Google test uređaj: Kviz napravi nalog kao robot (ne vidi se na listama).
+adb shell settings put system firebase.test.lab true
 adb shell monkey -p rs.kviz.app -c android.intent.category.LAUNCHER 1
 for i in 1 2 3 4 5 6; do
   sleep 10
