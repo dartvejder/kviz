@@ -30,6 +30,9 @@ jobs:
       - name: Release APK (x86_64, debug potpis)
         working-directory: app
         run: |
+          # Lint na Linux runneru puca na firebase_core (greška u lint-u); za probu na emulatoru nije potreban.
+          sed -i 's/^android {$/android {\n    lint { checkReleaseBuilds = false }/' android/app/build.gradle.kts
+          grep -n "checkReleaseBuilds" android/app/build.gradle.kts
           flutter pub get
           flutter build apk --release --target-platform android-x64
       - name: KVM
