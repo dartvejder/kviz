@@ -31,6 +31,7 @@ import 'tokom_igre.dart';
 import 'prisustvo.dart';
 import 'u_kvizu.dart';
 import 'zvuk.dart';
+import 'reklame.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,6 +41,8 @@ Future<void> main() async {
   await Push.i.ucitaj();
   await Nepoznati.i.ucitaj();
   await ucitajOznakuVerzije();
+  // Ne čeka: baner se pojavi kad server odgovori.
+  unawaited(Reklame.i.ucitaj());
   runApp(const KvizApp());
 }
 

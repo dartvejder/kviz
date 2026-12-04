@@ -9,10 +9,17 @@ const broj = (x: string | undefined) => {
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
-export function minVerzija(env: { MIN_ANDROID?: string; MIN_IOS?: string }) {
+/** Baner reklama u aplikaciji: "ne", "proba" (Googleove probne) ili "prave". Sve ostalo je "ne". */
+export function rezimReklama(x: string | undefined): "ne" | "proba" | "prave" {
+  const v = (x ?? "").trim().toLowerCase();
+  return v === "proba" || v === "prave" ? v : "ne";
+}
+
+export function minVerzija(env: { MIN_ANDROID?: string; MIN_IOS?: string; REKLAME?: string }) {
   return {
     android: { min: broj(env.MIN_ANDROID), prodavnica: PRODAVNICA.android },
     ios: { min: broj(env.MIN_IOS), prodavnica: PRODAVNICA.ios },
+    reklame: rezimReklama(env.REKLAME),
   };
 }
 

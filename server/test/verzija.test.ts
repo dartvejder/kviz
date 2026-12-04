@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { minVerzija, verzijaAplikacije } from "../src/verzija";
+import { minVerzija, rezimReklama, verzijaAplikacije } from "../src/verzija";
 
 describe("najmanja verzija", () => {
   it("čita promenljive, a bez njih je 0 (nema obaveznog ažuriranja)", () => {
@@ -17,5 +17,14 @@ describe("verzija aplikacije iz adrese", () => {
     for (const v of [null, undefined, "", "web-3", "android-", "ios-0", "android-12x", "android-2115;drop"]) {
       expect(verzijaAplikacije(v)).toBeNull();
     }
+  });
+});
+
+describe("režim reklama", () => {
+  it("bez promenljive ili sa nepoznatom vrednošću reklame ne idu", () => {
+    expect(minVerzija({}).reklame).toBe("ne");
+    for (const v of [undefined, "", "1", "da", "test"]) expect(rezimReklama(v)).toBe("ne");
+    expect(rezimReklama(" Proba ")).toBe("proba");
+    expect(minVerzija({ REKLAME: "prave" }).reklame).toBe("prave");
   });
 });
