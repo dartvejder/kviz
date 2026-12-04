@@ -19,6 +19,6 @@ adb exec-out screencap -p > out/ekran-kraj.png
 kill $REC 2>/dev/null; sleep 3
 adb pull /sdcard/snimak.mp4 out/snimak.mp4 || true
 adb logcat -d > out/logcat.txt
-grep -n -A40 "FATAL EXCEPTION" out/logcat.txt > out/pad.txt || echo "nema FATAL EXCEPTION" > out/pad.txt
+grep -n -A90 "FATAL EXCEPTION" out/logcat.txt > out/pad.txt || echo "nema FATAL EXCEPTION" > out/pad.txt
 cat out/pad.txt | head -80
 exit 0
