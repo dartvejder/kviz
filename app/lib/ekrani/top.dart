@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../reklame.dart';
 import '../tema.dart';
 import 'igra.dart' show Postolje;
 import 'prijatelji.dart';
@@ -65,6 +66,7 @@ class _TopEkranState extends State<TopEkran> {
     return KvizEkran(
       tema: t,
       naslov: 'Top lista',
+      dno: const BanerReklama(),
       body: Column(
         children: [
           Padding(
