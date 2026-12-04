@@ -27,6 +27,8 @@ export interface Env extends PrijavaEnv, PushEnv {
   /** Najmanji build aplikacije koji sme da igra (Cloudflare promenljive, menjaju se bez postavljanja). */
   MIN_ANDROID?: string;
   MIN_IOS?: string;
+  /** Baner reklama u aplikaciji (Top lista, Statistika): "ne", "proba" ili "prave". */
+  REKLAME?: string;
   /** "1" kad je igra javno na prodavnicama: stranica pozivnice nudi samo preuzimanje (bez koraka za testere). */
   JAVNO?: string;
   /** Id-jevi igrača koji ujutru dobijaju izveštaj o prijavama (zarezom). */

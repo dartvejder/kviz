@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../reklame.dart';
 import '../tema.dart';
 import 'top.dart' show partija;
 
@@ -20,6 +21,7 @@ class _StatistikaEkranState extends State<StatistikaEkran> {
     return KvizEkran(
       tema: t,
       naslov: 'Moja statistika',
+      dno: const BanerReklama(),
       body: FutureBuilder(
         future: _podaci,
         builder: (context, snap) {
