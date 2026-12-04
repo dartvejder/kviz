@@ -253,12 +253,15 @@ class _Ukrasi extends CustomPainter {
 
 /// Ekran sa pozadinom teme i providnom trakom na vrhu.
 class KvizEkran extends StatelessWidget {
-  const KvizEkran({super.key, required this.tema, required this.body, this.naslov, this.akcije, this.nazad = true});
+  const KvizEkran({super.key, required this.tema, required this.body, this.naslov, this.akcije, this.nazad = true, this.dno});
   final KvizTema tema;
   final Widget body;
   final String? naslov;
   final List<Widget>? akcije;
   final bool nazad;
+
+  /// Traka ispod sadržaja (npr. baner reklama).
+  final Widget? dno;
 
   @override
   Widget build(BuildContext context) {
@@ -270,6 +273,7 @@ class KvizEkran extends StatelessWidget {
             ? null
             : AppBar(title: naslov == null ? null : Text(naslov!), actions: akcije, automaticallyImplyLeading: nazad),
         body: SafeArea(top: naslov == null && akcije == null && !nazad, child: body),
+        bottomNavigationBar: dno,
       ),
     );
   }
