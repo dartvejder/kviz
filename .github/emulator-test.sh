@@ -2,6 +2,8 @@
 # Instalira Kviz na emulator, pokrene ga, snimi ekran i sačuva logcat i snimke ekrana u out/.
 set -x
 mkdir -p out
+adb shell wm size 1080x2400
+adb shell wm density 420
 # GMS na svežem emulatoru se smiruje; pre toga ume da ubije i aplikaciju.
 sleep 45
 adb install -r app/build/app/outputs/flutter-apk/app-release.apk
