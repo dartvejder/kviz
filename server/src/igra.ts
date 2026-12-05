@@ -172,6 +172,12 @@ export interface Stanje {
   sam?: boolean;
   /** Igra sam: aplikacija je u pozadini (poziv, druga aplikacija) od ovog trenutka; 0 = ne. */
   pauzaOd?: number;
+  /** Kraj partije: ko je za revanš (true) a ko nije (false); ko nije glasao, nema ga ovde. */
+  glasovi?: Record<string, boolean>;
+  /** Svi preostali su za revanš: nova soba se pravi u ovom trenutku (epoch ms), 0 = ne. */
+  revansU?: number;
+  /** Revanš: ko je u staroj sobi rekao "Igram" ulazi ovde već spreman. */
+  spremni?: string[];
 }
 
 /** Snimak jedne partije za igru protiv senke. odgovori[k] = [originalni odgovor 0-3 ili -1, ms]. */
@@ -552,4 +558,28 @@ export function porukaDuela(ja: { ime: string; avatar: string; poeni: number; id
 export function smeDalje(s: Stanje, igrac: Igrac, pitanje: unknown): boolean {
   if (s.faza !== "otkriveno" || !igrac.uIgri || igrac.senka || pitanje !== s.trenutno) return false;
   return s.igraci.filter((i) => i.uIgri && !i.senka).length === 1;
+}
+
+/** Svi preostali su za revanš: nova soba posle ovoliko (vide "Svi su za!" i mogu još da odustanu). */
+export const ODBROJAVANJE_REVANSA = 3_000;
+
+/** Glasanje o revanšu ima smisla u sobi sa društvom i u brzoj igri (ne sam, izazov, senka). */
+export function imaGlasanje(s: Stanje): boolean {
+  return s.faza === "kraj" && !s.izazov && !s.senka && !s.sam && s.igraci.filter((i) => !i.senka).length > 1;
+}
+
+/**
+ * Glasanje o revanšu: za = povezani koji su rekli "Igram" (redom u sobi); sviZa = bar dvojica su
+ * za, a svi ostali povezani su takođe za (ko je izašao ili mu je pukla veza, ne čeka se).
+ */
+export function stanjeGlasanja(s: Stanje, povezan: (id: string) => boolean): { za: string[]; sviZa: boolean } {
+  const glasovi = s.glasovi ?? {};
+  const tu = s.igraci.filter((i) => !i.senka && povezan(i.id));
+  const za = tu.filter((i) => glasovi[i.id] === true).map((i) => i.id);
+  return { za, sviZa: za.length >= 2 && za.length === tu.length };
+}
+
+/** Moderator nove sobe: stari, ako je za revanš, inače prvi koji je za. */
+export function moderatorRevansa(s: Stanje, za: string[]): string {
+  return za.length && !za.includes(s.moderatorId) ? za[0] : s.moderatorId;
 }

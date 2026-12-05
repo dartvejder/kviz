@@ -19,6 +19,7 @@ import '../konfete.dart';
 import '../znacke.dart';
 import '../oblasti.dart';
 import '../ponavljanje.dart';
+import '../revans.dart';
 import 'dueli.dart';
 import 'pregled.dart';
 import 'prijatelji.dart';
@@ -146,7 +147,8 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
           // odgovora, a među njima je mogao biti i tačan.
           if (m['faza'] == 'kraj' || m['faza'] == 'cekaonica') _sakriveno.clear();
         });
-        if (m['faza'] == 'kraj' && m['sledeca'] is String) _predjiU(m['sledeca'] as String);
+        // Ko je rekao "Ne ovaj put", ostaje na kraju partije (može da se predomisli).
+        if (prelaziURevans(m, Api.i.nalog?.id)) _predjiU(m['sledeca'] as String);
         if (widget.poLinku && !_linkPrihvacen && _igraci(m).any((i) => i['id'] == Api.i.nalog!.id)) {
           _linkPrihvacen = true;
           _prihvatiLink();
@@ -1959,6 +1961,8 @@ class _KrajState extends State<Kraj> {
             onTap: () => _novaSenka(context),
             child: const Text('Igraj protiv novog snimka'),
           )
+        else if (!widget.solo && imaGlasanje(widget.s))
+          RevansGlasanje(s: widget.s, soba: widget.soba, moderator: widget.moderator)
         else if (widget.moderator || widget.s['nasumicna'] == true)
           TemaDugme(
             glavno: _mojSnimak == null,

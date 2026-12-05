@@ -3,6 +3,10 @@
 import { odgovoriZaIstoriju, pitanjaZaIstoriju, podaciZaIstoriju, vrstaPartije } from "./istorija";
 import { DurableObject } from "cloudflare:workers";
 import {
+  imaGlasanje,
+  moderatorRevansa,
+  ODBROJAVANJE_REVANSA,
+  stanjeGlasanja,
   opisPitanja,
   DODATAK_ZA_OPIS,
   smeDalje,
@@ -118,6 +122,7 @@ export class Soba extends DurableObject<Env> {
     if (s.faza === "otkriveno" && !s.pauzaOd) rokovi.push(s.krajPitanja + pauzaMs(s));
     if (s.prozivkaDo) rokovi.push(s.prozivkaDo);
     if (s.startU && (s.faza === "cekaonica" || s.faza === "kraj")) rokovi.push(s.startU);
+    if (s.revansU && s.faza === "kraj") rokovi.push(s.revansU);
     const senka = this.sledeciOdgovorSenke(s);
     if (senka) rokovi.push(senka);
     if (s.faza === "cekaonica" && !s.nasumicna && !s.izazov && !s.senka) {
@@ -190,8 +195,9 @@ export class Soba extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/init" && req.method === "POST") {
-      const { kod, moderatorId, izazov, opcije, nasumicna, senka, ponovi, sam } = (await req.json()) as {
+      const { kod, moderatorId, izazov, opcije, nasumicna, senka, ponovi, sam, spremni } = (await req.json()) as {
         sam?: boolean;
+        spremni?: string[];
         kod: string;
         moderatorId: string;
         nasumicna?: boolean;
@@ -202,6 +208,7 @@ export class Soba extends DurableObject<Env> {
       };
       if (await this.ucitaj()) return new Response("postoji", { status: 409 });
       const s = novoStanje(kod, moderatorId, Date.now());
+      if (spremni?.length) s.spremni = spremni.slice(0, MAX_IGRACA);
       if (nasumicna) {
         s.nasumicna = true;
         s.opcije = { ...BRZA_OPCIJE };
@@ -304,7 +311,9 @@ export class Soba extends DurableObject<Env> {
             .first();
           if (blok) return odbijVezu(4003, "Ne možeš u ovu sobu.");
         }
-        igrac = { id, s: noviSlot(s.igraci), ime, avatar, spreman: false, uIgri: false, poeni: 0, tacnih: 0 };
+        // Revanš: ko je u prošloj sobi rekao "Igram", stiže spreman.
+        const spreman = !!s.spremni?.includes(id) && s.faza === "cekaonica";
+        igrac = { id, s: noviSlot(s.igraci), ime, avatar, spreman, uIgri: false, poeni: 0, tacnih: 0 };
         // Nadimak se pamti i van brze igre (senka iz solo partije se prikazuje pod nadimkom).
         igrac.nadimak = nadimak(id, s.nasumicna ? s.igraci.map((i) => i.nadimak ?? "") : [], izabran);
         s.igraci.push(igrac);
@@ -481,19 +490,32 @@ export class Soba extends DurableObject<Env> {
         // Ista ekipa, nova soba (novih 24 sata), iste opcije; svi iz ove sobe prelaze tamo.
         // U brzoj igri revanš može da pokrene bilo ko (nema moderatora).
         if ((!jeModerator && !s.nasumicna) || s.faza !== "kraj" || s.izazov || s.senka) return;
-        if (!s.sledeca) {
-          const kod = await this.novaSoba(s);
-          if (!kod) {
-            ws.send(JSON.stringify({ t: "greska", poruka: "Nova soba nije napravljena. Pokušaj ponovo." }));
-            return;
-          }
-          s.sledeca = kod;
+        // Ko pokrene revanš, i sam je za (nova aplikacija: "Kreni sa N igrača").
+        if (imaGlasanje(s)) s.glasovi = { ...s.glasovi, [igracId]: true };
+        if (!s.sledeca && !(await this.napraviRevans(s))) {
+          ws.send(JSON.stringify({ t: "greska", poruka: "Nova soba nije napravljena. Pokušaj ponovo." }));
+          return;
         }
+        break;
+      }
+      case "glas": {
+        // Kraj partije: "Igram revanš" / "Ne ovaj put"; svi vide uživo.
+        if (!imaGlasanje(s)) return;
+        const da = m.da === true;
+        s.glasovi = { ...s.glasovi, [igracId]: da };
+        // Moderator neće revanš: ulogu (dugme za pokretanje) odmah dobija prvi koji je za.
+        if (!da && jeModerator && !s.nasumicna) {
+          const { za } = stanjeGlasanja(s, (id) => this.povezan(id));
+          if (za.length) s.moderatorId = za[0];
+        }
+        this.proveriRevans(s);
         break;
       }
       case "revans":
         if (!jeModerator || s.faza !== "kraj" || s.izazov) return;
         s.faza = "cekaonica";
+        delete s.glasovi;
+        s.revansU = 0;
         for (const i of s.igraci) {
           i.spreman = false;
           i.uIgri = false;
@@ -508,8 +530,12 @@ export class Soba extends DurableObject<Env> {
       case "izadji":
         s.igraci = s.igraci.filter((i) => i.id !== igracId);
         ws.close(1000, "izašao");
-        if (jeModerator && s.igraci.length) s.moderatorId = s.igraci.find((i) => !i.senka)?.id ?? "";
+        if (jeModerator && s.igraci.length) {
+          const za = s.faza === "kraj" ? stanjeGlasanja(s, (id) => this.povezan(id, ws)).za : [];
+          s.moderatorId = za[0] ?? s.igraci.find((i) => !i.senka)?.id ?? "";
+        }
         this.zakaziStart(s);
+        this.proveriRevans(s, ws);
         // Izašao je jedini koji još nije odgovorio: ostali ne čekaju kraj vremena.
         if (s.faza === "pitanje" && s.igraci.some((i) => i.uIgri) && svePrimljeno(s)) this.otkrij(s);
         break;
@@ -528,6 +554,18 @@ export class Soba extends DurableObject<Env> {
     if (!drugih && pauziraj(s, Date.now())) {
       await this.sacuvaj(s);
       return;
+    }
+    // Kraj partije: ko ode, ne čeka se za revanš (možda su sad svi preostali za).
+    if (s.faza === "kraj" && imaGlasanje(s)) {
+      let promena = this.proveriRevans(s, ws);
+      // Moderator je otišao sa kraja partije: dugme za revanš odmah dobija prvi koji je za.
+      const { igracId } = (ws.deserializeAttachment() as Prikljucak | null) ?? { igracId: "" };
+      const za = stanjeGlasanja(s, (id) => this.povezan(id, ws)).za;
+      if (igracId === s.moderatorId && !s.nasumicna && za.length && !this.povezan(igracId, ws)) {
+        s.moderatorId = za[0];
+        promena = true;
+      }
+      if (promena) await this.ctx.storage.put("s", s);
     }
     // Moderator je možda otišao: proveri predaju uloge za 2 minuta. Ostali odmah vide da ga nema.
     await this.zakaziAlarm(s, ws);
@@ -568,6 +606,10 @@ export class Soba extends DurableObject<Env> {
       for (const i of s.igraci) i.spreman = true;
       if (!(await this.pokreni(s))) s.faza = "cekaonica";
     }
+    if (s.revansU && sad >= s.revansU && s.faza === "kraj") {
+      s.revansU = 0;
+      if (!s.sledeca && stanjeGlasanja(s, (id) => this.povezan(id)).sviZa) await this.napraviRevans(s);
+    }
     this.odgovoriZaSenku(s, sad);
     if (s.pauzaOd) {
       // Pauzirano (igra sam): sat stoji.
@@ -590,6 +632,8 @@ export class Soba extends DurableObject<Env> {
           this.izaberiPitanja(igraju.map((i) => i.id), oblasti, brojPitanja, s.opcije.tezina ?? "sve"));
     if (pitanja.length < Math.min(s.ponovi ? 1 : 5, brojPitanja)) return false;
     delete s.sledeca;
+    delete s.glasovi;
+    s.revansU = 0;
     for (const i of s.igraci) {
       i.uIgri = igraju.includes(i);
       i.poeni = 0;
@@ -871,12 +915,35 @@ export class Soba extends DurableObject<Env> {
   }
 
   /** Nova soba sa istim moderatorom i opcijama ("Igraj ponovo"). */
-  private async novaSoba(s: Stanje): Promise<string | null> {
+  /**
+   * Svi preostali su za revanš: kreće odbrojavanje (ODBROJAVANJE_REVANSA); neko se predomislio: staje.
+   * Vraća true ako se nešto promenilo.
+   */
+  private proveriRevans(s: Stanje, bez?: WebSocket): boolean {
+    if (!imaGlasanje(s) || s.sledeca || !s.glasovi) return false;
+    const { sviZa } = stanjeGlasanja(s, (id) => this.povezan(id, bez));
+    if (sviZa && !s.revansU) s.revansU = Date.now() + ODBROJAVANJE_REVANSA;
+    else if (!sviZa && s.revansU) s.revansU = 0;
+    else return false;
+    return true;
+  }
+
+  /** Nova soba za revanš: ko je rekao "Igram" stiže spreman, moderator je neko ko je za. */
+  private async napraviRevans(s: Stanje): Promise<boolean> {
+    const { za } = stanjeGlasanja(s, (id) => this.povezan(id));
+    const kod = await this.novaSoba(s, moderatorRevansa(s, za), za);
+    if (!kod) return false;
+    s.sledeca = kod;
+    s.revansU = 0;
+    return true;
+  }
+
+  private async novaSoba(s: Stanje, moderatorId = s.moderatorId, spremni: string[] = []): Promise<string | null> {
     for (let pokusaj = 0; pokusaj < 5; pokusaj++) {
       const kod = noviKod();
       const r = await this.env.SOBA.get(this.env.SOBA.idFromName(kod)).fetch("https://soba/init", {
         method: "POST",
-        body: JSON.stringify({ kod, moderatorId: s.moderatorId, opcije: s.opcije, nasumicna: s.nasumicna }),
+        body: JSON.stringify({ kod, moderatorId, opcije: s.opcije, nasumicna: s.nasumicna, spremni }),
       });
       if (r.ok) return kod;
     }
@@ -902,6 +969,9 @@ export class Soba extends DurableObject<Env> {
       izazov: s.izazov ?? null,
       nasumicna: !!s.nasumicna,
       sledeca: s.faza === "kraj" ? (s.sledeca ?? null) : null,
+      // Glasanje o revanšu (stare aplikacije ovo ne čitaju).
+      glasovi: s.faza === "kraj" ? (s.glasovi ?? {}) : {},
+      revansU: s.faza === "kraj" ? (s.revansU ?? 0) : 0,
       timovi: s.opcije.timovi && !s.izazov ? rezultatTimova(s.igraci) : null,
       pregled: s.faza === "kraj" ? pregledPartije(s) : null,
       dupli: Object.keys(s.dupli ?? {}),
