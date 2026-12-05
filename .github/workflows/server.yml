@@ -5,10 +5,10 @@ name: Server
 # u D1. Radi na WSL runneru na PC-ju.
 on:
   pull_request:
-    paths: ["server/**", "questions.js", ".github/workflows/server.yml"]
+    paths: ["server/**", "questions.js", "app/lib/ekrani/uvod.dart", ".github/workflows/server.yml"]
   push:
     branches: [main]
-    paths: ["server/**", "questions.js", ".github/workflows/server.yml"]
+    paths: ["server/**", "questions.js", "app/lib/ekrani/uvod.dart", ".github/workflows/server.yml"]
   workflow_dispatch:
 
 permissions:
