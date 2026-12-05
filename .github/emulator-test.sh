@@ -28,10 +28,9 @@ adb pull /sdcard/snimak.mp4 out/snimak.mp4 || true
 adb logcat -d > out/logcat.txt
 grep -n -A90 "FATAL EXCEPTION" out/logcat.txt > out/pad.txt || echo "nema FATAL EXCEPTION" > out/pad.txt
 cat out/pad.txt | head -80
-# Snimci ekrana u logu (base64, umanjeni), jer Claude ne može da preuzme artifact (blob host je blokiran).
+# Snimci ekrana u logu (base64, jedna linija po slici), jer Claude ne može da preuzme artifact (blob host je blokiran).
+set +x
 for f in out/korak-*.png out/ekran-kraj.png; do
-  [ -f "$f" ] || continue
-  if command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "$f" -vf scale=360:-1 -q:v 5 /tmp/mali.jpg; else cp "$f" /tmp/mali.jpg; fi
-  echo "SLIKA-POCETAK $(basename "$f")"; base64 -w0 /tmp/mali.jpg; echo; echo "SLIKA-KRAJ"
+  [ -f "$f" ] && echo "SLIKA $(basename "$f") $(base64 -w0 "$f")"
 done
 exit 0
