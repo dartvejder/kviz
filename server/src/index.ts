@@ -9,6 +9,7 @@ import { banka } from "./pitanja";
 import { citajPodatke, mesto, pitanjaIstorije, SQL_VRSTA, STRANA_ISTORIJE, ucesnici, VRSTE, type RedRezultata, type Vrsta } from "./istorija";
 import { NAJVISE_PORUKA, SQL_NEPROCITANO, ZIVOT_PORUKE, zaAplikaciju, type RedPoruke } from "./poruke";
 import { ispravanPushToken, jutarnjiPush, PLATFORME, pushIgracima, satUBeogradu, type PushEnv } from "./push";
+import { jutarnjiIzvestaji, posaljiIzvestaj, type IzvestajEnv, type Vrsta } from "./izvestaj";
 import { moderatorKljucOk, mojePrijave, type RedPrijave } from "./prijave";
 import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, noviLicniKod, par } from "./krug";
 import { nadimak, validanNadimak } from "./nadimci";
@@ -19,7 +20,7 @@ export { Red } from "./red";
 import { podeliPrisutne, type Ishod, type Prisutan } from "./prisustvo";
 import { pushPoziva } from "./red";
 
-export interface Env extends PrijavaEnv, PushEnv {
+export interface Env extends PrijavaEnv, PushEnv, IzvestajEnv {
   DB: D1Database;
   SOBA: DurableObjectNamespace;
   /** Red čekanja za brzu igru sa nepoznatima (jedan objekat, ime "red"). */
@@ -1626,6 +1627,19 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
   }
 
   // Najmanja dozvoljena verzija: starija aplikacija traži ažuriranje pre igre.
+  // Probno slanje statistike mejlom vlasniku (ide samo na IZVESTAJ_ZA, najviše 3 puta dnevno).
+  if (put === "/api/izvestaj/proba" && req.method === "POST") {
+    const vrsta = (url.searchParams.get("vrsta") ?? "dnevni") as Vrsta;
+    if (!["dnevni", "nedeljni", "mesecni"].includes(vrsta)) return greska("Nepoznata vrsta.", 400);
+    const kljuc = `izvestaj_proba_${danas()}`;
+    const bilo = await env.DB.prepare("SELECT vrednost FROM uvoz WHERE kljuc = ?").bind(kljuc).first<{ vrednost: string }>();
+    if (+(bilo?.vrednost ?? 0) >= 3) return greska("Danas je već poslato 3 probe.", 429);
+    await env.DB.prepare(
+      "INSERT INTO uvoz (kljuc, vrednost) VALUES (?, '1') ON CONFLICT (kljuc) DO UPDATE SET vrednost = CAST(vrednost AS INTEGER) + 1",
+    ).bind(kljuc).run();
+    return json({ poslato: await posaljiIzvestaj(env, vrsta) });
+  }
+
   if (put === "/api/verzija" && req.method === "GET") return json(minVerzija(env));
 
   if (put === "/api/oblasti" && req.method === "GET") {
@@ -1770,6 +1784,7 @@ export default {
       (async () => {
         await jutarnjiPush(env);
         await izvestajAdminu(env);
+        await jutarnjiIzvestaji(env);
         // Ključevi telefona koji se dva meseca nisu javili.
         await env.DB.prepare("DELETE FROM push_kljucevi WHERE azuriran < ?").bind(Date.now() - 60 * 24 * 60 * 60 * 1000).run();
         // Obaveštenja u aplikaciji starija od 30 dana.

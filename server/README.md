@@ -51,6 +51,19 @@ Pozivnica je običan link `https://kviz.dartbyte.app/i/KOD` (stari `kviz.dartcha
 Postavljanje radi `.github/workflows/server.yml` na main grani (tajna
 `CLOUDFLARE_API_TOKEN`).
 
+## Statistika mejlom
+
+`src/izvestaj.ts` šalje vlasniku statistiku u 8:00 (beogradsko vreme, isti cron kao jutarnji push):
+dnevnu svaki dan, nedeljnu ponedeljkom (prošla nedelja) i mesečnu 1. u mesecu (prošli mesec).
+Šalje se besplatno preko Cloudflare Email Routing-a (binding `MEJL`, pošiljalac `kviz@dartchat.trade`).
+
+Podešavanja u Cloudflare-u (ne u repou):
+- Email Routing uključen na `dartchat.trade`, a adresa primaoca potvrđena u *Destination addresses*.
+- Tajna `IZVESTAJ_ZA`: adresa primaoca (više njih zarezom). Bez nje se ništa ne šalje.
+- Opciono tajna `CF_ANALITIKA`: API token sa *Account Analytics: Read*, za potrošnju D1 i Worker-a u izveštaju.
+
+Proba: `POST /api/izvestaj/proba?vrsta=dnevni|nedeljni|mesecni` (ide samo na `IZVESTAJ_ZA`, najviše 3 puta dnevno).
+
 ## WebSocket poruke
 
 Klijent šalje: `spreman {da}`, `opcije {vreme, brojPitanja, oblasti}` (moderator),
