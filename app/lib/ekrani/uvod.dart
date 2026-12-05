@@ -23,7 +23,7 @@ const straneUvoda = [
   StranaUvoda(
     '🎤',
     'Da vidimo šta znaš!',
-    'Preko 9.000 pitanja iz 18 oblasti čeka na tebe. Okupi ekipu ili testiraj svoje znanje u dnevnom izazovu!',
+    'Preko 10.000 pitanja iz 18 oblasti čeka na tebe. Okupi ekipu ili testiraj svoje znanje u dnevnom izazovu!',
   ),
   StranaUvoda(
     '🎛️',
@@ -73,7 +73,7 @@ const kratakUvod = [
   StranaUvoda(
     '🎤',
     'Da vidimo šta znaš!',
-    'Preko 9.000 pitanja iz 18 oblasti. Svi dobijaju isto pitanje u isto vreme. '
+    'Preko 10.000 pitanja iz 18 oblasti. Svi dobijaju isto pitanje u isto vreme. '
         'Tačan odgovor donosi poene, a kad igrate zajedno uživo, najbrži dobija i bonus. Pogađanje se ne isplati!',
     bodovi: true,
   ),
