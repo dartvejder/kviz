@@ -22,6 +22,33 @@ class _TopEkranState extends State<TopEkran> {
   String _poredak = 'ukupno';
   late Future<(List<Map<String, dynamic>>, Map<String, dynamic>?)> _lista = _ucitaj();
 
+  /// Moj red u listi i sama lista: donji (prikačeni) red se prikazuje samo kad moj red nije na ekranu.
+  final _mojRed = GlobalKey();
+  final _listaOkvir = GlobalKey();
+  final _mojVidljiv = ValueNotifier<bool>(true);
+
+  @override
+  void dispose() {
+    _mojVidljiv.dispose();
+    super.dispose();
+  }
+
+  /// Da li se moj red u listi ceo vidi (nije odskrolovan van ekrana).
+  void _proveriVidljivost() {
+    if (!mounted) return;
+    final red = _mojRed.currentContext?.findRenderObject() as RenderBox?;
+    final okvir = _listaOkvir.currentContext?.findRenderObject() as RenderBox?;
+    var vidljiv = false;
+    if (red != null && okvir != null && red.attached && okvir.attached && red.hasSize && okvir.hasSize) {
+      final gore = red.localToGlobal(Offset.zero).dy;
+      final dole = gore + red.size.height;
+      final okvirGore = okvir.localToGlobal(Offset.zero).dy;
+      final okvirDole = okvirGore + okvir.size.height;
+      vidljiv = gore >= okvirGore - 1 && dole <= okvirDole + 1;
+    }
+    _mojVidljiv.value = vidljiv;
+  }
+
   /// Lista kruga i moje mesto među svima ({mesto, od}; mesto je null ako nisam igrao).
   Future<(List<Map<String, dynamic>>, Map<String, dynamic>?)> _ucitaj() async {
     if (_period == 'izazov') {
@@ -165,14 +192,15 @@ class _TopEkranState extends State<TopEkran> {
 
                 Widget red(int i, {bool prikacen = false}) {
                   final r = lista[i];
+                  final mojRed = r['id'] == ja;
                   final ispod = izazov
                       ? '${r['tacnih']} tačnih'
                       : _poredak == 'prosek'
                       ? (r['partija'] is int ? partija(r['partija'] as int) : null)
                       : null;
-                  // Koliko ti fali do mesta iznad.
+                  // Koliko ti fali do mesta iznad (u listi i u donjem redu).
                   String? doGore;
-                  if (prikacen && i > 0 && lista[i - 1][kljuc] is num && r[kljuc] is num) {
+                  if (mojRed && i > 0 && lista[i - 1][kljuc] is num && r[kljuc] is num) {
                     final fali = (lista[i - 1][kljuc] as num) - (r[kljuc] as num);
                     if (fali > 0) {
                       doGore =
@@ -180,36 +208,55 @@ class _TopEkranState extends State<TopEkran> {
                     }
                   }
                   final v = r[kljuc];
-                  return RedPoretka(
+                  final w = RedPoretka(
                     mesto: mesta[i],
                     avatar: r['avatar'] as String,
                     ime: r['ime'] as String,
                     poeni: v is int ? v : 0,
                     tekstPoena: v is int ? null : (v is num ? v.toStringAsFixed(1).replaceAll('.', ',') : (v == null ? '–' : '$v')),
-                    ja: r['id'] == ja,
+                    ja: mojRed,
                     ispod: doGore ?? ispod,
                   );
+                  return mojRed && !prikacen ? KeyedSubtree(key: _mojRed, child: w) : w;
                 }
+
+                // Posle crtanja proveri da li se moj red vidi u listi.
+                WidgetsBinding.instance.addPostFrameCallback((_) => _proveriVidljivost());
 
                 return Column(
                   children: [
                     Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        children: [
-                          Postolje(
-                            igraci: lista.take(naPostolju).toList(),
-                            mesta: mesta.take(naPostolju).toList(),
-                            poeni: kljuc,
-                          ),
-                          const SizedBox(height: 12),
-                          for (var i = naPostolju; i < lista.length; i++) red(i),
-                        ],
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (_) {
+                          _proveriVidljivost();
+                          return false;
+                        },
+                        child: ListView(
+                          key: _listaOkvir,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          children: [
+                            Postolje(
+                              igraci: lista.take(naPostolju).toList(),
+                              mesta: mesta.take(naPostolju).toList(),
+                              poeni: kljuc,
+                            ),
+                            const SizedBox(height: 12),
+                            for (var i = naPostolju; i < lista.length; i++) red(i),
+                          ],
+                        ),
                       ),
                     ),
-                    // Tvoje mesto je uvek vidljivo dole, ako nisi na postolju.
+                    // Tvoje mesto dole samo kad nisi na postolju i tvoj red u listi nije na ekranu.
                     if (moj >= naPostolju)
-                      Padding(padding: const EdgeInsets.fromLTRB(12, 6, 12, 4), child: red(moj, prikacen: true)),
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _mojVidljiv,
+                        builder: (context, vidljiv, _) => vidljiv
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                                child: red(moj, prikacen: true),
+                              ),
+                      ),
                     _medjuSvima(svi),
                   ],
                 );
