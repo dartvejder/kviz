@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Banka, jeTezine, uzorak, type Uspeh, type Zapis } from "../src/banka";
 import { seme } from "../src/igra";
@@ -77,6 +78,16 @@ describe("prava banka (build/pitanja.json)", () => {
     expect(banka.zapisi.length).toBeGreaterThan(9000);
     expect(banka.poId.size).toBe(banka.zapisi.length);
     expect(banka.oblasti.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it("uvod u aplikaciji pominje tačan broj pitanja (zaokružen na hiljadu)", () => {
+    // Posle svakog talasa novih pitanja osveži „Preko N.000 pitanja“ u app/lib/ekrani/uvod.dart
+    // (i opis na Play-u). Ovaj test pada kad broj u uvodu zaostane.
+    const uvod = readFileSync(new URL("../../app/lib/ekrani/uvod.dart", import.meta.url), "utf8");
+    const pomenuto = [...uvod.matchAll(/Preko (\d+)\.000 pitanja/g)].map((m) => Number(m[1]) * 1000);
+    expect(pomenuto.length).toBeGreaterThan(0);
+    const ocekivano = Math.floor(banka.zapisi.length / 1000) * 1000;
+    for (const n of pomenuto) expect(n).toBe(ocekivano);
   });
 
   it("id-jevi starih pitanja su isti kao u D1", () => {
