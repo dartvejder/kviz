@@ -17,3 +17,6 @@ if [ -n "$TOP_X" ]; then
   adb shell input tap "$TOP_X" "$TOP_Y"; sleep 15
   s 5-top-lista
 fi
+adb shell input keyevent 4; sleep 3            # nazad na početnu
+adb shell input tap 540 "${TOP_Y:-2079}"; sleep 12   # "Istorija" (srednje okruglo dugme)
+s 6-istorija
