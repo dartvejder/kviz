@@ -1,4 +1,5 @@
-// Baner reklama (AdMob) na dnu Top liste i Statistike. Nikad tokom igre.
+// Baner reklama (AdMob) na dnu ekrana za čitanje: Top lista, Statistika, Istorija partija (lista i
+// partija), Pregled pitanja i Dueli. Nikad tokom igre, u čekaonici ni pre rezultata.
 // Uključuje se sa servera (/api/verzija -> "reklame"): "ne" (podrazumevano), "proba" (Googleove
 // probne reklame, sa natpisom "Test Ad") ili "prave" (prave reklame, tek kad napravimo ad unit-e).
 import 'dart:convert';

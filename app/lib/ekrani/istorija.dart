@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../reklame.dart';
 import '../tema.dart';
 import 'pregled.dart';
 
@@ -121,6 +122,7 @@ class _IstorijaEkranState extends State<IstorijaEkran> {
     return KvizEkran(
       tema: t,
       naslov: 'Istorija partija',
+      dno: const BanerReklama(),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
@@ -579,6 +581,7 @@ class _PartijaEkranState extends State<PartijaEkran> {
     return KvizEkran(
       tema: t,
       naslov: 'Partija',
+      dno: const BanerReklama(),
       body: Center(
         child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: telo),
       ),

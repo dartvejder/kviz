@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../reklame.dart';
 import '../tema.dart';
 
 /// Pregled posle partije: sva pitanja, tačan odgovor i tvoj odgovor, uz prijavu lošeg pitanja.
@@ -18,6 +19,7 @@ class PregledEkran extends StatelessWidget {
     return KvizEkran(
       tema: t,
       naslov: 'Pregled pitanja',
+      dno: const BanerReklama(),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),

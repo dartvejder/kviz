@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../pozivnica.dart';
+import '../reklame.dart';
 import '../tema.dart';
 import 'igra.dart';
 import 'prijatelji.dart';
@@ -290,6 +291,7 @@ class _DueliEkranState extends State<DueliEkran> {
     return KvizEkran(
       tema: t,
       naslov: 'Dueli',
+      dno: const BanerReklama(),
       body: FutureBuilder(
         future: _dueli,
         builder: (context, snap) {
