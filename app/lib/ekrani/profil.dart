@@ -9,6 +9,8 @@ import '../tema.dart';
 import '../prijava.dart';
 import 'sacuvaj.dart';
 import 'statistika.dart';
+import '../avatar_birac.dart';
+import '../avatari.dart';
 
 /// Ime, avatar i nadimak za brzu igru; prvi put pravi nalog. Ovde je i "Obriši nalog".
 class ProfilEkran extends StatefulWidget {
@@ -20,7 +22,7 @@ class ProfilEkran extends StatefulWidget {
 
 class _ProfilEkranState extends State<ProfilEkran> {
   late final _ime = TextEditingController(text: Api.i.nalog?.ime ?? '');
-  late String _avatar = Api.i.nalog?.avatar ?? avatari.first;
+  late String _avatar = Api.i.nalog?.avatar ?? prviAvatar;
   bool _radim = false;
 
   /// Nadimak za brzu igru (nepoznati vide samo njega); novi igrač dobija nasumičan predlog.
@@ -96,16 +98,13 @@ class _ProfilEkranState extends State<ProfilEkran> {
             children: [
               Center(
                 child: Container(
-                  width: 92,
-                  height: 92,
-                  alignment: Alignment.center,
+                  padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: t.povrsina2,
-                    shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
+                    shape: BoxShape.circle,
                     border: Border.all(color: t.primarna, width: 3),
                     boxShadow: [BoxShadow(color: t.primarna.withValues(alpha: .35), blurRadius: 24)],
                   ),
-                  child: Text(_avatar, style: const TextStyle(fontSize: 50)),
+                  child: AvatarSlika(_avatar, velicina: 76),
                 ),
               ),
               const SizedBox(height: 16),
@@ -123,35 +122,7 @@ class _ProfilEkranState extends State<ProfilEkran> {
               const SizedBox(height: 8),
               const Text('Izaberi avatar'),
               const SizedBox(height: 8),
-              GridView.count(
-                crossAxisCount: 5,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                children: [
-                  for (final a in avatari)
-                    Semantics(
-                      selected: a == _avatar,
-                      button: true,
-                      label: a,
-                      child: InkWell(
-                        customBorder: t.zaobljenje == 0 ? const RoundedRectangleBorder() : const CircleBorder(),
-                        onTap: () => setState(() => _avatar = a),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
-                            color: a == _avatar ? t.primarna.withValues(alpha: .22) : t.povrsina2,
-                            border: Border.all(color: a == _avatar ? t.primarna : Colors.transparent, width: 2.5),
-                          ),
-                          child: Text(a, style: const TextStyle(fontSize: 28)),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              BiracAvatara(avatar: _avatar, promena: (a) => setState(() => _avatar = a)),
               // Nadimak za brzu igru: bira se pri prvoj brzoj igri, posle se menja ovde.
               if (!widget.prvi && Api.i.nalog?.nadimak != null) ...[
                 const SizedBox(height: 24),

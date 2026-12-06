@@ -11,6 +11,7 @@ import 'dueli.dart';
 import 'igra.dart';
 import 'profil.dart' show imaSlovo;
 import 'top.dart' show partija;
+import '../avatari.dart';
 
 /// Krug prijatelja: ljudi sa kojima si igrao i oni koji su prihvatili tvoj link (ili ti njihov).
 /// Gore tri okrugla dugmeta (Dodaj, Nedavni, Dueli), pa zahtevi za prijateljstvo ako ih ima,
@@ -97,7 +98,7 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
     try {
       final p = await Api.i.odgovoriNaZahtev(z['id'] as String, prihvati: prihvati);
       if (p != null) {
-        poruke.showSnackBar(SnackBar(content: Text('${p['avatar']} ${p['ime']} je sada u tvom krugu prijatelja.')));
+        poruke.showSnackBar(SnackBar(content: Text('${emojiAvatara(p['avatar'])} ${p['ime']} je sada u tvom krugu prijatelja.')));
         _osvezi();
       }
     } on Exception catch (e) {
@@ -338,7 +339,7 @@ class _Zahtev extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Text(z['avatar'] as String? ?? '', style: const TextStyle(fontSize: 28)),
+          AvatarSlika(z['avatar'] as String? ?? '', velicina: 28),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -826,7 +827,7 @@ Future<bool> meniIgraca(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(igrac['avatar'] as String? ?? '', style: const TextStyle(fontSize: 54)),
+              AvatarSlika(igrac['avatar'] as String? ?? '', velicina: 54),
               const SizedBox(height: 4),
               imeIgraca(t, ime, velicina: 22),
               // Međusobni skor: partije u kojima ste oboje igrali.
@@ -956,7 +957,7 @@ class _RaskidiEkranState extends State<RaskidiEkran> {
             children: [
               for (final r in lista)
                 ListTile(
-                  leading: Text(r['avatar'] as String, style: const TextStyle(fontSize: 28)),
+                  leading: AvatarSlika(r['avatar'] as String, velicina: 28),
                   title: Text(r['ime'] as String),
                   subtitle: Text(r['blok'] == 1 ? 'Blokiran' : 'Uklonjen iz prijatelja'),
                   trailing: TextButton(
@@ -1044,7 +1045,7 @@ class _NedavniEkranState extends State<NedavniEkran> {
                   RedTeme(
                     child: Row(
                       children: [
-                        Text(p['avatar'] as String, style: const TextStyle(fontSize: 26)),
+                        AvatarSlika(p['avatar'] as String, velicina: 26),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(

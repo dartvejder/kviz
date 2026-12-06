@@ -5,6 +5,7 @@ import '../api.dart';
 import '../reklame.dart';
 import '../tema.dart';
 import 'pregled.dart';
+import '../avatari.dart';
 
 /// Vrste partija: naziv, ikonica i boja ikonice u listi.
 const _vrste = {
@@ -364,7 +365,7 @@ class _RedPartije extends StatelessWidget {
       opis = Row(
         children: [
           for (final x in protivnici.take(4))
-            Text(x['avatar'] as String? ?? '🙂', style: const TextStyle(fontSize: 15)),
+            AvatarSlika(x['avatar'] as String? ?? '🙂', velicina: 15),
           const SizedBox(width: 6),
           Expanded(
             child: Text(

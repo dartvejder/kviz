@@ -24,6 +24,7 @@ import '../revans.dart';
 import 'dueli.dart';
 import 'pregled.dart';
 import 'prijatelji.dart';
+import '../avatari.dart';
 
 /// Soba: čekaonica, pitanja, otkrivanje i kraj, sve iz stanja sa servera.
 class IgraEkran extends StatefulWidget {
@@ -82,7 +83,7 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
       if (TokomIgre.i.uPartiji) {
         TokomIgre.i.dodaj(Propusteno(tekst: tekst, avatar: p['avatar'] as String?));
       } else {
-        poruke.showSnackBar(SnackBar(content: Text('${p['avatar']} $tekst')));
+        poruke.showSnackBar(SnackBar(content: Text('${emojiAvatara(p['avatar'])} $tekst')));
       }
     } catch (_) {
       // Nije bitno za igru.
@@ -453,7 +454,7 @@ class Cekaonica extends StatelessWidget {
               if (nasumicna) ...[
                 if (ja['ime'] != null)
                   Text(
-                    'Tvoj nadimak: ${ja['avatar'] ?? ''} ${ja['ime']}',
+                    'Tvoj nadimak: ${emojiAvatara(ja['avatar'] ?? '')} ${ja['ime']}',
                     style: t.naslov(velicina: 16, boja: t.istaknut, tezina: FontWeight.w800),
                   ),
                 const SizedBox(height: 4),
@@ -640,7 +641,7 @@ class Cekaonica extends StatelessWidget {
           : () => s['nasumicna'] == true
                 ? meniIgraca(context, i, zahtevIzSobe: s['kod'] as String)
                 : meniIgraca(context, i, prijatelj: true),
-      leading: Text(i['avatar'], style: const TextStyle(fontSize: 26)),
+      leading: AvatarSlika(i['avatar'], velicina: 26),
       title: Text(
         i['ime'] + (i['id'] == s['moderatorId'] ? '  (moderator)' : ''),
         style: t.tekstStil(velicina: 15.5, tezina: FontWeight.w700),
@@ -677,7 +678,7 @@ class RedPozvanog extends StatelessWidget {
         dense: true,
         visualDensity: VisualDensity.compact,
         contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-        leading: Text(p['avatar'] as String? ?? '🙂', style: const TextStyle(fontSize: 26)),
+        leading: AvatarSlika(p['avatar'] as String? ?? '🙂', velicina: 26),
         title: Text(p['ime'] as String? ?? '', style: t.tekstStil(velicina: 15.5, tezina: FontWeight.w700)),
         subtitle: Text(opis, style: t.tekstStil(velicina: 12.5, tezina: FontWeight.w600, boja: boja)),
         trailing: Icon(ikona, color: boja),
@@ -1175,7 +1176,7 @@ class _PitanjeViewState extends State<PitanjeView> {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final i in prikaz) ...[
-            Text(i['avatar'] as String, style: const TextStyle(fontSize: 18)),
+            AvatarSlika(i['avatar'] as String, velicina: 18),
             if (prikaz.length == 1 && i['id'] == ja)
               Padding(
                 padding: const EdgeInsets.only(left: 3),
@@ -1807,7 +1808,7 @@ class _KrajState extends State<Kraj> {
                 ? (prvi.length == 2
                       ? '${prvi[0]['ime']} i ${prvi[1]['ime']} dele prvo mesto'
                       : '${prvi.length} igrača dele prvo mesto')
-                : 'Pobednik: ${igraci.first['avatar']} ${igraci.first['ime']}',
+                : 'Pobednik: ${emojiAvatara(igraci.first['avatar'])} ${igraci.first['ime']}',
             style: t.naslov(velicina: 18, tezina: FontWeight.w700),
             textAlign: TextAlign.center,
           ),
@@ -1901,7 +1902,7 @@ class _KrajState extends State<Kraj> {
             children: [
               for (final i in igraci.where((i) => i['id'] != Api.i.nalog?.id && i['senka'] != true))
                 ActionChip(
-                  avatar: Text(i['avatar'] as String),
+                  avatar: AvatarSlika(i['avatar'] as String, velicina: 16),
                   label: Text(i['ime'] as String),
                   onPressed: () => meniIgraca(context, i, zahtevIzSobe: widget.s['kod'] as String),
                 ),
@@ -2070,7 +2071,7 @@ class Postolje extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(_medalje[mesto] ?? '$mesto.', style: const TextStyle(fontSize: 20)),
-                Text(i['avatar'], style: const TextStyle(fontSize: 26)),
+                AvatarSlika(i['avatar'], velicina: 26),
                 Text(i['ime'], maxLines: 1, overflow: TextOverflow.ellipsis),
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -2254,7 +2255,7 @@ class TrenutakTraka extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(tr.emodzi, style: const TextStyle(fontSize: 22)),
+            AvatarSlika(tr.emodzi, velicina: 22),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -2332,7 +2333,7 @@ class _DuelRezultatState extends State<DuelRezultat> {
                       ? [BoxShadow(color: t.istaknut.withValues(alpha: .45 * v), blurRadius: 24)]
                       : null,
                 ),
-                child: Text('${i['avatar']}', style: const TextStyle(fontSize: 40)),
+                child: AvatarSlika(i['avatar'], velicina: 40),
               ),
             ),
             const SizedBox(height: 10),
@@ -2479,7 +2480,7 @@ class TrakaPoena extends StatelessWidget {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              Text(i['avatar'] as String, style: const TextStyle(fontSize: 24)),
+              AvatarSlika(i['avatar'] as String, velicina: 24),
               if (poeni == null && i['odgovorio'] == true)
                 Positioned(right: -4, bottom: -2, child: Icon(Icons.check_circle, size: 14, color: t.tacno)),
               if (bezVeze && !(poeni == null && i['odgovorio'] == true))

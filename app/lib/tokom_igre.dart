@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'tema.dart';
+import 'avatari.dart';
 
 /// Obaveštenje koje je stiglo dok traje partija: ne iskače preko pitanja, nego čeka
 /// u zvoncetu (gore desno) i na ekranu "Partija završena" ("Dok si igrao").
@@ -71,7 +72,7 @@ class DokSiIgrao extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: Row(
                   children: [
-                    Text(p.avatar ?? '🔔', style: const TextStyle(fontSize: 22)),
+                    AvatarSlika(p.avatar ?? '🔔', velicina: 22),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(p.tekst, style: t.tekstStil(velicina: 14, tezina: FontWeight.w600)),

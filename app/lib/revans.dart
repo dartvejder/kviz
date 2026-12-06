@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'tema.dart';
+import 'avatari.dart';
 
 /// Glas igrača za revanš na kraju partije: true = igra, false = ne ovaj put, null = još odlučuje.
 bool? mojGlas(Map<String, dynamic> s, String? ja) => (s['glasovi'] as Map?)?[ja] as bool?;
@@ -228,7 +229,7 @@ class _RevansGlasanjeState extends State<RevansGlasanje> {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           children: [
-            SizedBox(width: 30, child: Text(i['avatar'] as String? ?? '🙂', style: const TextStyle(fontSize: 22))),
+            SizedBox(width: 30, child: AvatarSlika(i['avatar'] as String? ?? '🙂', velicina: 22)),
             const SizedBox(width: 6),
             Expanded(
               child: Text(

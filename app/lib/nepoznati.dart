@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'tema.dart';
 import 'zvuk.dart';
+import 'avatari.dart';
 
 /// Brza igra sa nepoznatima i "Dostupan za brzu igru" (prekidač ispod dugmeta Brza igra; podrazumevano
 /// isključeno dok igrač prvi put ne pristane). Igrač ulazi u red, a server spoji 2 do 6 igrača u novu
@@ -93,7 +94,7 @@ class _BiracNadimkaState extends State<BiracNadimka> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          '${widget.avatar ?? ''} $_pridev $_zivotinja'.trim(),
+          '${emojiAvatara(widget.avatar ?? '')} $_pridev $_zivotinja'.trim(),
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
         ),
@@ -569,7 +570,7 @@ class _TrazenjeDijalogState extends State<TrazenjeDijalog> with TickerProviderSt
                     children: [
                       const TextSpan(text: 'Igraš kao '),
                       TextSpan(
-                        text: '${widget.avatar} ${widget.nadimak}',
+                        text: '${emojiAvatara(widget.avatar)} ${widget.nadimak}',
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ],
@@ -643,7 +644,7 @@ class _Avatar extends StatelessWidget {
       border: Border.all(color: t.primarna, width: 3),
       boxShadow: t.senkaPrimarna,
     ),
-    child: Text(avatar, style: const TextStyle(fontSize: 40)),
+    child: AvatarSlika(avatar, velicina: 40),
   );
 }
 

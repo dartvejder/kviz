@@ -13,6 +13,7 @@ import { jutarnjiIzvestaji, posaljiIzvestaj, type IzvestajEnv, type Vrsta as Vrs
 import { moderatorKljucOk, mojePrijave, type RedPrijave } from "./prijave";
 import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, noviLicniKod, par } from "./krug";
 import { nadimak, validanNadimak } from "./nadimci";
+import { emojiAvatara, proveriAvatar } from "./avatari";
 
 export { Soba } from "./soba";
 import { odbijVezu } from "./soba";
@@ -95,7 +96,7 @@ function javiAdminu(env: Env, ctx: ExecutionContext, ja: IgracRed, sta: string) 
 function javiNovogPrijatelja(env: Env, kome: string, ja: IgracRed) {
   return pushIgracima(env, [kome], "pozivi", {
     naslov: "Novi prijatelj u Kvizu",
-    tekst: `${ja.avatar} ${ja.ime} je prihvatio tvoj zahtev: sada ste prijatelji.`,
+    tekst: `${emojiAvatara(ja.avatar)} ${ja.ime} je prihvatio tvoj zahtev: sada ste prijatelji.`,
     podaci: { tip: "prijatelj", id: ja.id },
     tag: `prijatelj-${ja.id}`,
   });
@@ -193,10 +194,8 @@ const PRIJAVA_PARTIJA = 3;
 const DAN_MS = 24 * 3600_000;
 const SKRIVENO_IME = "Igrač";
 
-const AVATARI = [
-  "🦊", "🐼", "🐯", "🦁", "🐸", "🐵", "🐨", "🐙", "🦄", "🐲", "🦉", "🐧", "🐢",
-  "🦖", "🐝", "🐬", "🦀", "🐺", "🐮", "🐷", "🦋", "🐞", "🐻", "🐰", "🦒",
-];
+/** Avatar novog naloga kad aplikacija ne pošalje ispravan (ili pošalje zaključan, a značaka još nema). */
+const PRVI_AVATAR = "lisica.0";
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -366,7 +365,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const telo = (await req.json().catch(() => ({}))) as { ime?: unknown; avatar?: unknown; robot?: unknown };
     const ime = cistoIme(telo.ime);
     if (!ime) return greska("Upiši ime.", 400);
-    const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : AVATARI[0];
+    const avatar = (await proveriAvatar(telo.avatar, async () => [])) === "ok" ? (telo.avatar as string) : PRVI_AVATAR;
     // Aplikacija javlja kad radi na Google-ovom test uređaju (Firebase Test Lab): takav nalog se ne vidi na listama.
     const { id, token } = await napraviIgraca(env, ime, avatar, telo.robot === true, zemljaZahteva(req));
     return json({ id, token, ime, avatar }, 201);
@@ -400,7 +399,12 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (req.method === "PUT") {
       const telo = (await req.json().catch(() => ({}))) as { ime?: unknown; avatar?: unknown };
       const ime = cistoIme(telo.ime) ?? ja.ime;
-      const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : ja.avatar;
+      let avatar = ja.avatar;
+      if (telo.avatar !== undefined && telo.avatar !== ja.avatar) {
+        const p = await proveriAvatar(telo.avatar, () => znackeIgraca(env, ja.id));
+        if (p === "zakljucan") return greska("Ovaj avatar se osvaja značkom.", 403);
+        if (p === "ok") avatar = telo.avatar as string;
+      }
       await env.DB.batch([
         env.DB.prepare("UPDATE igraci SET ime = ?, avatar = ? WHERE id = ?").bind(ime, avatar, ja.id),
         env.DB.prepare("UPDATE preimenovanja SET reseno = 1 WHERE igrac_id = ? AND reseno = 0").bind(ja.id),
@@ -474,7 +478,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       stanje = "povezan";
     } else {
       const ime = cistoIme(telo.ime) ?? identitet.ime ?? "Igrač";
-      const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : AVATARI[0];
+      const avatar = (await proveriAvatar(telo.avatar, async () => [])) === "ok" ? (telo.avatar as string) : PRVI_AVATAR;
       nalog = { ...(await napraviIgraca(env, ime, avatar, false, zemljaZahteva(req))), ime, avatar };
       stanje = "nov";
     }
@@ -643,7 +647,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       ctx.waitUntil(
         pushIgracima(env, [drugi], "pozivi", {
           naslov: "Stigao je tvoj prijatelj 🎉",
-          tekst: `${ja.avatar} ${ja.ime} je prihvatio tvoj poziv: sada ste prijatelji. Pozovi ga u igru!`,
+          tekst: `${emojiAvatara(ja.avatar)} ${ja.ime} je prihvatio tvoj poziv: sada ste prijatelji. Pozovi ga u igru!`,
           podaci: { tip: "prijatelj", id: ja.id },
           tag: `prijatelj-${ja.id}`,
         }).then(() => undefined),
@@ -822,7 +826,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       ctx.waitUntil(
         pushIgracima(env, [kome], "pozivi", {
           naslov: "Zahtev za prijateljstvo",
-          tekst: `${ja.avatar} ${ja.nadimak ?? nadimak(ja.id)} iz brze igre želi da ti bude prijatelj.`,
+          tekst: `${emojiAvatara(ja.avatar)} ${ja.nadimak ?? nadimak(ja.id)} iz brze igre želi da ti bude prijatelj.`,
           podaci: { tip: "zahtev" },
           tag: `zahtev-${ja.id}`,
         }),
@@ -976,7 +980,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const broj = (JSON.parse(moj.pitanja) as unknown[]).length;
     ctx.waitUntil(
       pushIgracima(env, novi, "pozivi", {
-        naslov: `${ja.avatar} ${ja.ime} te izaziva!`,
+        naslov: `${emojiAvatara(ja.avatar)} ${ja.ime} te izaziva!`,
         tekst: `Možeš li bolje? Čeka te ${broj} pitanja, igraš kad ti odgovara.`,
         podaci: { tip: "duel", snimak: String(snimak) },
         tag: `duel-${snimak}`,
@@ -1822,3 +1826,9 @@ export default {
     );
   },
 } satisfies ExportedHandler<Env>;
+
+/** Značke igrača (za otključane avatare). */
+async function znackeIgraca(env: Env, id: string): Promise<string[]> {
+  const r = await env.DB.prepare("SELECT znacka FROM znacke WHERE igrac_id = ?").bind(id).all<{ znacka: string }>();
+  return r.results.map((z) => z.znacka);
+}

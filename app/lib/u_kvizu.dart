@@ -6,6 +6,7 @@ import 'api.dart';
 import 'nepoznati.dart';
 import 'prisustvo.dart';
 import 'tema.dart';
+import 'avatari.dart';
 
 /// Ispod dugmeta "Brza igra": prekidač "Dostupan za brzu igru" (ko je u Kvizu vidi se na dugmetu Prijatelji).
 class TrakaDostupnosti extends StatefulWidget {
@@ -107,7 +108,7 @@ class _KoJeTuState extends State<_KoJeTu> {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              Text(avatar, style: const TextStyle(fontSize: 28)),
+              AvatarSlika(avatar, velicina: 28),
               Positioned(
                 right: -2,
                 bottom: 0,
@@ -312,14 +313,14 @@ class _NekoTraziState extends State<_NekoTrazi> {
                   border: Border.all(color: t.primarna, width: 3),
                   boxShadow: t.senkaPrimarna,
                 ),
-                child: Text(z.avatar, style: const TextStyle(fontSize: 40)),
+                child: AvatarSlika(z.avatar, velicina: 40),
               ),
             ),
             const SizedBox(height: 12),
             Text('${z.nadimak} traži partiju', textAlign: TextAlign.center, style: t.naslov(velicina: 21)),
             const SizedBox(height: 4),
             Text(
-              'Brza igra, 10 pitanja. Igraš kao ${Api.i.nalog?.avatar ?? ''} ${mojNadimak()}.',
+              'Brza igra, 10 pitanja. Igraš kao ${emojiAvatara(Api.i.nalog?.avatar ?? '')} ${mojNadimak()}.',
               textAlign: TextAlign.center,
               style: t.tekstStil(velicina: 13, tezina: FontWeight.w500, boja: t.tekst.withValues(alpha: .8)),
             ),
@@ -390,7 +391,7 @@ Future<bool?> pozivDijalog(BuildContext context, PozivUzivo p) => showDialog<boo
                   border: Border.all(color: t.primarna, width: 3),
                   boxShadow: t.senkaPrimarna,
                 ),
-                child: Text(p.avatar, style: const TextStyle(fontSize: 40)),
+                child: AvatarSlika(p.avatar, velicina: 40),
               ),
             ),
             const SizedBox(height: 12),

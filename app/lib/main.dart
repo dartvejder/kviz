@@ -33,6 +33,7 @@ import 'u_kvizu.dart';
 import 'zvuk.dart';
 import 'reklame.dart';
 import 'analitika.dart';
+import 'avatari.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -978,7 +979,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
                                       shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
                                       border: Border.all(color: t.istaknut, width: 2),
                                     ),
-                                    child: Text(ja.avatar, style: const TextStyle(fontSize: 26)),
+                                    child: AvatarSlika(ja.avatar, velicina: 26),
                                   ),
                                   const SizedBox(width: 10),
                                   Flexible(
@@ -1272,7 +1273,7 @@ class PozivBaner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Text(poziv['avatar'] as String? ?? '', style: const TextStyle(fontSize: 30)),
+          AvatarSlika(poziv['avatar'] as String? ?? '', velicina: 30),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -1341,7 +1342,7 @@ class DuelKartica extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text('${duel['avatar']}', style: const TextStyle(fontSize: 34)),
+              AvatarSlika(duel['avatar'], velicina: 34),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

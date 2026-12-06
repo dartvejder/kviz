@@ -9,6 +9,7 @@
 // prijatelja u sobu dok je igrač usred partije čuva uz njegovu vezu i šalje kad partija završi
 // ({t:'poziv'}). Ni ovo ne piše u bazu; pola sata posle poziva pamti (u svom skladištu, ne u D1)
 // u koje je sobe ko pozvan, da te sobe odmah vide kad otvori Kviz, uđe u partiju ili izađe.
+import { emojiAvatara } from "./avatari";
 import { DurableObject } from "cloudflare:workers";
 import { noviKod, type StanjePoziva } from "./igra";
 import type { Env } from "./index";
@@ -36,7 +37,7 @@ const porukaPoziva = (p: PozivNaCekanju, kasnije: boolean) => ({ t: "poziv", ...
 
 /** Push poziva (kad pozvani nema otvorenu aplikaciju). */
 export const pushPoziva = (kod: string, ime: string, avatar: string) => ({
-  naslov: `${avatar} ${ime} te zove u Kviz`,
+  naslov: `${emojiAvatara(avatar)} ${ime} te zove u Kviz`,
   tekst: `Soba ${kod} te čeka. Dodirni da uđeš.`,
   podaci: { tip: "poziv", kod, ime },
   tag: `poziv-${kod}`,

@@ -1,4 +1,5 @@
 // Prisustvo u aplikaciji (vidi red.ts): čiste funkcije, da se mogu testirati bez Cloudflare-a.
+import { emojiAvatara } from "./avatari";
 
 /**
  * Gde je igrač: na početnom ekranu, usred partije ili na nekom drugom ekranu (čekaonica, top lista...).
@@ -128,7 +129,7 @@ export function komeJavitiUlazak(
 
 /** Push "prijatelj je ušao u Kviz"; dodir otvara ekran Prijatelji (odakle se zove u igru). */
 export const pushUlaska = (p: Pick<Prisutan, "id" | "ime" | "avatar">) => ({
-  naslov: `${p.avatar} ${p.ime} je u Kvizu`,
+  naslov: `${emojiAvatara(p.avatar)} ${p.ime} je u Kvizu`,
   tekst: "Sad je u aplikaciji. Dodirni i pozovi na partiju.",
   podaci: { tip: "prijatelj" },
   tag: `usao-${p.id}`,
