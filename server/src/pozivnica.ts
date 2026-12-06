@@ -1,5 +1,6 @@
 // Pozivnice: stranica /i/KOD (ili /i/KOD/S, S = ko je podelio) i fajlovi koji telefonu kažu da taj link
 // otvara aplikaciju (Android App Links i iPhone Universal Links).
+import { emojiAvatara } from "./avatari";
 import { KOD_REGEX, SLOT_REGEX } from "./igra";
 import { LICNI_REGEX } from "./krug";
 
@@ -194,7 +195,7 @@ export function stranicaPozivnice(
   const put2 = `/i/${kod}${slot ? `/${slot}` : ""}${upitPoziva(upit)}`;
   const ime = info.od?.ime ?? "";
   const ko = ime ? esc(ime) : "Prijatelj";
-  const avatar = esc(info.od?.avatar ?? "🧠");
+  const avatar = esc(info.od?.avatar ? emojiAvatara(info.od.avatar) : "🧠");
   if (info.faza === "igra" || info.faza === "kraj" || info.faza === null) {
     // Partija je počela ili soba više ne postoji: ostaje prijateljstvo (ako se zna ko zove).
     const dugme = akuzativ(ime) ? `Dodaj ${esc(akuzativ(ime)!)} za prijatelja` : "Dodaj za prijatelja";
@@ -215,7 +216,7 @@ ${instalacija(komeDativ(ime), javno, "Pa ponovo dodirni ovaj link.")}`,
   }
   const ceka = info.ceka ?? [];
   const cekaRed = ceka.length
-    ? `<div class="cekaju"><span>${ceka.map((c) => esc(c.avatar)).join("")}</span>${esc(nabroj(ceka.map((c) => c.ime)))} ${ceka.length === 1 ? "čeka" : "čekaju"} u sobi</div>`
+    ? `<div class="cekaju"><span>${ceka.map((c) => esc(emojiAvatara(c.avatar))).join("")}</span>${esc(nabroj(ceka.map((c) => c.ime)))} ${ceka.length === 1 ? "čeka" : "čekaju"} u sobi</div>`
     : "";
   const naslov = `${ime ? `${esc(ime)} te zove` : "Pozvan si"} na kviz!`;
   return strana({

@@ -4,6 +4,7 @@ import 'api.dart';
 import 'ekrani/igra.dart';
 import 'moje_sobe.dart';
 import 'tema.dart';
+import 'avatari.dart';
 
 /// Međusobni poziv: Marko je već pozvao Anu u svoju sobu, a Ana sad zove Marka. Umesto druge sobe
 /// sa po jednim igračem, Ani se nudi da uđe kod Marka (i povede ostale koje je označila).
@@ -88,7 +89,7 @@ Future<String?> pitajVecPozvan(
                   onPressed: () => Navigator.pop(c, p['kod'] as String),
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
                   child: Text(
-                    vise ? '${p['avatar']} Uđi kod: ${p['ime']}' : 'Uđi u sobu: ${p['ime']}',
+                    vise ? '${emojiAvatara(p['avatar'])} Uđi kod: ${p['ime']}' : 'Uđi u sobu: ${p['ime']}',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -251,7 +252,7 @@ class _KoJeUSobi extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
-            'U sobi: ${ceka.map((i) => '${i['avatar']} ${i['ime']}').join(' · ')}',
+            'U sobi: ${ceka.map((i) => '${emojiAvatara(i['avatar'])} ${i['ime']}').join(' · ')}',
             textAlign: TextAlign.center,
             style: stil,
           ),
@@ -278,7 +279,7 @@ class _VelikiAvatar extends StatelessWidget {
         border: Border.all(color: t.istaknut, width: 3),
         boxShadow: [BoxShadow(color: t.istaknut.withValues(alpha: .35), blurRadius: 20)],
       ),
-      child: Text(avatar, style: const TextStyle(fontSize: 42)),
+      child: AvatarSlika(avatar, velicina: 42),
     );
   }
 }

@@ -1,5 +1,6 @@
 // Jedna soba = jedan Durable Object. Drži igrače, opcije, tajmer i bodovanje.
 // WebSocket hibernacija: stanje je uvek u storage-u, ne samo u memoriji.
+import { emojiAvatara, razlicitAvatar } from "./avatari";
 import { odgovoriZaIstoriju, pitanjaZaIstoriju, podaciZaIstoriju, vrstaPartije } from "./istorija";
 import { DurableObject } from "cloudflare:workers";
 import {
@@ -313,7 +314,8 @@ export class Soba extends DurableObject<Env> {
         }
         // Revanš: ko je u prošloj sobi rekao "Igram", stiže spreman.
         const spreman = !!s.spremni?.includes(id) && s.faza === "cekaonica";
-        igrac = { id, s: noviSlot(s.igraci), ime, avatar, spreman, uIgri: false, poeni: 0, tacnih: 0 };
+        const mojAvatar = razlicitAvatar(avatar, s.igraci.map((i) => i.avatar));
+        igrac = { id, s: noviSlot(s.igraci), ime, avatar: mojAvatar, spreman, uIgri: false, poeni: 0, tacnih: 0 };
         // Nadimak se pamti i van brze igre (senka iz solo partije se prikazuje pod nadimkom).
         igrac.nadimak = nadimak(id, s.nasumicna ? s.igraci.map((i) => i.nadimak ?? "") : [], izabran);
         s.igraci.push(igrac);
@@ -321,7 +323,8 @@ export class Soba extends DurableObject<Env> {
         await this.javiModeratoru(s, igrac);
       } else {
         igrac.ime = ime;
-        igrac.avatar = avatar;
+        const ja = igrac;
+        igrac.avatar = razlicitAvatar(avatar, s.igraci.filter((i) => i !== ja).map((i) => i.avatar));
         // Sobe od pre kratkih linkova.
         igrac.s ??= noviSlot(s.igraci);
       }
@@ -367,7 +370,7 @@ export class Soba extends DurableObject<Env> {
     const ostali = s.igraci.filter((i) => i.id !== mod && i.id !== novi.id).length;
     this.ctx.waitUntil(
       pushIgracima(this.env, [mod], "pozivi", {
-        naslov: `${novi.avatar} ${novi.ime} je u tvojoj sobi`,
+        naslov: `${emojiAvatara(novi.avatar)} ${novi.ime} je u tvojoj sobi`,
         tekst: ostali ? `Soba ${s.kod}: čeka te još ${ostali + 1} igrača. Dodirni da uđeš.` : `Soba ${s.kod} te čeka. Dodirni da uđeš.`,
         podaci: { tip: "soba", kod: s.kod, ime: novi.ime },
         tag: `soba-${s.kod}`,

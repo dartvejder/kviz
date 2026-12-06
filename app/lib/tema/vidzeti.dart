@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'kontroler.dart';
 import 'model.dart';
+import '../avatari.dart';
 
 /// Trenutna tema.
 KvizTema temaOd(BuildContext context) => _TemaScope.of(context);
@@ -432,7 +433,7 @@ class RedPoretka extends StatelessWidget {
               shape: t.zaobljenje == 0 ? BoxShape.rectangle : BoxShape.circle,
               border: bojaTima != null ? Border.all(color: bojaTima!, width: 2.5) : null,
             ),
-            child: Text(avatar, style: const TextStyle(fontSize: 22)),
+            child: AvatarSlika(avatar, velicina: 22),
           ),
           const SizedBox(width: 10),
           Expanded(

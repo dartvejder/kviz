@@ -4,6 +4,7 @@ import '../api.dart';
 import '../main.dart';
 import '../prijava.dart';
 import '../tema.dart';
+import '../avatari.dart';
 
 /// Prednosti prijave, isti tekst na kartici početnog ekrana i ovde.
 const prednostiPrijave = [
@@ -52,8 +53,8 @@ class _SacuvajEkranState extends State<SacuvajEkran> {
                     builder: (c) => AlertDialog(
                       title: const Text('Vrati sačuvani nalog?'),
                       content: Text(
-                        'Ovaj $ime nalog već čuva igrača ${novi!.avatar} ${novi.ime}. '
-                        'Ako pređeš na njega, igrač ${trenutni.avatar} ${trenutni.ime} sa ovog telefona '
+                        'Ovaj $ime nalog već čuva igrača ${emojiAvatara(novi!.avatar)} ${novi.ime}. '
+                        'Ako pređeš na njega, igrač ${emojiAvatara(trenutni.avatar)} ${trenutni.ime} sa ovog telefona '
                         'ostaje poseban nalog i njegovi rezultati se ne spajaju.',
                       ),
                       actions: [

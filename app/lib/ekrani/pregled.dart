@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../reklame.dart';
 import '../tema.dart';
+import '../avatari.dart';
 
 /// Pregled posle partije: sva pitanja, tačan odgovor i tvoj odgovor, uz prijavu lošeg pitanja.
 class PregledEkran extends StatelessWidget {
@@ -145,7 +146,7 @@ class PitanjeKartica extends StatelessWidget {
                       for (final e in odgovori.entries.where((e) => e.value == k && e.key != ja))
                         Padding(
                           padding: const EdgeInsets.only(left: 2),
-                          child: Text(avatari![e.key] ?? '🙂', style: const TextStyle(fontSize: 17)),
+                          child: AvatarSlika(avatari![e.key] ?? '🙂', velicina: 17),
                         ),
                   ],
                 ),

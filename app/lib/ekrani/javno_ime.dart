@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../avatari.dart';
 import '../ime.dart';
 import '../tema.dart';
 
@@ -101,7 +102,7 @@ class _JavnoImeEkranState extends State<JavnoImeEkran> {
   @override
   Widget build(BuildContext context) {
     final t = temaOd(context);
-    final avatar = Api.i.nalog!.avatar;
+    final avatar = emojiAvatara(Api.i.nalog!.avatar);
     return KvizEkran(
       tema: t,
       naslov: 'Tvoje ime',
