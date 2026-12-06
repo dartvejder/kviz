@@ -395,6 +395,42 @@ async function rast(db: D1Database, p: Period): Promise<Rast> {
   return { otvorili: (svi<{ n: number }>(0)[0]?.n as number) ?? 0, dogadjaji, zadrzavanje, zemlje };
 }
 
+/** Jedno javno ime (PR #107) i nacrtani avatari (PR #108): ko je već prešao na novu aplikaciju. */
+export interface ImenaIAvatari {
+  ukupno: number;
+  imena: number;
+  slika: number;
+  /** Ko je potvrdio javno ime u periodu (najviše 50). */
+  lista: { ime: string; avatar: string; potvrdjeno: number; napravljen: number; verzija: string | null; zemlja: string | null }[];
+}
+
+async function imenaIAvatari(db: D1Database, p: Period): Promise<ImenaIAvatari> {
+  const [zbir, lista] = await db.batch([
+    db.prepare(
+      `SELECT (SELECT COUNT(*) FROM igraci WHERE id NOT IN (SELECT igrac_id FROM roboti)) AS ukupno,
+              (SELECT COUNT(*) FROM imena WHERE ${BEZ_ROBOTA}) AS imena,
+              (SELECT COUNT(*) FROM igraci WHERE avatar LIKE '%.%' AND id NOT IN (SELECT igrac_id FROM roboti)) AS slika`,
+    ),
+    db
+      .prepare(
+        `SELECT i.ime, i.avatar, m.potvrdjeno, i.napravljen, i.zemlja,
+                (SELECT r.platforma || ' ' || r.build FROM rezultati r
+                 WHERE r.igrac_id = i.id AND r.build IS NOT NULL ORDER BY r.kraj DESC LIMIT 1) AS verzija
+         FROM imena m JOIN igraci i ON i.id = m.igrac_id
+         WHERE m.potvrdjeno >= ?1 AND m.potvrdjeno < ?2 AND m.${BEZ_ROBOTA}
+         ORDER BY m.potvrdjeno LIMIT 50`,
+      )
+      .bind(ponoc(p.od), ponoc(p.do)),
+  ]);
+  const z = (zbir.results[0] ?? {}) as { ukupno?: number; imena?: number; slika?: number };
+  return { ukupno: z.ukupno ?? 0, imena: z.imena ?? 0, slika: z.slika ?? 0, lista: (lista.results ?? []) as ImenaIAvatari["lista"] };
+}
+
+/** "dinosaurus.6" -> "dinosaurus", stari emoji -> "stari emoji". */
+export function opisAvatara(a: string): string {
+  return a.includes(".") ? a.split(".")[0] : "stari emoji";
+}
+
 // ---------- Mejl ----------
 
 const NASLOV: Record<Vrsta, string> = { dnevni: "Dnevna", nedeljni: "Nedeljna", mesecni: "Mesečna" };
@@ -459,19 +495,21 @@ export interface Izvestaj {
   potrosnja: Potrosnja | null;
   rast: Rast;
   rastPre: Rast;
+  imena: ImenaIAvatari;
 }
 
 export async function napraviIzvestaj(env: IzvestajEnv, vrsta: Vrsta, sad = Date.now()): Promise<Izvestaj> {
   const { sada, pre } = periodi(vrsta, sad);
-  const [o1, o2, det, pot, r1, r2] = await Promise.all([
+  const [o1, o2, det, pot, r1, r2, im] = await Promise.all([
     osnovno(env.DB, sada),
     osnovno(env.DB, pre),
     detalji(env.DB, vrsta, sada, pre),
     potrosnja(env, sada),
     rast(env.DB, sada),
     rast(env.DB, pre),
+    imenaIAvatari(env.DB, sada),
   ]);
-  return { vrsta, period: sada, sada: o1, pre: o2, detalji: det, potrosnja: pot, rast: r1, rastPre: r2 };
+  return { vrsta, period: sada, sada: o1, pre: o2, detalji: det, potrosnja: pot, rast: r1, rastPre: r2, imena: im };
 }
 
 /** HTML i običan tekst mejla. */
@@ -497,6 +535,30 @@ export function sastaviMejl(iz: Izvestaj): { naslov: string; html: string; tekst
       ],
       ["Ukupno naloga", broj(d.ukupnoIgraca)],
     ],
+  });
+
+  const im = iz.imena;
+  const vremeBg = (ms: number) => {
+    const od = ms - ponoc(danas(ms));
+    const h = Math.floor(od / 3600000), mi = Math.floor((od % 3600000) / 60000);
+    return `${kratko(danas(ms))} ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`;
+  };
+  sekcije.push({
+    naslov: "Novo ime i avatar",
+    redovi: [
+      ["Novo ime (potvrdili javno ime)", `${broj(im.imena)} od ${broj(im.ukupno)}`],
+      ["Nova slika (nacrtani avatar)", `${broj(im.slika)} od ${broj(im.ukupno)}`],
+      ...im.lista.map((x): Red => [
+        `${esc(x.ime)}${x.napravljen >= ponoc(iz.period.od) ? " (novi nalog)" : ""}`,
+        `${esc(opisAvatara(x.avatar))}, ${vremeBg(x.potvrdjeno)}`,
+        [x.verzija ? esc(x.verzija.replace("android", "Android").replace("ios", "iPhone")) : "još nije igrao", x.zemlja ? esc(x.zemlja) : ""]
+          .filter(Boolean)
+          .join(", "),
+      ]),
+    ],
+    napomena: im.lista.length
+      ? "Spisak: ko je potvrdio ime u ovom periodu (avatar, vreme, verzija iz poslednje partije, zemlja). Novi nalozi iz SAD bez partija su obično Google-ovi uređaji za pregled."
+      : undefined,
   });
 
   const g = iz.rast.dogadjaji;
