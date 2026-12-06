@@ -23,7 +23,9 @@ CREATE TABLE IF NOT EXISTS igraci (
   token_hash TEXT NOT NULL,
   ime TEXT NOT NULL,
   avatar TEXT NOT NULL,
-  napravljen INTEGER NOT NULL
+  napravljen INTEGER NOT NULL,
+  -- Zemlja pri pravljenju naloga (Cloudflare, po IP adresi; adresa se ne čuva). Na postojećoj bazi dodaje server.yml.
+  zemlja TEXT
 );
 
 -- Koja pitanja je igrač već video, da se ne ponavljaju.
@@ -320,6 +322,7 @@ CREATE TABLE IF NOT EXISTS aktivnost (
   igrac_id TEXT NOT NULL,
   dan TEXT NOT NULL,
   platforma TEXT NOT NULL,
+  zemlja TEXT,
   PRIMARY KEY (igrac_id, dan)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS aktivnost_dan ON aktivnost(dan);

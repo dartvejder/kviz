@@ -19,7 +19,7 @@ import { odbijVezu } from "./soba";
 export { Red } from "./red";
 import { podeliPrisutne, type Ishod, type Prisutan } from "./prisustvo";
 import { pushPoziva } from "./red";
-import { upisiAnalitike, zabelezi, zabeleziUpit as zabeleziUpitServera, type TeloAnalitike } from "./analitika";
+import { upisiAnalitike, zabelezi, zemljaZahteva, zabeleziUpit as zabeleziUpitServera, type TeloAnalitike } from "./analitika";
 
 export interface Env extends PrijavaEnv, PushEnv, IzvestajEnv {
   DB: D1Database;
@@ -266,16 +266,17 @@ function noviToken(): string {
 }
 
 /** Novi Kviz nalog; robot = Google-ov test uređaj (ne vidi se na listama). */
-async function napraviIgraca(env: Env, ime: string, avatar: string, robot = false) {
+async function napraviIgraca(env: Env, ime: string, avatar: string, robot = false, zemlja: string | null = null) {
   const id = crypto.randomUUID();
   const token = noviToken();
   const upisi = [
-    env.DB.prepare("INSERT INTO igraci (id, token_hash, ime, avatar, napravljen) VALUES (?, ?, ?, ?, ?)").bind(
+    env.DB.prepare("INSERT INTO igraci (id, token_hash, ime, avatar, napravljen, zemlja) VALUES (?, ?, ?, ?, ?, ?)").bind(
       id,
       await sha256(token),
       ime,
       avatar,
       Date.now(),
+      zemlja,
     ),
   ];
   if (robot) upisi.push(env.DB.prepare("INSERT OR IGNORE INTO roboti (igrac_id, vreme) VALUES (?, ?)").bind(id, Date.now()));
@@ -345,7 +346,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       return greska("Neispravan zahtev.", 400);
     }
     const ja = telo.dnevno === true ? await prijavljen(req, env) : null;
-    const upiti = upisiAnalitike(env.DB, telo, ja?.id ?? null);
+    const upiti = upisiAnalitike(env.DB, telo, ja?.id ?? null, Date.now(), zemljaZahteva(req));
     if (upiti.length) await env.DB.batch(upiti);
     return json({ ok: true });
   }
@@ -367,7 +368,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (!ime) return greska("Upiši ime.", 400);
     const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : AVATARI[0];
     // Aplikacija javlja kad radi na Google-ovom test uređaju (Firebase Test Lab): takav nalog se ne vidi na listama.
-    const { id, token } = await napraviIgraca(env, ime, avatar, telo.robot === true);
+    const { id, token } = await napraviIgraca(env, ime, avatar, telo.robot === true, zemljaZahteva(req));
     return json({ id, token, ime, avatar }, 201);
   }
 
@@ -474,7 +475,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     } else {
       const ime = cistoIme(telo.ime) ?? identitet.ime ?? "Igrač";
       const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : AVATARI[0];
-      nalog = { ...(await napraviIgraca(env, ime, avatar)), ime, avatar };
+      nalog = { ...(await napraviIgraca(env, ime, avatar, false, zemljaZahteva(req))), ime, avatar };
       stanje = "nov";
     }
     await env.DB.batch([

@@ -71,7 +71,7 @@ jobs:
       - name: Nove kolone (dodaju se samo ako ih još nema)
         if: steps.tok.outputs.present == 'true'
         run: |
-          for t in "rezultati:platforma TEXT" "rezultati:build INTEGER" "rezultati:odgovori TEXT" "igre:vrsta TEXT" "igre:pitanja TEXT" "igre:podaci TEXT"; do
+          for t in "rezultati:platforma TEXT" "rezultati:build INTEGER" "rezultati:odgovori TEXT" "igre:vrsta TEXT" "igre:pitanja TEXT" "igre:podaci TEXT" "igraci:zemlja TEXT" "aktivnost:zemlja TEXT"; do
             tabela=${t%%:*}
             k=${t#*:}
             ime=${k%% *}
