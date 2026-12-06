@@ -60,6 +60,14 @@ namespace_id = "4103"
   limit = 20
   period = 60
 
+# Koristi se samo sa APP_CHECK = "strogo": zahtevi bez ispravne App Check potvrde.
+[[ratelimits]]
+name = "OGRANICI_BEZ_POTVRDE"
+namespace_id = "4104"
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
 [[d1_databases]]
 binding = "DB"
 database_name = "kviz"
@@ -75,6 +83,8 @@ crons = ["0 6,7 * * *"]
 name = "MEJL"
 
 [vars]
+# APP_CHECK (src/provera.ts) se namerno ne postavlja ovde nego u Cloudflare-u (keep_vars):
+# prazno = samo brojanje App Check potvrda za mejl; "strogo" = zahtevi bez potvrde imaju nižu granicu.
 # Baner reklama na Top listi i Statistici: "ne", "proba" (Googleove probne, "Test Ad") ili "prave".
 REKLAME = "proba"
 # Prijava preko Apple naloga: bundle ID aplikacije. Google: client ID-jevi (web, iOS), zarezom; prazno = isključeno.

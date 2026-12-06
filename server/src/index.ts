@@ -22,7 +22,10 @@ import { odbijVezu } from "./soba";
 export { Red } from "./red";
 import { podeliPrisutne, type Ishod, type Prisutan } from "./prisustvo";
 import { pushPoziva } from "./red";
-import { dozvoljeno, previseZahteva, type OgranicenjaEnv } from "./ogranicenja";
+import { ogranicenjaZa, prekoraceno, previseZahteva, type OgranicenjaEnv } from "./ogranicenja";
+import { proveriPotvrdu } from "./provera";
+import { izbroj, upisiAkoTreba } from "./brojac";
+import { verzijaAplikacije } from "./verzija";
 import { upisiAnalitike, zabelezi, zemljaZahteva, zabeleziUpit as zabeleziUpitServera, type TeloAnalitike } from "./analitika";
 
 export interface Env extends PrijavaEnv, PushEnv, IzvestajEnv, OgranicenjaEnv {
@@ -41,6 +44,8 @@ export interface Env extends PrijavaEnv, PushEnv, IzvestajEnv, OgranicenjaEnv {
   ADMIN_IDS?: string;
   /** Nalozi koji dobijaju push kad neko iz njihovog kruga uđe u Kviz (za sada samo admin). */
   JAVI_ULAZAK?: string;
+  /** "strogo": zahtevi bez ispravne App Check potvrde dobijaju nižu granicu (vidi src/provera.ts); inače se samo broje. */
+  APP_CHECK?: string;
   /** Tajna za Claude-ovu dnevnu moderaciju (zaglavlje X-Moderator-Kljuc na /api/admin/prijave*). */
   MODERATOR_KLJUC?: string;
 }
@@ -1876,7 +1881,24 @@ export default {
     try {
       // Zaštita od spama: previše zahteva sa jedne IP adrese dobija 429 pre baze i soba (src/ogranicenja.ts).
       const put = new URL(req.url).pathname;
-      if (!(await dozvoljeno(env, req.method, put, req.headers.get("cf-connecting-ip")))) return previseZahteva();
+      const ip = req.headers.get("cf-connecting-ip");
+      ctx.waitUntil(upisiAkoTreba(env.DB));
+      const preko = await prekoraceno(env, ip, ogranicenjaZa(req.method, put));
+      if (preko) {
+        izbroj(`zastita_429_${preko}`);
+        return previseZahteva();
+      }
+      // App Check potvrda (src/provera.ts): broji se za mejl sa statistikom; sa APP_CHECK=strogo
+      // zahtevi bez nje dobijaju nižu granicu, ali igra nikad ne staje.
+      if (put.startsWith("/api/") && req.method !== "OPTIONS" && put !== "/api/verzija") {
+        const ishod = await proveriPotvrdu(req.headers.get("x-firebase-appcheck"));
+        const platforma = ishod.stanje === "ok" ? ishod.platforma : (verzijaAplikacije(req.headers.get("x-verzija"))?.platforma ?? "");
+        izbroj(`potvrda_${ishod.stanje}`, platforma);
+        if (ishod.stanje !== "ok" && env.APP_CHECK?.trim() === "strogo" && (await prekoraceno(env, ip, ["bez_potvrde"]))) {
+          izbroj("zastita_429_bez_potvrde");
+          return previseZahteva();
+        }
+      }
       return await obradi(req, env, ctx);
     } catch (e) {
       if (e instanceof Zabranjen) return greska("Tvoj nalog je zabranjen zbog prijava drugih igrača.", 403);
