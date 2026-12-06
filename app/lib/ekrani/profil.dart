@@ -1,16 +1,14 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../main.dart';
-import '../nepoznati.dart';
+import '../ime.dart';
 import '../tema.dart';
 import '../prijava.dart';
 import 'sacuvaj.dart';
 import 'statistika.dart';
 
-/// Ime, avatar i nadimak za brzu igru; prvi put pravi nalog. Ovde je i "Obriši nalog".
+/// Ime (jedno za sve: vide ga i prijatelji i nepoznati) i avatar; prvi put pravi nalog. Ovde je i "Obriši nalog".
 class ProfilEkran extends StatefulWidget {
   const ProfilEkran({super.key, this.prvi = false});
   final bool prvi;
@@ -23,38 +21,54 @@ class _ProfilEkranState extends State<ProfilEkran> {
   late String _avatar = Api.i.nalog?.avatar ?? avatari.first;
   bool _radim = false;
 
-  /// Nadimak za brzu igru (nepoznati vide samo njega); novi igrač dobija nasumičan predlog.
-  late String _nadimak = Api.i.nalog == null
-      ? '${pridevi[Random().nextInt(pridevi.length)]} ${zivotinje[Random().nextInt(zivotinje.length)]}'
-      : mojNadimak();
   late final Future<bool> _prijava = Prijava.dostupna();
 
-  /// Novo ime mora da ima bar jedno slovo ili cifru (samo emoji se ne prepoznaje na listama).
-  /// Postojeće ime ostaje kakvo jeste, pa se avatar može menjati i bez novog imena.
+  /// Pravila ponašanja: prihvataju se pre prvog javnog imena (novi igrač i postojeći koji još nije potvrdio).
+  late bool _pravila = Api.i.nalog?.javno == true;
+
+  /// Poruka servera ispod polja (npr. rezervisano ime ili promena jednom dnevno).
+  String? _greskaServera;
+
+  @override
+  void initState() {
+    super.initState();
+    // Novi igrač odmah dobija predlog sa kockice (ime koje niko nema); može da ga prepravi.
+    if (Api.i.nalog == null) {
+      Api.i.predlogImena().then((ime) {
+        if (mounted && _ime.text.isEmpty) setState(() => _ime.text = ime);
+      });
+    }
+  }
+
+  /// Staro ime (od pre pravila) može da ostane i ako ne prolazi nova pravila o obliku; server proverava psovke.
   String? get _greskaImena {
     final ime = _ime.text.trim();
-    if (ime.isEmpty || ime == Api.i.nalog?.ime) return null;
-    return imaSlovo(ime) ? null : 'Ime mora da ima bar jedno slovo.';
+    if (ime.isNotEmpty && ime == Api.i.nalog?.ime) return null;
+    return greskaImena(ime);
   }
 
   Future<void> _sacuvaj() async {
-    if (_ime.text.trim().isEmpty || _greskaImena != null) {
-      setState(() {});
+    if (_greskaImena != null) {
+      setState(() => _greskaServera = _greskaImena);
+      return;
+    }
+    if (!_pravila) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Označi da prihvataš pravila ponašanja.')),
+      );
       return;
     }
     setState(() => _radim = true);
     try {
-      await Api.i.postaviIgraca(_ime.text.trim(), _avatar);
-      // Nadimak se bira tek pri prvoj brzoj igri; ovde samo kad se menja na profilu.
-      if (!widget.prvi && Api.i.nalog!.nadimak != null && Api.i.nalog!.nadimak != _nadimak) {
-        await Api.i.postaviNadimak(_nadimak);
-      }
+      await Api.i.postaviIgraca(ocistiIme(_ime.text), _avatar);
       if (!mounted) return;
       if (widget.prvi) {
         Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const PocetnaEkran()));
       } else {
         Navigator.of(context).pop();
       }
+    } on GreskaServera catch (e) {
+      if (mounted) setState(() => _greskaServera = e.poruka);
     } on Exception catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {
@@ -109,17 +123,20 @@ class _ProfilEkranState extends State<ProfilEkran> {
                 ),
               ),
               const SizedBox(height: 16),
-              TextField(
-                controller: _ime,
-                maxLength: 20,
-                textCapitalization: TextCapitalization.words,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: 'Tvoje ime',
-                  border: const OutlineInputBorder(),
-                  errorText: _greskaImena,
-                ),
+              PoljeImena(
+                kontroler: _ime,
+                predlog: Api.i.predlogImena,
+                greska: _greskaServera,
+                promena: () => setState(() => _greskaServera = null),
               ),
+              if (Api.i.imeDo case final doKad? when doKad.isAfter(DateTime.now()) && Api.i.nalog?.javno == true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, bottom: 6),
+                  child: Text(
+                    'Ime možeš ponovo da promeniš za ${doKad.difference(DateTime.now()).inHours + 1} h.',
+                    style: t.tekstStil(velicina: 13, tezina: FontWeight.w500),
+                  ),
+                ),
               const SizedBox(height: 8),
               const Text('Izaberi avatar'),
               const SizedBox(height: 8),
@@ -152,19 +169,9 @@ class _ProfilEkranState extends State<ProfilEkran> {
                     ),
                 ],
               ),
-              // Nadimak za brzu igru: bira se pri prvoj brzoj igri, posle se menja ovde.
-              if (!widget.prvi && Api.i.nalog?.nadimak != null) ...[
-                const SizedBox(height: 24),
-                Text('Nadimak za igru sa nepoznatima', style: t.tekstStil(velicina: 16)),
-                const SizedBox(height: 4),
-                Text(objasnjenjeNadimka, style: t.tekstStil(velicina: 13, tezina: FontWeight.w500)),
-                const SizedBox(height: 12),
-                BiracNadimka(
-                  key: const Key('profil-nadimak'),
-                  pocetni: _nadimak,
-                  avatar: _avatar,
-                  promena: (n) => setState(() => _nadimak = n),
-                ),
+              if (Api.i.nalog?.javno != true) ...[
+                const SizedBox(height: 16),
+                PrihvatamPravila(prihvaceno: _pravila, promena: (v) => setState(() => _pravila = v)),
               ],
               const SizedBox(height: 24),
               FilledButton(onPressed: _radim ? null : _sacuvaj, child: Text(widget.prvi ? 'Kreni' : 'Sačuvaj')),
@@ -225,5 +232,5 @@ class _ProfilEkranState extends State<ProfilEkran> {
   }
 }
 
-/// Ima li ime bar jedno slovo ili cifru (a ne samo emoji i znakove).
+/// Ima li ime bar jedno slovo ili cifru (a ne samo emoji i znakove); stara imena mogu biti samo emoji.
 bool imaSlovo(String ime) => RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(ime);

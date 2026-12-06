@@ -1,8 +1,10 @@
+import { imeUPartiji } from "./ime";
+
 /**
  * Nadimci za brzu igru sa nepoznatima. Igrač ih ne kuca: biraju se iz ove proverene liste
  * (pridev + životinja, oba u muškom rodu da se slažu), pa nema šta da se moderiše.
- * Igrač bira nadimak sam (pridev + životinja) prvi put kad uđe u brzu igru, a može da ga promeni u
- * Podešavanjima; dok ne izabere, nadimak se izvodi iz id-ja. U jednoj partiji nikad nisu dva ista.
+ * Od decembra 2026 igrač ima jedno ime za sve (src/ime.ts); lista ostaje kao nasumičan predlog (kockica),
+ * kao ime posle prijava i kao nadimak igrača koji još nisu potvrdili javno ime (stare verzije aplikacije).
  */
 export const PRIDEVI = [
   "Brzi", "Hrabri", "Mudri", "Veseli", "Snažni", "Lukavi", "Vešti", "Smeli", "Plavi", "Zlatni",
@@ -53,6 +55,8 @@ export function validanNadimak(tekst: unknown): tekst is string {
  */
 export function nadimak(id: string, zauzeti: Iterable<string> = [], izabran?: string | null): string {
   const z = new Set(zauzeti);
+  // Ime koje je igrač sam upisao (jedno ime za sve): isto se ne zabranjuje, drugi u partiji dobija " 2".
+  if (izabran && !validanNadimak(izabran)) return imeUPartiji(izabran, z);
   if (izabran && validanNadimak(izabran) && !z.has(izabran)) return izabran;
   const start = (izabran && validanNadimak(izabran) ? broj(izabran) : hes(id)) % UKUPNO;
   for (let k = 0; k < UKUPNO; k++) {
