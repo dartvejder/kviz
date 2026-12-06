@@ -190,3 +190,37 @@ describe("mejl", () => {
     expect(new TextDecoder().decode(Uint8Array.from(atob(delovi[2].split("\r\n")[0]), (c) => c.charCodeAt(0)))).toBe("čćž");
   });
 });
+
+describe("novo ime i avatar", () => {
+  it("broji ko je potvrdio ime i ima novu sliku, i nabraja ih za period (bez robota)", async () => {
+    const { db, d1 } = laznaBaza();
+    const ins = (sql: string, ...a: unknown[]) => db.prepare(sql).run(...(a as never[]));
+    const juce = ponoc("2027-02-28") + 11 * 3600000 + 42 * 60000; // 28. 2. u 11:42 Beograd
+    for (const [id, ime, avatar, kad] of [
+      ["a", "Dart", "dinosaurus.6", juce - 50 * 86400000],
+      ["b", "Aca", "🦊", juce - 50 * 86400000],
+      ["c", "Ceca", "🦉", juce - 50 * 86400000],
+      ["n", "Hitri Svitac", "lisica.0", juce],
+      ["r", "Robot", "lisica.1", juce],
+    ] as const) {
+      ins("INSERT INTO igraci (id, token_hash, ime, avatar, napravljen) VALUES (?, 'h', ?, ?, ?)", id, ime, avatar, kad);
+    }
+    ins("UPDATE igraci SET zemlja = 'US' WHERE id = 'n'");
+    ins("INSERT INTO roboti (igrac_id, vreme) VALUES ('r', 0)");
+    for (const [id, kad] of [["a", juce], ["b", juce - 3 * 86400000], ["n", juce], ["r", juce]] as const) {
+      ins("INSERT INTO imena (igrac_id, pravila, potvrdjeno, promena) VALUES (?, 1, ?, 0)", id, kad);
+    }
+    ins("INSERT INTO rezultati (igra_id, igrac_id, poeni, tacnih, kraj, platforma, build) VALUES ('g', 'a', 10, 1, ?, 'android', 2188)", juce);
+
+    const iz = await napraviIzvestaj({ DB: d1 }, "dnevni", SAD);
+    expect([iz.imena.ukupno, iz.imena.imena, iz.imena.slika]).toEqual([4, 3, 2]);
+    expect(iz.imena.lista.map((x) => [x.ime, x.verzija])).toEqual([["Dart", "android 2188"], ["Hitri Svitac", null]]);
+    const t = sastaviMejl(iz).tekst;
+    expect(t).toContain("Novo ime (potvrdili javno ime): 3 od 4");
+    expect(t).toContain("Nova slika (nacrtani avatar): 2 od 4");
+    expect(t).toContain("Dart: dinosaurus, 28. 2. 11:42");
+    expect(t).toContain("Android 2188");
+    expect(t).toContain("Hitri Svitac (novi nalog): lisica");
+    expect(t).not.toContain("Robot");
+  });
+});
