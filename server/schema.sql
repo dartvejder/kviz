@@ -303,3 +303,23 @@ CREATE TABLE IF NOT EXISTS dueli (
   PRIMARY KEY (snimak, igrac_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS dueli_igrac ON dueli(igrac_id);
+
+-- Analitika (2026-12-06): dnevni zbirovi događaja, bez podataka po osobi (otvaranja posle instalacije,
+-- uvod, deljenje linkova, posete pozivnica). Čita ih jutarnji izveštaj mejlom (src/izvestaj.ts).
+CREATE TABLE IF NOT EXISTS dogadjaji (
+  dan TEXT NOT NULL,
+  ime TEXT NOT NULL,
+  platforma TEXT NOT NULL,
+  broj INTEGER NOT NULL,
+  PRIMARY KEY (dan, ime, platforma)
+) WITHOUT ROWID;
+
+-- Dani kad je igrač otvorio aplikaciju (jedan red po igraču i danu), za zadržavanje igrača D1/D7/D30.
+-- Briše se sa nalogom; redovi stariji od 400 dana brišu se u jutarnjem cron-u.
+CREATE TABLE IF NOT EXISTS aktivnost (
+  igrac_id TEXT NOT NULL,
+  dan TEXT NOT NULL,
+  platforma TEXT NOT NULL,
+  PRIMARY KEY (igrac_id, dan)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS aktivnost_dan ON aktivnost(dan);

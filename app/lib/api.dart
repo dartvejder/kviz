@@ -9,6 +9,7 @@ import 'package:http/io_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'analitika.dart';
 import 'uredjaj.dart';
 
 /// Platforma i build aplikacije (npr. android-2115). Server ga upisuje uz rezultat partije.
@@ -158,6 +159,7 @@ class Api {
       ),
     );
     final stanje = r['stanje'] as String;
+    Analitika.i.dogadjaj('prijava_nalogom', podaci: {'provajder': provajder, 'stanje': stanje});
     if (stanje == 'povezan' || stanje == 'vec') {
       if (!nalog!.prijave.contains(provajder)) nalog!.prijave.add(provajder);
       await _sacuvaj(nalog!);
@@ -203,6 +205,7 @@ class Api {
         ),
       );
       nalog = Nalog(id: r['id'], token: r['token'], ime: r['ime'], avatar: r['avatar']);
+      Analitika.i.dogadjaj('profil_napravljen');
     } else {
       final r = _json(
         await _k.put(
@@ -217,6 +220,18 @@ class Api {
     }
     await _sacuvaj(nalog!);
     return nalog!;
+  }
+
+  /// Analitika (vidi analitika.dart): dnevni zbirovi događaja i dan aktivnosti igrača.
+  Future<void> analitika(String platforma, List<String> dogadjaji, {bool dnevno = false}) async {
+    final r = await _k
+        .post(
+          Uri.parse('$server/api/analitika'),
+          headers: _zaglavlja,
+          body: jsonEncode({'platforma': platforma, 'dogadjaji': dogadjaji, if (dnevno) 'dnevno': true}),
+        )
+        .timeout(const Duration(seconds: 10));
+    _json(r);
   }
 
   /// Nadimak za brzu igru (samo sa liste); server ga pamti i prikazuje nepoznatima.

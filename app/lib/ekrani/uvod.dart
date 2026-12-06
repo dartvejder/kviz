@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../analitika.dart';
 import '../api.dart';
 import '../prijava.dart';
 import '../tema.dart';
@@ -99,9 +100,17 @@ class UvodEkran extends StatefulWidget {
     if (p.getBool(_kljuc) == true || !context.mounted) return;
     await p.setBool(_kljuc, true);
     if (!context.mounted) return;
-    await Navigator.of(
+    Analitika.i.dogadjaj('uvod_prikazan');
+    final ishod = await Navigator.of(
       context,
-    ).push(MaterialPageRoute(builder: (_) => const UvodEkran(strane: kratakUvod), fullscreenDialog: true));
+    ).push<String>(MaterialPageRoute(builder: (_) => const UvodEkran(strane: kratakUvod), fullscreenDialog: true));
+    // "zavrsen", "preskocen" ili "prijava" (prijava je posle poslednjeg ekrana, pa se broji i kao završen).
+    if (ishod == 'prijava') {
+      Analitika.i.dogadjaj('uvod_zavrsen');
+      Analitika.i.dogadjaj('uvod_prijava');
+    } else {
+      Analitika.i.dogadjaj(ishod == 'zavrsen' ? 'uvod_zavrsen' : 'uvod_preskocen');
+    }
   }
 
   @override
@@ -138,7 +147,7 @@ class _UvodEkranState extends State<UvodEkran> {
 
   void _dalje() {
     if (_poslednja) {
-      Navigator.of(context).pop();
+      Navigator.of(context).pop('zavrsen');
     } else {
       _strane.nextPage(duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
     }
@@ -161,7 +170,7 @@ class _UvodEkranState extends State<UvodEkran> {
                   opacity: _poslednja ? 0 : 1,
                   duration: const Duration(milliseconds: 200),
                   child: TextButton(
-                    onPressed: _poslednja ? null : () => Navigator.of(context).pop(),
+                    onPressed: _poslednja ? null : () => Navigator.of(context).pop('preskocen'),
                     child: Text('Preskoči', style: TextStyle(color: t.tekst.withValues(alpha: .8))),
                   ),
                 ),
@@ -199,7 +208,7 @@ class _UvodEkranState extends State<UvodEkran> {
                             child: OutlinedButton(
                               key: const Key('uvod-kasnije'),
                               style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                              onPressed: () => Navigator.of(context).pop(),
+                              onPressed: () => Navigator.of(context).pop('zavrsen'),
                               child: const Text('Može kasnije', style: TextStyle(fontSize: 16)),
                             ),
                           ),
@@ -209,8 +218,10 @@ class _UvodEkranState extends State<UvodEkran> {
                               key: const Key('uvod-prijava'),
                               style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
                               onPressed: () =>
-                                  Navigator.of(context)
-                                      .pushReplacement(MaterialPageRoute(builder: (_) => const SacuvajEkran())),
+                                  Navigator.of(context).pushReplacement(
+                                    MaterialPageRoute(builder: (_) => const SacuvajEkran()),
+                                    result: 'prijava',
+                                  ),
                               child: const Text('Prijavi se', style: TextStyle(fontSize: 16)),
                             ),
                           ),

@@ -9,6 +9,7 @@ import { banka } from "./pitanja";
 import { citajPodatke, mesto, pitanjaIstorije, SQL_VRSTA, STRANA_ISTORIJE, ucesnici, VRSTE, type RedRezultata, type Vrsta } from "./istorija";
 import { NAJVISE_PORUKA, SQL_NEPROCITANO, ZIVOT_PORUKE, zaAplikaciju, type RedPoruke } from "./poruke";
 import { ispravanPushToken, jutarnjiPush, PLATFORME, pushIgracima, satUBeogradu, type PushEnv } from "./push";
+import { jutarnjiIzvestaji, posaljiIzvestaj, type IzvestajEnv, type Vrsta as VrstaIzvestaja } from "./izvestaj";
 import { moderatorKljucOk, mojePrijave, type RedPrijave } from "./prijave";
 import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, noviLicniKod, par } from "./krug";
 import { nadimak, validanNadimak } from "./nadimci";
@@ -18,8 +19,9 @@ import { odbijVezu } from "./soba";
 export { Red } from "./red";
 import { podeliPrisutne, type Ishod, type Prisutan } from "./prisustvo";
 import { pushPoziva } from "./red";
+import { upisiAnalitike, zabelezi, zabeleziUpit as zabeleziUpitServera, type TeloAnalitike } from "./analitika";
 
-export interface Env extends PrijavaEnv, PushEnv {
+export interface Env extends PrijavaEnv, PushEnv, IzvestajEnv {
   DB: D1Database;
   SOBA: DurableObjectNamespace;
   /** Red čekanja za brzu igru sa nepoznatima (jedan objekat, ime "red"). */
@@ -150,6 +152,7 @@ async function otisakAdrese(req: Request): Promise<string | null> {
 async function zapamtiPosetu(env: Env, req: Request, put: string, upit: string) {
   const m = put.match(/^\/(i|p|d)\/([A-Za-z0-9]{1,12})(\/[A-Za-z0-9])?\/?$/);
   if (!m || /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|viber|slack|discord/i.test(req.headers.get("user-agent") ?? "")) return;
+  await zabelezi(env.DB, `poseta_${m[1] as "i" | "p" | "d"}`);
   const kljuc = await otisakAdrese(req);
   if (!kljuc) return;
   const slot = m[1] === "i" && m[3] ? m[3].toUpperCase() : "";
@@ -326,8 +329,25 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (!kljuc) return json({ link: null });
     const r = await env.DB.prepare("SELECT put, vreme FROM odlozeni WHERE ip = ?").bind(kljuc).first<{ put: string; vreme: number }>();
     if (!r || Date.now() - r.vreme > ODLOZENI_ROK) return json({ link: null });
-    await env.DB.prepare("DELETE FROM odlozeni WHERE ip = ?").bind(kljuc).run();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM odlozeni WHERE ip = ?").bind(kljuc),
+      zabeleziUpitServera(env.DB, "instalacija_preko_poziva", ""),
+    ]);
     return json({ link: `https://${domen}${r.put}` });
+  }
+
+  // Analitika iz aplikacije: dnevni zbirovi događaja i dan aktivnosti igrača (vidi src/analitika.ts).
+  if (put === "/api/analitika" && req.method === "POST") {
+    let telo: TeloAnalitike;
+    try {
+      telo = (await req.json()) as TeloAnalitike;
+    } catch {
+      return greska("Neispravan zahtev.", 400);
+    }
+    const ja = telo.dnevno === true ? await prijavljen(req, env) : null;
+    const upiti = upisiAnalitike(env.DB, telo, ja?.id ?? null);
+    if (upiti.length) await env.DB.batch(upiti);
+    return json({ ok: true });
   }
 
   if (req.method === "OPTIONS") {
@@ -411,6 +431,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         env.DB.prepare("DELETE FROM preimenovanja WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM zabrane WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM poruke WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM aktivnost WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM igraci WHERE id = ?").bind(ja.id),
       ]);
       return json({ obrisan: true });
@@ -1626,6 +1647,19 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
   }
 
   // Najmanja dozvoljena verzija: starija aplikacija traži ažuriranje pre igre.
+  // Probno slanje statistike mejlom vlasniku (ide samo na IZVESTAJ_ZA, najviše 3 puta dnevno).
+  if (put === "/api/izvestaj/proba" && req.method === "POST") {
+    const vrsta = (url.searchParams.get("vrsta") ?? "dnevni") as VrstaIzvestaja;
+    if (!["dnevni", "nedeljni", "mesecni"].includes(vrsta)) return greska("Nepoznata vrsta.", 400);
+    const kljuc = `izvestaj_proba_${danas()}`;
+    const bilo = await env.DB.prepare("SELECT vrednost FROM uvoz WHERE kljuc = ?").bind(kljuc).first<{ vrednost: string }>();
+    if (+(bilo?.vrednost ?? 0) >= 3) return greska("Danas je već poslato 3 probe.", 429);
+    await env.DB.prepare(
+      "INSERT INTO uvoz (kljuc, vrednost) VALUES (?, '1') ON CONFLICT (kljuc) DO UPDATE SET vrednost = CAST(vrednost AS INTEGER) + 1",
+    ).bind(kljuc).run();
+    return json({ poslato: await posaljiIzvestaj(env, vrsta) });
+  }
+
   if (put === "/api/verzija" && req.method === "GET") return json(minVerzija(env));
 
   if (put === "/api/oblasti" && req.method === "GET") {
@@ -1770,6 +1804,7 @@ export default {
       (async () => {
         await jutarnjiPush(env);
         await izvestajAdminu(env);
+        await jutarnjiIzvestaji(env);
         // Ključevi telefona koji se dva meseca nisu javili.
         await env.DB.prepare("DELETE FROM push_kljucevi WHERE azuriran < ?").bind(Date.now() - 60 * 24 * 60 * 60 * 1000).run();
         // Obaveštenja u aplikaciji starija od 30 dana.
@@ -1778,6 +1813,8 @@ export default {
         await env.DB.prepare("DELETE FROM senke WHERE kraj < ?").bind(Date.now() - ZIVOT_SENKE).run();
         await env.DB.prepare("DELETE FROM dueli WHERE snimak NOT IN (SELECT id FROM senke)").run();
         await env.DB.prepare("DELETE FROM odlozeni WHERE vreme < ?").bind(Date.now() - ODLOZENI_ROK).run();
+        // Dani aktivnosti stariji od 400 dana (zadržavanje se računa najviše 30 dana unazad).
+        await env.DB.prepare("DELETE FROM aktivnost WHERE dan < ?").bind(danas(Date.now() - 400 * 24 * 60 * 60 * 1000)).run();
         // Pozivi u sobe starije od 24 sata (soba je tada već obrisana).
         await env.DB.prepare("DELETE FROM pozivi WHERE vreme < ?").bind(Date.now() - ZIVOT_SOBE).run();
       })(),

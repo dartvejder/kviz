@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Firebase projekat "kviz-push" (isto kao lib/push_opcije.dart; ovo nisu tajne). Bez google-services
+     plugina Firebase Analytics na Androidu ne nalazi google_app_id pri pokretanju, pa su vrednosti ovde. -->
+<resources>
+    <string name="google_app_id" translatable="false">1:259335491883:android:a0b86992317f79f27cb56e</string>
+    <string name="google_api_key" translatable="false">AIzaSyBqqECKBT2XIqgEZDvRW8AETTidhtwb4fY</string>
+    <string name="gcm_defaultSenderId" translatable="false">259335491883</string>
+    <string name="project_id" translatable="false">kviz-push</string>
+</resources>

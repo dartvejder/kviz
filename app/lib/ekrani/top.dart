@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../analitika.dart';
 import '../api.dart';
 import '../reklame.dart';
 import '../tema.dart';
@@ -18,6 +19,12 @@ class TopEkran extends StatefulWidget {
 }
 
 class _TopEkranState extends State<TopEkran> {
+  @override
+  void initState() {
+    super.initState();
+    Analitika.i.ekran('top_lista');
+  }
+
   late String _period = widget.period;
   String _poredak = 'ukupno';
   late Future<(List<Map<String, dynamic>>, Map<String, dynamic>?)> _lista = _ucitaj();

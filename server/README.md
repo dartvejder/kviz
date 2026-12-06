@@ -51,6 +51,30 @@ Pozivnica je običan link `https://kviz.dartbyte.app/i/KOD` (stari `kviz.dartcha
 Postavljanje radi `.github/workflows/server.yml` na main grani (tajna
 `CLOUDFLARE_API_TOKEN`).
 
+## Statistika mejlom
+
+`src/izvestaj.ts` šalje vlasniku statistiku u 8:00 (beogradsko vreme, isti cron kao jutarnji push):
+dnevnu svaki dan, nedeljnu ponedeljkom (prošla nedelja) i mesečnu 1. u mesecu (prošli mesec).
+Šalje se besplatno preko Cloudflare Email Routing-a (binding `MEJL`, pošiljalac `kviz@dartbyte.app`).
+
+Podešavanja u Cloudflare-u (ne u repou):
+- Email Routing uključen na `dartbyte.app`, a adresa primaoca potvrđena u *Destination addresses*.
+- Tajna `IZVESTAJ_ZA`: adresa primaoca (više njih zarezom). Bez nje se ništa ne šalje.
+- Opciono tajna `CF_ANALITIKA`: API token sa *Account Analytics: Read*, za potrošnju D1 i Worker-a u izveštaju.
+
+Proba: `POST /api/izvestaj/proba?vrsta=dnevni|nedeljni|mesecni` (ide samo na `IZVESTAJ_ZA`, najviše 3 puta dnevno).
+
+## Analitika
+
+`src/analitika.ts`: aplikacija šalje `POST /api/analitika {platforma, dogadjaji: [...], dnevno}`.
+Događaji (spisak `DOGADJAJI_APLIKACIJE`: prvo pokretanje, uvod, profil, prva partija, deljenje linkova,
+otvaranje linkom, prijava) idu u tabelu `dogadjaji` kao dnevni zbirovi, bez podataka po osobi.
+`dnevno: true` (prvo otvaranje u danu, sa nalogom) upisuje red u `aktivnost` (igrač + dan), za
+zadržavanje D1/D7/D30. Server sam broji posete stranica pozivnica (`poseta_i/p/d`) i instalacije
+preko poziva (`instalacija_preko_poziva`, kad `/api/odlozeni` nađe poziv). Sve to je u odeljcima
+„Rast i zadržavanje” i „Pozivi i deljenje” jutarnjeg mejla. Isti događaji iz aplikacije idu i u
+Firebase Analytics (projekat `kviz-push`), gde su ekrani, sesije i uređaji.
+
 ## WebSocket poruke
 
 Klijent šalje: `spreman {da}`, `opcije {vreme, brojPitanja, oblasti}` (moderator),
