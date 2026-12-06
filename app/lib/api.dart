@@ -13,40 +13,13 @@ import 'analitika.dart';
 import 'ime.dart';
 import 'provera.dart';
 import 'uredjaj.dart';
+import 'avatari.dart';
 
 /// Platforma i build aplikacije (npr. android-2115). Server ga upisuje uz rezultat partije.
 /// Puni ga [ucitajOznakuVerzije] na startu.
 String oznakaVerzije = '';
 
 const server = String.fromEnvironment('KVIZ_SERVER', defaultValue: 'https://kviz.dartbyte.app');
-
-const avatari = [
-  '🦊',
-  '🐼',
-  '🐯',
-  '🦁',
-  '🐸',
-  '🐵',
-  '🐨',
-  '🐙',
-  '🦄',
-  '🐲',
-  '🦉',
-  '🐧',
-  '🐢',
-  '🦖',
-  '🐝',
-  '🐬',
-  '🦀',
-  '🐺',
-  '🐮',
-  '🐷',
-  '🦋',
-  '🐞',
-  '🐻',
-  '🐰',
-  '🦒',
-];
 
 class GreskaServera implements Exception {
   GreskaServera(this.poruka);
@@ -106,7 +79,7 @@ class Api {
       id: id,
       token: token,
       ime: p.getString('ime') ?? '',
-      avatar: p.getString('avatar') ?? avatari.first,
+      avatar: p.getString('avatar') ?? prviAvatar,
       prijave: p.getStringList('prijave'),
     )
       ..nadimak = p.getString('nadimak')

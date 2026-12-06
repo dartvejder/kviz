@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../tema.dart';
 import 'igra.dart';
+import '../avatari.dart';
 
 /// Šta je novi igrač izabrao na ekranu poziva (kad ne ide pravo u sobu sa prijateljem).
 enum IzborPozvanog { sam, brza }
@@ -65,7 +66,7 @@ class _PozvanEkranState extends State<PozvanEkran> {
                     border: Border.all(color: t.istaknut, width: 3),
                     boxShadow: [BoxShadow(color: t.istaknut.withValues(alpha: .35), blurRadius: 24)],
                   ),
-                  child: Text(p['avatar'] as String, style: const TextStyle(fontSize: 56)),
+                  child: AvatarSlika(p['avatar'] as String, velicina: 56),
                 ),
               ),
               const SizedBox(height: 18),

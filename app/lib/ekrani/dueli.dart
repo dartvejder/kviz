@@ -6,6 +6,7 @@ import '../reklame.dart';
 import '../tema.dart';
 import 'igra.dart';
 import 'prijatelji.dart';
+import '../avatari.dart';
 
 /// "Izazovi prijatelje" sa kraja partije (igra sam, brza igra): biraju se prijatelji iz Kviza (dobiju
 /// push) ili se deli link onima koji još nemaju igru. Svaki igra ista pitanja protiv mog rezultata,
@@ -179,7 +180,7 @@ class _DuelPozivEkranState extends State<DuelPozivEkran> {
             shape: BoxShape.circle,
             border: Border.all(color: t.istaknut, width: 2),
           ),
-          child: Text(avatar, style: const TextStyle(fontSize: 38)),
+          child: AvatarSlika(avatar, velicina: 38),
         ),
         const SizedBox(height: 6),
         Text(natpis, style: t.naslov(velicina: 16, tezina: FontWeight.w700)),
@@ -404,7 +405,7 @@ class DuelCekaKartica extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: ListTile(
-      leading: Text(duel['avatar'] as String, style: const TextStyle(fontSize: 28)),
+      leading: AvatarSlika(duel['avatar'] as String, velicina: 28),
       title: Text('${duel['ime']} te izaziva'),
       subtitle: Text(kada),
       trailing: FilledButton(

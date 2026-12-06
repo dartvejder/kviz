@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../tema.dart';
+import '../avatari.dart';
 
 const _razlozi = {
   'pitanje': {
@@ -126,7 +127,7 @@ class KarticaPrijave extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              vrsta == 'igrac' ? '${p['avatar'] ?? ''} ${p['naslov'] ?? ''}'.trim() : '${p['naslov'] ?? ''}',
+              vrsta == 'igrac' ? '${emojiAvatara(p['avatar'] ?? '')} ${p['naslov'] ?? ''}'.trim() : '${p['naslov'] ?? ''}',
               style: const TextStyle(fontSize: 16),
             ),
             const SizedBox(height: 6),
@@ -320,13 +321,13 @@ class AdminKartica extends StatelessWidget {
                 Text('✗ ${(pitanje['netacni'] as List).join(' · ')}', style: slabo),
               ],
             ] else ...[
-              Text('${p['avatar']} ${p['ime']}', style: const TextStyle(fontSize: 16)),
+              Text('${emojiAvatara(p['avatar'])} ${p['ime']}', style: const TextStyle(fontSize: 16)),
               if (p['staro_ime'] != null) Text('Ranije ime: ${p['staro_ime']}', style: slabo),
               if (p['zabranjen'] == true) Text('Nalog je zabranjen', style: TextStyle(color: t.netacno)),
             ],
             const SizedBox(height: 6),
             Text('Razlog: ${_razlozi[vrsta]?[p['razlog']] ?? p['razlog']}${napomena.isEmpty ? '' : ' · „$napomena”'}'),
-            Text('Prijavio ${p['prijavio_avatar']} ${p['prijavio_ime']}, ${_datum(p['vreme'] as int)}', style: slabo),
+            Text('Prijavio ${emojiAvatara(p['prijavio_avatar'])} ${p['prijavio_ime']}, ${_datum(p['vreme'] as int)}', style: slabo),
             if (komentar.isNotEmpty) Text('Tvoj komentar: $komentar', style: slabo),
           ],
         ),

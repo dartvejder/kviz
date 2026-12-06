@@ -14,6 +14,7 @@ import '../prijava.dart';
 import '../push.dart';
 import '../tema.dart';
 import '../zvuk.dart';
+import '../avatari.dart';
 
 /// Podešavanja: izbor teme. Spisak tema dolazi sa servera.
 class PodesavanjaEkran extends StatefulWidget {
@@ -85,7 +86,7 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
           _Naslov('NALOG'),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Text(Api.i.nalog?.avatar ?? '', style: const TextStyle(fontSize: 26)),
+            leading: AvatarSlika(Api.i.nalog?.avatar ?? '', velicina: 26),
             title: Text(Api.i.nalog?.ime ?? ''),
             subtitle: Text(
               (Api.i.nalog?.prijave ?? const []).isEmpty
@@ -230,7 +231,7 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.badge_outlined),
             title: const Text('Tvoje ime'),
-            subtitle: Text('${Api.i.nalog?.avatar ?? ''} ${mojNadimak()}. Ovo ime vide svi igrači.'),
+            subtitle: Text('${emojiAvatara(Api.i.nalog?.avatar ?? '')} ${mojNadimak()}. Ovo ime vide svi igrači.'),
             trailing: const Icon(Icons.edit_outlined),
             onTap: () async {
               await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilEkran()));

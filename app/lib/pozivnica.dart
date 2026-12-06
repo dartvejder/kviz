@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'analitika.dart';
 import 'api.dart';
+import 'avatari.dart';
 
 /// Domen linkova koje aplikacija deli (studio Dartbyte).
 const domenLinkova = 'kviz.dartbyte.app';
@@ -36,7 +37,7 @@ Rect? _odakle(BuildContext context) {
 /// Tekst poruke uz link: ko zove i link (kod sobe je na stranici linka).
 String tekstPozivnice(String kod, {String? slot}) {
   final ja = Api.i.nalog;
-  final ko = ja == null ? 'Zovem te' : '${ja.avatar} ${ja.ime} te zove';
+  final ko = ja == null ? 'Zovem te' : '${emojiAvatara(ja.avatar)} ${ja.ime} te zove';
   return '$ko na kviz! Hajde da igramo.\n${linkPozivnice(kod, slot: slot)}';
 }
 

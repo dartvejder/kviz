@@ -1,4 +1,5 @@
 // Čista logika igre, bez Cloudflare API-ja, da može da se testira.
+import { emojiAvatara } from "./avatari";
 import { nadimak } from "./nadimci";
 import stranice from "../vikipedija.json";
 import kratkiOpisi from "../opisi.json";
@@ -545,7 +546,7 @@ export function porukaDuela(ja: { ime: string; avatar: string; poeni: number; id
   const dodatak = ja.poeni > moji ? " Vreme je za revanš?" : ja.poeni === moji ? " Hoćemo još jednu?" : "";
   return {
     naslov,
-    tekst: `${ja.avatar} ${ja.ime} ${ja.poeni} : ${moji} ti.${dodatak}`,
+    tekst: `${emojiAvatara(ja.avatar)} ${ja.ime} ${ja.poeni} : ${moji} ti.${dodatak}`,
     podaci: { tip: "dueli", snimak: String(snimak) },
     tag: `dueli-${snimak}-${ja.id}`,
   };
