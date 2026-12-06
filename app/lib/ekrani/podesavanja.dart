@@ -217,7 +217,7 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
             title: const Text('Dostupan za brzu igru'),
             subtitle: const Text(
               'Dok si na početnom ekranu, nepoznati te vide pod nadimkom i možeš da uskočiš kad neko traži partiju. '
-              'Pravo ime se ne vidi, a prijatelji postajete tek kad oboje prihvatite zahtev.',
+              'Vide tvoj avatar i ime, a prijatelji postajete tek kad oboje prihvatite zahtev.',
             ),
             value: Nepoznati.i.ukljuceno,
             onChanged: (v) async {
@@ -226,14 +226,14 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
             },
           ),
           ListTile(
-            key: const Key('podesavanja-nadimak'),
+            key: const Key('podesavanja-ime'),
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.badge_outlined),
-            title: const Text('Nadimak za brzu igru'),
-            subtitle: Text('${Api.i.nalog?.avatar ?? ''} ${mojNadimak()}. Nepoznati vide samo njega, nikad tvoje ime.'),
+            title: const Text('Tvoje ime'),
+            subtitle: Text('${Api.i.nalog?.avatar ?? ''} ${mojNadimak()}. Ovo ime vide svi igrači.'),
             trailing: const Icon(Icons.edit_outlined),
             onTap: () async {
-              await izaberiNadimak(context);
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilEkran()));
               if (mounted) setState(() {});
             },
           ),

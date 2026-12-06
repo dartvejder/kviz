@@ -4,12 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'ekrani/javno_ime.dart';
 import 'tema.dart';
 import 'zvuk.dart';
 
 /// Brza igra sa nepoznatima i "Dostupan za brzu igru" (prekidač ispod dugmeta Brza igra; podrazumevano
 /// isključeno dok igrač prvi put ne pristane). Igrač ulazi u red, a server spoji 2 do 6 igrača u novu
-/// sobu, gde se vidi samo avatar i nadimak koji je igrač izabrao sa liste. Dostupni na početnom ekranu
+/// sobu, gde se vidi avatar i ime igrača (jedno ime za sve). Dostupni na početnom ekranu
 /// vide "X traži partiju" i mogu da se priključe. Takva partija ne pravi prijateljstvo.
 class Nepoznati {
   Nepoznati._();
@@ -28,9 +29,9 @@ class Nepoznati {
   }
 }
 
-/// Nadimci za brzu igru: ISTA lista i isti račun kao server/src/nadimci.ts (test na serveru proverava
-/// da se liste poklapaju). Igrač bira pridev i životinju; dok ne izabere, važi nadimak iz id-ja.
-/// U sobi važi ono što pošalje server (ako je nadimak već zauzet, server dodeli sledeći slobodan).
+/// Stari nadimci za brzu igru: ISTA lista i isti račun kao server/src/nadimci.ts (test na serveru proverava
+/// da se liste poklapaju). Važe samo za igrače koji još nisu potvrdili jedno ime za sve (lib/ime.dart).
+/// U sobi važi ono što pošalje server (isto ime u partiji dobija " 2").
 const pridevi = [
   "Brzi", "Hrabri", "Mudri", "Veseli", "Snažni", "Lukavi", "Vešti", "Smeli", "Plavi", "Zlatni",
   "Srebrni", "Crveni", "Zeleni", "Tihi", "Vredni", "Odvažni", "Nasmejani", "Razigrani", "Pametni", "Okretni",
@@ -55,186 +56,27 @@ String nadimakZa(String id) {
   return '${pridevi[n % pridevi.length]} ${zivotinje[(n ~/ pridevi.length) % zivotinje.length]}';
 }
 
-/// Moj nadimak: izabrani, a dok ga nema, onaj iz id-ja (isti kao na serveru).
-String mojNadimak() => Api.i.nalog?.nadimak ?? nadimakZa(Api.i.nalog?.id ?? '');
-
-const objasnjenjeNadimka =
-    'Kad igraš sa nepoznatima, oni vide samo tvoj avatar i nadimak, nikad tvoje ime. '
-    'Prijatelji u sobama i na top listi i dalje vide tvoje pravo ime.';
-
-/// Biranje nadimka: pridev + životinja sa liste i kockica za nasumičan izbor.
-class BiracNadimka extends StatefulWidget {
-  const BiracNadimka({super.key, required this.pocetni, required this.promena, this.avatar});
-  final String pocetni;
-  final ValueChanged<String> promena;
-  final String? avatar;
-  @override
-  State<BiracNadimka> createState() => _BiracNadimkaState();
+/// Ime koje vide nepoznati: potvrđeno javno ime (jedno ime za sve), a dok ga nema stari nadimak.
+String mojNadimak() {
+  final n = Api.i.nalog;
+  if (n == null) return '';
+  return n.javno ? n.ime : (n.nadimak ?? nadimakZa(n.id));
 }
 
-class _BiracNadimkaState extends State<BiracNadimka> {
-  late String _pridev, _zivotinja;
-  int _kljuc = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    final d = widget.pocetni.split(' ');
-    _pridev = pridevi.contains(d.first) ? d.first : pridevi.first;
-    _zivotinja = d.length > 1 && zivotinje.contains(d[1]) ? d[1] : zivotinje.first;
-  }
-
-  void _javi() => widget.promena('$_pridev $_zivotinja');
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '${widget.avatar ?? ''} $_pridev $_zivotinja'.trim(),
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 16),
-        // Jedno ispod drugog, cela širina: duži pridevi ("Snalažljivi") staju bez skraćivanja.
-        DropdownButtonFormField<String>(
-          key: ValueKey('nadimak-pridev-$_kljuc'),
-          initialValue: _pridev,
-          isExpanded: true,
-          menuMaxHeight: 360,
-          decoration: const InputDecoration(
-            labelText: 'Kakav si',
-            border: OutlineInputBorder(),
-            contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          ),
-          items: [for (final p in pridevi) DropdownMenuItem(value: p, child: Text(p))],
-          onChanged: (v) {
-            setState(() => _pridev = v!);
-            _javi();
-          },
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          key: ValueKey('nadimak-zivotinja-$_kljuc'),
-          initialValue: _zivotinja,
-          isExpanded: true,
-          menuMaxHeight: 360,
-          decoration: const InputDecoration(
-            labelText: 'Ko si',
-            border: OutlineInputBorder(),
-            contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          ),
-          items: [for (final z in zivotinje) DropdownMenuItem(value: z, child: Text(z))],
-          onChanged: (v) {
-            setState(() => _zivotinja = v!);
-            _javi();
-          },
-        ),
-        const SizedBox(height: 4),
-        TextButton.icon(
-          onPressed: () {
-            final r = Random();
-            // Novi ključ ponovo gradi padajuće liste sa novim izborom.
-            setState(() {
-              _pridev = pridevi[r.nextInt(pridevi.length)];
-              _zivotinja = zivotinje[r.nextInt(zivotinje.length)];
-              _kljuc++;
-            });
-            _javi();
-          },
-          icon: const Icon(Icons.casino_outlined),
-          label: const Text('Nasumično'),
-        ),
-      ],
-    );
-  }
-
-}
-
-/// Dijalog za biranje nadimka (Podešavanja, početni ekran, i jednom za igrače koji ga još nemaju).
-/// Vraća true ako je nadimak sačuvan.
-Future<bool> izaberiNadimak(BuildContext context, {bool prviPut = false}) async {
-  var izbor = mojNadimak();
-  final sacuvaj = await showDialog<bool>(
-    context: context,
-    barrierDismissible: !prviPut,
-    builder: (c) => AlertDialog(
-      title: Text(prviPut ? 'Izaberi svoj nadimak' : 'Nadimak za brzu igru'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(objasnjenjeNadimka),
-            const SizedBox(height: 16),
-            BiracNadimka(pocetni: izbor, avatar: Api.i.nalog?.avatar, promena: (n) => izbor = n),
-            if (prviPut) ...[
-              const SizedBox(height: 8),
-              const Text('Možeš da ga promeniš kad god hoćeš u Podešavanjima.'),
-            ],
-          ],
-        ),
-        ),
-      ),
-      actions: [
-        if (!prviPut) TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Otkaži')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sačuvaj')),
-      ],
-    ),
-  );
-  if (sacuvaj != true) return false;
-  try {
-    await Api.i.postaviNadimak(izbor);
-    return true;
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nadimak nije sačuvan. Proveri internet i probaj ponovo.')),
-      );
-    }
-    return false;
-  }
-}
-
-/// Prvi ulazak u brzu igru: objašnjenje, pristanak i izbor nadimka u jednom koraku.
-/// Vraća true ako je igrač pristao (opcija "Igram i sa nepoznatima" se tada uključuje).
+/// Prvi ulazak u brzu igru: objašnjenje i pristanak (ime je isto kao za prijatelje; postojeći igrač koji ga
+/// još nije potvrdio prvo bira ime). Vraća true ako je igrač pristao (opcija "Igram i sa nepoznatima" se uključuje).
 Future<bool> pristaniNaBrzu(BuildContext context, {String dugme = 'Igraj'}) async {
-  if (Nepoznati.i.ukljuceno && Api.i.nalog?.nadimak != null) return true;
-  var izbor = mojNadimak();
-  if (Api.i.nalog?.nadimak == null) {
-    final r = Random();
-    izbor = '${pridevi[r.nextInt(pridevi.length)]} ${zivotinje[r.nextInt(zivotinje.length)]}';
-  }
+  if (Nepoznati.i.ukljuceno && Api.i.nalog?.javno == true) return true;
+  if (!await potvrdiJavnoIme(context) || !context.mounted) return false;
   final da = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
       title: const Text('Brza igra sa nepoznatima'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Spajamo te sa igračima koji upravo traže partiju (2 do 6 igrača, 10 pitanja). '
-                'Dok si na početnom ekranu, javićemo ti i kad neko drugi traži partiju. '
-                'Oni vide samo tvoj avatar i nadimak, nikad tvoje ime. Ako niko nije na mreži, '
-                'igraš protiv snimka: ranije odigrane partije pravog igrača na istim pitanjima.',
-              ),
-              const SizedBox(height: 16),
-              BiracNadimka(pocetni: izbor, avatar: Api.i.nalog?.avatar, promena: (n) => izbor = n),
-              const SizedBox(height: 4),
-              const Text('Prekidač „Dostupan za brzu igru“ je ispod dugmeta Brza igra, a nadimak menjaš u Podešavanjima.', style: TextStyle(fontSize: 13)),
-            ],
-          ),
-        ),
+      content: Text(
+        'Spajamo te sa igračima koji upravo traže partiju (2 do 6 igrača, 10 pitanja). '
+        'Dok si na početnom ekranu, javićemo ti i kad neko drugi traži partiju. '
+        'Ako niko nije na mreži, igraš protiv snimka: ranije odigrane partije pravog igrača na istim pitanjima.\n\n'
+        'Igraš kao ${Api.i.nalog?.avatar ?? ''} ${mojNadimak()}. Prekidač „Dostupan za brzu igru“ je ispod dugmeta Brza igra.',
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Ne sada')),
@@ -243,16 +85,6 @@ Future<bool> pristaniNaBrzu(BuildContext context, {String dugme = 'Igraj'}) asyn
     ),
   );
   if (da != true) return false;
-  try {
-    if (Api.i.nalog?.nadimak != izbor) await Api.i.postaviNadimak(izbor);
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nadimak nije sačuvan. Proveri internet i probaj ponovo.')),
-      );
-    }
-    return false;
-  }
   await Nepoznati.i.postavi(true);
   return true;
 }

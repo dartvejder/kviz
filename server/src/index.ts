@@ -13,6 +13,8 @@ import { jutarnjiIzvestaji, posaljiIzvestaj, type IzvestajEnv, type Vrsta as Vrs
 import { moderatorKljucOk, mojePrijave, type RedPrijave } from "./prijave";
 import { KRUG, LICNI_REGEX, RAZLOZI_IGRACA, noviLicniKod, par } from "./krug";
 import { nadimak, validanNadimak } from "./nadimci";
+import { slobodanPredlog } from "./predlozi";
+import { PAUZA_PROMENE, proveriIme, proveriStaroIme, VERZIJA_PRAVILA } from "./ime";
 
 export { Soba } from "./soba";
 import { odbijVezu } from "./soba";
@@ -164,15 +166,22 @@ async function zapamtiPosetu(env: Env, req: Request, put: string, upit: string) 
     .run();
 }
 
-/** Ime igrača postaje "Igrač" (staro ostaje u preimenovanja), igrač pri sledećem otvaranju bira novo. */
+/**
+ * Ime igrača se zamenjuje nasumičnim sa liste (staro ostaje u preimenovanja), igrač pri sledećem otvaranju
+ * bira novo. To je privremena mera, ne kazna.
+ */
 async function sakrijIme(env: Env, id: string) {
-  const staro = await env.DB.prepare("SELECT ime FROM igraci WHERE id = ?").bind(id).first<{ ime: string }>();
-  if (!staro || staro.ime === SKRIVENO_IME) return;
+  const [staro, otvoreno] = await env.DB.batch<{ ime?: string; da?: number }>([
+    env.DB.prepare("SELECT ime FROM igraci WHERE id = ?").bind(id),
+    env.DB.prepare("SELECT 1 AS da FROM preimenovanja WHERE igrac_id = ? AND reseno = 0").bind(id),
+  ]);
+  const ime = staro.results[0]?.ime;
+  if (ime === undefined || otvoreno.results.length) return;
   await env.DB.batch([
-    env.DB.prepare("UPDATE igraci SET ime = ? WHERE id = ?").bind(SKRIVENO_IME, id),
+    env.DB.prepare("UPDATE igraci SET ime = ? WHERE id = ?").bind(await slobodanPredlog(env.DB), id),
     env.DB.prepare("INSERT INTO preimenovanja (igrac_id, staro_ime, vreme, reseno) VALUES (?, ?, ?, 0)").bind(
       id,
-      staro.ime,
+      ime,
       Date.now(),
     ),
   ]);
@@ -191,7 +200,6 @@ const PRIJAVA_ZA_IME = 3;
 /** Prijava imena se broji samo od naloga starijih od dan, sa bar ovoliko odigranih partija. */
 const PRIJAVA_PARTIJA = 3;
 const DAN_MS = 24 * 3600_000;
-const SKRIVENO_IME = "Igrač";
 
 const AVATARI = [
   "🦊", "🐼", "🐯", "🦁", "🐸", "🐵", "🐨", "🐙", "🦄", "🐲", "🦉", "🐧", "🐢",
@@ -211,19 +219,22 @@ async function sha256(tekst: string): Promise<string> {
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function cistoIme(x: unknown): string | null {
-  if (typeof x !== "string") return null;
-  const ime = x.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 20);
-  return ime.length ? ime : null;
-}
-
 interface IgracRed {
   id: string;
   ime: string;
   avatar: string;
-  /** Izabrani nadimak za brzu igru (null dok ga ne izabere). */
+  /** Stari nadimak sa liste za brzu igru (null dok ga ne izabere); važi dok javno nije potvrđeno. */
   nadimak: string | null;
+  /** Igrač je potvrdio da njegovo ime vide svi (jedno ime za sve, src/ime.ts). */
+  javno: boolean;
 }
+
+/** Ime koje vide nepoznati, ako ga je igrač izabrao: potvrđeno javno ime ili stari nadimak sa liste. */
+const izabranoIme = (ja: Pick<IgracRed, "ime" | "nadimak" | "javno">) => (ja.javno ? ja.ime : ja.nadimak);
+/** Ime koje vide nepoznati (brza igra, zahtevi, nedavni igrači). */
+const javnoIme = (ja: IgracRed) => izabranoIme(ja) ?? nadimak(ja.id);
+/** Isto u SQL-u (i = igraci, n = nadimci, im = imena). */
+const SQL_JAVNO_IME = "CASE WHEN im.igrac_id IS NOT NULL THEN i.ime ELSE n.nadimak END";
 
 /**
  * Igrač iz "Authorization: Bearer ID.TOKEN" ili iz ?id=&token= (za WebSocket).
@@ -246,10 +257,10 @@ async function prijavljen(req: Request, env: Env, zaBrisanje = false): Promise<I
   const { id, token } = nalogIzZahteva(req);
   if (!id || !token) return null;
   const red = await env.DB.prepare(
-    "SELECT id, ime, avatar, token_hash, EXISTS (SELECT 1 FROM zabrane WHERE igrac_id = igraci.id) AS zabranjen, (SELECT nadimak FROM nadimci WHERE igrac_id = igraci.id) AS nadimak FROM igraci WHERE id = ?",
+    "SELECT id, ime, avatar, token_hash, EXISTS (SELECT 1 FROM zabrane WHERE igrac_id = igraci.id) AS zabranjen, (SELECT nadimak FROM nadimci WHERE igrac_id = igraci.id) AS nadimak, EXISTS (SELECT 1 FROM imena WHERE igrac_id = igraci.id) AS javno FROM igraci WHERE id = ?",
   )
     .bind(id)
-    .first<IgracRed & { token_hash: string; zabranjen: number }>();
+    .first<Omit<IgracRed, "javno"> & { token_hash: string; zabranjen: number; javno: number }>();
   if (!red) return null;
   const hash = await sha256(token);
   if (red.token_hash !== hash) {
@@ -258,7 +269,7 @@ async function prijavljen(req: Request, env: Env, zaBrisanje = false): Promise<I
     if (!drugi) return null;
   }
   if (red.zabranjen && !zaBrisanje) throw new Zabranjen();
-  return { id: red.id, ime: red.ime, avatar: red.avatar, nadimak: red.nadimak ?? null };
+  return { id: red.id, ime: red.ime, avatar: red.avatar, nadimak: red.nadimak ?? null, javno: !!red.javno };
 }
 
 function noviToken(): string {
@@ -363,13 +374,32 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
 
   // Novi igrač: vraća id i token koje aplikacija čuva.
   if (put === "/api/igraci" && req.method === "POST") {
-    const telo = (await req.json().catch(() => ({}))) as { ime?: unknown; avatar?: unknown; robot?: unknown };
-    const ime = cistoIme(telo.ime);
-    if (!ime) return greska("Upiši ime.", 400);
+    const telo = (await req.json().catch(() => ({}))) as {
+      ime?: unknown;
+      avatar?: unknown;
+      robot?: unknown;
+      pravila?: unknown;
+    };
+    // Nova aplikacija šalje i prihvaćena pravila ponašanja: ime je odmah javno (vide ga i nepoznati) i
+    // proverava se po punim pravilima. Stara aplikacija: blaža provera, a nepoznati vide nadimak sa liste.
+    const javno = telo.pravila === VERZIJA_PRAVILA;
+    const provera = javno ? proveriIme(telo.ime) : proveriStaroIme(telo.ime);
+    if ("greska" in provera) return greska(provera.greska, 400);
+    const ime = provera.ime;
     const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : AVATARI[0];
     // Aplikacija javlja kad radi na Google-ovom test uređaju (Firebase Test Lab): takav nalog se ne vidi na listama.
     const { id, token } = await napraviIgraca(env, ime, avatar, telo.robot === true, zemljaZahteva(req));
-    return json({ id, token, ime, avatar }, 201);
+    if (javno) {
+      await env.DB.prepare("INSERT OR REPLACE INTO imena (igrac_id, pravila, potvrdjeno, promena) VALUES (?, ?, ?, 0)")
+        .bind(id, VERZIJA_PRAVILA, Date.now())
+        .run();
+    }
+    return json({ id, token, ime, avatar, javno }, 201);
+  }
+
+  // Kockica „Nasumično“: predlog imena koji niko još nema (bez prijave, jer ga traži i novi igrač).
+  if (put === "/api/ime/predlog" && req.method === "GET") {
+    return json({ ime: await slobodanPredlog(env.DB) });
   }
 
   // Nadimak za brzu igru: samo sa liste (pridev + životinja), pa nema šta da se moderiše.
@@ -385,27 +415,70 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const ja = await prijavljen(req, env, req.method === "DELETE");
     if (!ja) return greska("Nisi prijavljen.", 401);
     if (req.method === "GET") {
-      const [veze, ime] = await env.DB.batch([
+      const [veze, ime, promena] = await env.DB.batch([
         env.DB.prepare("SELECT provajder FROM veze_naloga WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("SELECT 1 AS da FROM preimenovanja WHERE igrac_id = ? AND reseno = 0").bind(ja.id),
+        env.DB.prepare("SELECT promena FROM imena WHERE igrac_id = ?").bind(ja.id),
       ]);
+      const poslednja = (promena.results[0] as { promena?: number } | undefined)?.promena ?? 0;
       // promeniIme: ime je sakriveno posle prijava, aplikacija traži novo.
       return json({
         ...ja,
         prijave: (veze.results as { provajder: string }[]).map((v) => v.provajder),
         promeniIme: ime.results.length > 0,
+        // Do kada ime ne može ponovo da se promeni (jednom u 24 h); 0 = može odmah.
+        imeDo: poslednja && poslednja + PAUZA_PROMENE > Date.now() ? poslednja + PAUZA_PROMENE : 0,
         ...(admini(env).includes(ja.id) ? { admin: true } : {}),
       });
     }
     if (req.method === "PUT") {
-      const telo = (await req.json().catch(() => ({}))) as { ime?: unknown; avatar?: unknown };
-      const ime = cistoIme(telo.ime) ?? ja.ime;
+      const telo = (await req.json().catch(() => ({}))) as { ime?: unknown; avatar?: unknown; pravila?: unknown };
+      // pravila = nova aplikacija: ime postaje javno (prvi put: igrač je prihvatio pravila ponašanja).
+      const potvrdi = telo.pravila === VERZIJA_PRAVILA;
+      const strogo = potvrdi || ja.javno;
+      let ime = ja.ime;
+      if (telo.ime !== undefined) {
+        const provera = strogo ? proveriIme(telo.ime) : proveriStaroIme(telo.ime);
+        // Staro ime (od pre pravila) koje igrač samo potvrđuje ne mora da prođe nova pravila o dužini i znakovima,
+        // ali mora filter psovki.
+        if ("greska" in provera) {
+          const isto = typeof telo.ime === "string" && telo.ime.trim() === ja.ime;
+          const blago = isto ? proveriStaroIme(telo.ime) : provera;
+          if ("greska" in blago) return greska(blago.greska, 400);
+        } else ime = provera.ime;
+      }
       const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : ja.avatar;
-      await env.DB.batch([
+      const sad = Date.now();
+      const red = await env.DB.batch([
+        env.DB.prepare("SELECT promena FROM imena WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("SELECT 1 AS da FROM preimenovanja WHERE igrac_id = ? AND reseno = 0").bind(ja.id),
+      ]);
+      const poslednja = (red[0].results[0] as { promena?: number } | undefined)?.promena ?? 0;
+      const posleprijava = red[1].results.length > 0;
+      const promenjeno = ime !== ja.ime;
+      // Dobrovoljna promena javnog imena: najviše jednom u 24 h (ne važi kad je ime sakriveno posle prijava).
+      if (promenjeno && ja.javno && !posleprijava && poslednja && sad - poslednja < PAUZA_PROMENE) {
+        const sati = Math.ceil((poslednja + PAUZA_PROMENE - sad) / 3600_000);
+        return json({ greska: `Ime možeš ponovo da promeniš za ${sati} h.`, imeDo: poslednja + PAUZA_PROMENE }, 429);
+      }
+      const upisi = [
         env.DB.prepare("UPDATE igraci SET ime = ?, avatar = ? WHERE id = ?").bind(ime, avatar, ja.id),
         env.DB.prepare("UPDATE preimenovanja SET reseno = 1 WHERE igrac_id = ? AND reseno = 0").bind(ja.id),
-      ]);
-      return json({ ...ja, ime, avatar });
+      ];
+      if (potvrdi && !ja.javno) {
+        upisi.push(
+          env.DB.prepare("INSERT OR REPLACE INTO imena (igrac_id, pravila, potvrdjeno, promena) VALUES (?, ?, ?, ?)").bind(
+            ja.id,
+            VERZIJA_PRAVILA,
+            sad,
+            0,
+          ),
+        );
+      } else if (ja.javno && promenjeno) {
+        upisi.push(env.DB.prepare("UPDATE imena SET promena = ? WHERE igrac_id = ?").bind(posleprijava ? 0 : sad, ja.id));
+      }
+      await env.DB.batch(upisi);
+      return json({ ...ja, ime, avatar, javno: ja.javno || potvrdi });
     }
     // "Obriši nalog" (traže Google Play i App Store).
     if (req.method === "DELETE") {
@@ -413,6 +486,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         env.DB.prepare("DELETE FROM rezultati WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM odigrano WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM nadimci WHERE igrac_id = ?").bind(ja.id),
+        env.DB.prepare("DELETE FROM imena WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM statistika WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM izazov WHERE igrac_id = ?").bind(ja.id),
         env.DB.prepare("DELETE FROM prijave WHERE igrac_id = ?").bind(ja.id),
@@ -473,7 +547,9 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       nalog = ja;
       stanje = "povezan";
     } else {
-      const ime = cistoIme(telo.ime) ?? identitet.ime ?? "Igrač";
+      // Ime sa Google/Apple naloga nije javno: nepoznati ga ne vide dok ga igrač sam ne potvrdi.
+      const provera = proveriStaroIme(telo.ime ?? identitet.ime);
+      const ime = "ime" in provera ? provera.ime : "Igrač";
       const avatar = AVATARI.includes(telo.avatar as string) ? (telo.avatar as string) : AVATARI[0];
       nalog = { ...(await napraviIgraca(env, ime, avatar, false, zemljaZahteva(req))), ime, avatar };
       stanje = "nov";
@@ -657,7 +733,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
     const red = env.RED.get(env.RED.idFromName("red"));
-    const upit = new URLSearchParams({ id: ja.id, avatar: ja.avatar, nadimak: ja.nadimak ?? nadimak(ja.id) });
+    const upit = new URLSearchParams({ id: ja.id, avatar: ja.avatar, nadimak: javnoIme(ja) });
     const r = await red.fetch(`https://red/${req.method === "POST" ? "udji" : "odustani"}?${upit}`);
     return json(await r.json());
   }
@@ -753,10 +829,11 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
     const r = await env.DB.prepare(
-      `SELECT o.igrac_id AS id, i.avatar, n.nadimak, MAX(o.kraj) AS poslednja, COUNT(*) AS partija,
+      `SELECT o.igrac_id AS id, i.avatar, ${SQL_JAVNO_IME} AS nadimak, MAX(o.kraj) AS poslednja, COUNT(*) AS partija,
               (SELECT stanje FROM zahtevi WHERE od = ?1 AND kome = o.igrac_id) AS zahtev
        FROM rezultati m JOIN rezultati o ON o.igra_id = m.igra_id AND o.igrac_id != m.igrac_id
        JOIN igraci i ON i.id = o.igrac_id LEFT JOIN nadimci n ON n.igrac_id = o.igrac_id
+       LEFT JOIN imena im ON im.igrac_id = o.igrac_id
        WHERE m.igrac_id = ?1 AND m.kraj > ?2 AND m.igra_id IN (SELECT igra_id FROM nasumicne_igre)
          AND o.igrac_id NOT IN (${KRUG})
          AND o.igrac_id NOT IN (SELECT sa FROM raskidi WHERE ko = ?1)
@@ -822,7 +899,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       ctx.waitUntil(
         pushIgracima(env, [kome], "pozivi", {
           naslov: "Zahtev za prijateljstvo",
-          tekst: `${ja.avatar} ${ja.nadimak ?? nadimak(ja.id)} iz brze igre želi da ti bude prijatelj.`,
+          tekst: `${ja.avatar} ${javnoIme(ja)} iz brze igre želi da ti bude prijatelj.`,
           podaci: { tip: "zahtev" },
           tag: `zahtev-${ja.id}`,
         }),
@@ -834,8 +911,8 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const ja = await prijavljen(req, env);
     if (!ja) return greska("Nisi prijavljen.", 401);
     const r = await env.DB.prepare(
-      `SELECT i.id, i.avatar, n.nadimak, z.vreme FROM zahtevi z JOIN igraci i ON i.id = z.od
-       LEFT JOIN nadimci n ON n.igrac_id = i.id
+      `SELECT i.id, i.avatar, ${SQL_JAVNO_IME} AS nadimak, z.vreme FROM zahtevi z JOIN igraci i ON i.id = z.od
+       LEFT JOIN nadimci n ON n.igrac_id = i.id LEFT JOIN imena im ON im.igrac_id = i.id
        WHERE z.kome = ? AND z.stanje = 0 AND z.od NOT IN (SELECT sa FROM raskidi WHERE ko = ? AND blok = 1)
        ORDER BY z.vreme DESC LIMIT 20`,
     )
@@ -939,6 +1016,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         `SELECT COUNT(*) AS n FROM prijave_igraca p JOIN igraci k ON k.id = p.prijavio
          WHERE p.igrac_id = ?1 AND p.razlog = 'ime'
          AND p.vreme > COALESCE((SELECT MAX(vreme) FROM preimenovanja WHERE igrac_id = ?1), 0)
+         AND p.vreme > COALESCE((SELECT MAX(promena, potvrdjeno) FROM imena WHERE igrac_id = ?1), 0)
          AND k.napravljen < ?2
          AND (SELECT COUNT(*) FROM rezultati r WHERE r.igrac_id = p.prijavio) >= ${PRIJAVA_PARTIJA}`,
       )
@@ -1757,7 +1835,7 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     zaglavlja.set("X-Igrac-Id", ja.id);
     zaglavlja.set("X-Igrac-Ime", encodeURIComponent(ja.ime));
     zaglavlja.set("X-Igrac-Avatar", encodeURIComponent(ja.avatar));
-    zaglavlja.set("X-Igrac-Nadimak", encodeURIComponent(ja.nadimak ?? nadimak(ja.id)));
+    zaglavlja.set("X-Igrac-Nadimak", encodeURIComponent(javnoIme(ja)));
     zaglavlja.set("X-Dostupan", url.searchParams.get("dostupan") === "1" ? "1" : "0");
     zaglavlja.set("X-Stanje", url.searchParams.get("s") ?? "");
     const red = env.RED.get(env.RED.idFromName("red"));
@@ -1777,7 +1855,8 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     zaglavlja.set("X-Igrac-Id", ja.id);
     zaglavlja.set("X-Igrac-Ime", encodeURIComponent(ja.ime));
     zaglavlja.set("X-Igrac-Avatar", encodeURIComponent(ja.avatar));
-    if (ja.nadimak) zaglavlja.set("X-Igrac-Nadimak", encodeURIComponent(ja.nadimak));
+    const izabrano = izabranoIme(ja);
+    if (izabrano) zaglavlja.set("X-Igrac-Nadimak", encodeURIComponent(izabrano));
     // Verzija aplikacije (?v=android-2115) ide u rezultat partije, bez dodatnog upisa u bazu.
     zaglavlja.set("X-Verzija", url.searchParams.get("v") ?? "");
     const soba = env.SOBA.get(env.SOBA.idFromName(kod));

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'analitika.dart';
+import 'ime.dart';
 import 'uredjaj.dart';
 
 /// Platforma i build aplikacije (npr. android-2115). Server ga upisuje uz rezultat partije.
@@ -61,8 +62,11 @@ class Nalog {
   String ime;
   String avatar;
 
-  /// Nadimak za brzu igru sa nepoznatima, izabran sa liste (null dok ga ne izabere).
+  /// Stari nadimak za brzu igru, izabran sa liste (null ako ga nije birao). Važi dok [javno] nije potvrđeno.
   String? nadimak;
+
+  /// Igrač je potvrdio da [ime] vide svi (jedno ime za sve, lib/ime.dart). Dok nije, nepoznati vide nadimak.
+  bool javno = false;
 
   /// Google/Apple nalozi koji čuvaju ovaj Kviz nalog (prazno = nije sačuvan).
   List<String> prijave;
@@ -103,7 +107,9 @@ class Api {
       ime: p.getString('ime') ?? '',
       avatar: p.getString('avatar') ?? avatari.first,
       prijave: p.getStringList('prijave'),
-    )..nadimak = p.getString('nadimak');
+    )
+      ..nadimak = p.getString('nadimak')
+      ..javno = p.getBool('javno') ?? false;
     return nalog;
   }
 
@@ -116,10 +122,14 @@ class Api {
     await p.setStringList('prijave', n.prijave);
     final nad = n.nadimak;
     if (nad != null) await p.setString('nadimak', nad);
+    await p.setBool('javno', n.javno);
   }
 
   /// Ime je sakriveno posle prijava drugih igrača; igrač treba da izabere novo.
   bool promeniIme = false;
+
+  /// Do kada ime ne može ponovo da se promeni (jednom u 24 h); null = može.
+  DateTime? imeDo;
 
   /// Moj nalog je moderator (ADMIN_IDS na serveru): u Podešavanjima se vidi "Prijave igrača".
   bool admin = false;
@@ -139,12 +149,15 @@ class Api {
     }
     final r = _json(odg);
     promeniIme = r['promeniIme'] == true;
+    final doKad = (r['imeDo'] as num?)?.toInt() ?? 0;
+    imeDo = doKad > 0 ? DateTime.fromMillisecondsSinceEpoch(doKad) : null;
     admin = r['admin'] == true;
     n
       ..ime = r['ime'] as String? ?? n.ime
       ..avatar = r['avatar'] as String? ?? n.avatar
       ..prijave = ((r['prijave'] as List?) ?? const []).cast<String>()
-      ..nadimak = r['nadimak'] as String? ?? n.nadimak;
+      ..nadimak = r['nadimak'] as String? ?? n.nadimak
+      ..javno = r['javno'] == true;
     await _sacuvaj(n);
   }
 
@@ -193,7 +206,19 @@ class Api {
     if (nalog != null) 'authorization': nalog!.auth,
   };
 
-  /// Pravi nalog ili menja ime/avatar postojećeg.
+  /// Predlog za kockicu: ime koje niko još nema (server); bez interneta nasumičan sa telefona.
+  Future<String> predlogImena() async {
+    try {
+      final r = _json(await _k.get(Uri.parse('$server/api/ime/predlog')).timeout(const Duration(seconds: 4)));
+      return r['ime'] as String;
+    } catch (_) {
+      await ucitajImena();
+      return nasumicanPredlog();
+    }
+  }
+
+  /// Pravi nalog ili menja ime/avatar postojećeg. Nova aplikacija uvek šalje prihvaćena pravila ponašanja:
+  /// ime je posle toga javno (vide ga i nepoznati). Ekrani zato traže pristanak pre prvog čuvanja.
   Future<Nalog> postaviIgraca(String ime, String avatar) async {
     if (nalog == null) {
       final robot = await testUredjaj();
@@ -201,22 +226,29 @@ class Api {
         await _k.post(
           Uri.parse('$server/api/igraci'),
           headers: _zaglavlja,
-          body: jsonEncode({'ime': ime, 'avatar': avatar, if (robot) 'robot': true}),
+          body: jsonEncode({'ime': ime, 'avatar': avatar, 'pravila': verzijaPravila, if (robot) 'robot': true}),
         ),
       );
-      nalog = Nalog(id: r['id'], token: r['token'], ime: r['ime'], avatar: r['avatar']);
+      nalog = Nalog(id: r['id'], token: r['token'], ime: r['ime'], avatar: r['avatar'])..javno = r['javno'] == true;
       Analitika.i.dogadjaj('profil_napravljen');
     } else {
       final r = _json(
         await _k.put(
           Uri.parse('$server/api/igraci/ja'),
           headers: _zaglavlja,
-          body: jsonEncode({'ime': ime, 'avatar': avatar}),
+          body: jsonEncode({'ime': ime, 'avatar': avatar, 'pravila': verzijaPravila}),
         ),
       );
+      // Dobrovoljna promena javnog imena zaključava novu promenu na 24 h (ne posle prijava).
+      final promenjeno = r['ime'] != nalog!.ime && nalog!.javno && !promeniIme;
       nalog!
         ..ime = r['ime']
-        ..avatar = r['avatar'];
+        ..avatar = r['avatar']
+        ..javno = r['javno'] == true;
+      promeniIme = false;
+      if (promenjeno) {
+        imeDo = DateTime.now().add(const Duration(hours: 24));
+      }
     }
     await _sacuvaj(nalog!);
     return nalog!;
@@ -232,19 +264,6 @@ class Api {
         )
         .timeout(const Duration(seconds: 10));
     _json(r);
-  }
-
-  /// Nadimak za brzu igru (samo sa liste); server ga pamti i prikazuje nepoznatima.
-  Future<void> postaviNadimak(String nadimak) async {
-    final r = _json(
-      await _k.put(
-        Uri.parse('$server/api/igraci/ja/nadimak'),
-        headers: _zaglavlja,
-        body: jsonEncode({'nadimak': nadimak}),
-      ),
-    );
-    nalog!.nadimak = r['nadimak'] as String;
-    await _sacuvaj(nalog!);
   }
 
   Future<void> obrisiNalog() async {

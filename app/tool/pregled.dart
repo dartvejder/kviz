@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:kviz/api.dart';
 import 'package:kviz/ekrani/dueli.dart';
 import 'package:kviz/ekrani/igra.dart';
+import 'package:kviz/ekrani/javno_ime.dart';
+import 'package:kviz/ekrani/profil.dart';
 import 'package:kviz/main.dart';
 import 'package:kviz/nepoznati.dart';
 import 'package:kviz/tema.dart';
@@ -24,6 +26,8 @@ Future<void> main() async {
     TokomIgre.i.dodaj(const Propusteno(tekst: 'Jelena te zove u sobu K4PR9T', kod: 'K4PR9T'));
   }
   Api.i.nalog = Nalog(id: 'ja', token: 'x', ime: 'Marko', avatar: '🦊')..nadimak = 'Lukavi Ris';
+  // Jedno ime za sve: novi igrač (bez naloga) i jednokratan izbor za postojećeg.
+  if (q['ekran'] == 'ime-novi') Api.i.nalog = null;
   if (q['u'] != null) {
     Nepoznati.i.ukljuceno = q['dostupan'] != '0';
     Prisustvo.i.broj.value = int.parse(q['u']!);
@@ -56,6 +60,8 @@ Future<void> main() async {
               ),
             ),
           ),
+          'ime-novi' => const ProfilEkran(prvi: true),
+          'ime-prelaz' => const JavnoImeEkran(),
           'duel' => const DuelPozivEkran(duel: {'snimak': 6, 'ime': 'Jelena', 'avatar': '🐼', 'pitanja': 10}),
           _ => const PocetnaEkran(),
         },

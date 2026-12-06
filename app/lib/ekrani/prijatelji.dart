@@ -1035,7 +1035,7 @@ class _NedavniEkranState extends State<NedavniEkran> {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  'Igrači iz brze igre u poslednjih 7 dana. Vidiš samo nadimak; pravo ime vidiš kad prihvati zahtev.',
+                  'Igrači iz brze igre u poslednjih 7 dana. Pošalji zahtev i postaćete prijatelji kad ga prihvati.',
                   textAlign: TextAlign.center,
                   style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w500),
                 ),

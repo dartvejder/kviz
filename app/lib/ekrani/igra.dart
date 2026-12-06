@@ -453,7 +453,7 @@ class Cekaonica extends StatelessWidget {
               if (nasumicna) ...[
                 if (ja['ime'] != null)
                   Text(
-                    'Tvoj nadimak: ${ja['avatar'] ?? ''} ${ja['ime']}',
+                    'Igraš kao ${ja['avatar'] ?? ''} ${ja['ime']}',
                     style: t.naslov(velicina: 16, boja: t.istaknut, tezina: FontWeight.w800),
                   ),
                 const SizedBox(height: 4),

@@ -20,8 +20,8 @@ class TrakaDostupnosti extends StatefulWidget {
 
 class _TrakaDostupnostiState extends State<TrakaDostupnosti> {
   Future<void> _promeni(bool da) async {
-    if (da && !(Nepoznati.i.ukljuceno && Api.i.nalog?.nadimak != null)) {
-      // Prvi put: isto objašnjenje i nadimak kao pre prve brze igre.
+    if (da && !(Nepoznati.i.ukljuceno && Api.i.nalog?.javno == true)) {
+      // Prvi put: isto objašnjenje (i potvrda imena) kao pre prve brze igre.
       if (!await pristaniNaBrzu(context, dugme: 'Uključi')) return;
     } else {
       await Nepoznati.i.postavi(da);
