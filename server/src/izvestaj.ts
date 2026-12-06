@@ -325,6 +325,8 @@ export interface Rast {
   dogadjaji: Record<string, number>;
   /** Od igrača napravljenih k dana pre nekog dana perioda, koliko je bilo aktivno tog dana. */
   zadrzavanje: { k: number; novih: number; vratilo: number }[];
+  /** Novi nalozi i aktivni igrači po zemlji (najviše 10 zemalja; "" = nepoznato). */
+  zemlje: { zemlja: string; novih: number; aktivnih: number }[];
 }
 
 export const DANI_ZADRZAVANJA = [1, 7, 30];
@@ -352,8 +354,32 @@ async function rast(db: D1Database, p: Period): Promise<Rast> {
         .bind(a, b, p.od, p.do, poslednji, ponoc(p.od), ponoc(p.do)),
     );
   }
+  const nZ = upiti.length;
+  upiti.push(
+    db
+      .prepare(
+        `SELECT COALESCE(zemlja, '') AS zemlja, COUNT(*) AS n FROM igraci
+         WHERE napravljen >= ?1 AND napravljen < ?2 AND id NOT IN (SELECT igrac_id FROM roboti) GROUP BY 1`,
+      )
+      .bind(ponoc(p.od), ponoc(p.do)),
+    db
+      .prepare(
+        `SELECT zemlja, COUNT(*) AS n FROM (
+           SELECT igrac_id, COALESCE(MAX(zemlja), '') AS zemlja FROM aktivnost
+           WHERE dan >= ?1 AND dan < ?2 AND ${BEZ_ROBOTA} GROUP BY igrac_id
+         ) GROUP BY zemlja`,
+      )
+      .bind(p.od, p.do),
+  );
   const r = await db.batch(upiti);
   const svi = <T>(i: number) => (r[i]?.results ?? []) as T[];
+  const poZemlji = new Map<string, { zemlja: string; novih: number; aktivnih: number }>();
+  const z = (k: string) => poZemlji.get(k) ?? poZemlji.set(k, { zemlja: k, novih: 0, aktivnih: 0 }).get(k)!;
+  for (const x of svi<{ zemlja: string; n: number }>(nZ)) z(x.zemlja).novih += x.n;
+  for (const x of svi<{ zemlja: string; n: number }>(nZ + 1)) z(x.zemlja).aktivnih += x.n;
+  const zemlje = [...poZemlji.values()]
+    .sort((a, b) => b.aktivnih + b.novih - (a.aktivnih + a.novih) || a.zemlja.localeCompare(b.zemlja))
+    .slice(0, 10);
   const dogadjaji: Record<string, number> = {};
   for (const x of svi<{ ime: string; n: number }>(1)) dogadjaji[x.ime] = x.n;
   const zadrzavanje = DANI_ZADRZAVANJA.map((k, j) => {
@@ -366,7 +392,7 @@ async function rast(db: D1Database, p: Period): Promise<Rast> {
     const vratilo = novi.filter((n) => aktivni.has(`${n.id}|${pomeriDan(danas(n.napravljen), k)}`)).length;
     return { k, novih: novi.length, vratilo };
   });
-  return { otvorili: (svi<{ n: number }>(0)[0]?.n as number) ?? 0, dogadjaji, zadrzavanje };
+  return { otvorili: (svi<{ n: number }>(0)[0]?.n as number) ?? 0, dogadjaji, zadrzavanje, zemlje };
 }
 
 // ---------- Mejl ----------
@@ -411,6 +437,17 @@ export function promena(sada: number, pre: number): string {
   const znak = r > 0 ? "+" : "−";
   const pct = pre > 0 ? ` (${znak}${Math.round((Math.abs(r) / pre) * 100)}%)` : "";
   return `${znak}${broj(Math.abs(r))}${pct}`;
+}
+
+/** "RS" -> "Srbija" (ako runtime zna imena zemalja), "" -> "Nepoznato". */
+export function imeZemlje(kod: string): string {
+  if (!kod) return "Nepoznato";
+  try {
+    const ime = new Intl.DisplayNames(["sr-Latn"], { type: "region" }).of(kod);
+    return ime && ime !== kod ? `${ime} (${kod})` : kod;
+  } catch {
+    return kod;
+  }
 }
 
 export interface Izvestaj {
@@ -481,6 +518,14 @@ export function sastaviMejl(iz: Izvestaj): { naslov: string; html: string; tekst
     napomena:
       "Zadržavanje: od novih naloga napravljenih k dana pre nekog dana perioda, koliko je tog dana otvorilo aplikaciju ili igralo. Ekrane, trajanje sesija i uređaje vidiš u Firebase konzoli (Analytics).",
   });
+
+  if (iz.rast.zemlje.length) {
+    sekcije.push({
+      naslov: "Zemlje",
+      redovi: iz.rast.zemlje.map((x): Red => [esc(imeZemlje(x.zemlja)), `${broj(x.aktivnih)} aktivnih`, `${broj(x.novih)} novih`]),
+      napomena: "Zemlja po IP adresi (Cloudflare). Aktivni se broje od verzije aplikacije sa analitikom; nalozi napravljeni pre 6. 12. 2026. nemaju zemlju.",
+    });
+  }
 
   sekcije.push({
     naslov: "Pozivi i deljenje",

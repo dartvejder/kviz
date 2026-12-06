@@ -54,7 +54,13 @@ export interface TeloAnalitike {
 }
 
 /** POST /api/analitika: upisi za jedno slanje iz aplikacije. igracId je null ako nalog još ne postoji. */
-export function upisiAnalitike(db: D1Database, telo: TeloAnalitike, igracId: string | null, sad = Date.now()): D1PreparedStatement[] {
+export function upisiAnalitike(
+  db: D1Database,
+  telo: TeloAnalitike,
+  igracId: string | null,
+  sad = Date.now(),
+  zemlja: string | null = null,
+): D1PreparedStatement[] {
   const platforma = platformaIli(telo.platforma);
   const imena = Array.isArray(telo.dogadjaji) ? telo.dogadjaji.slice(0, 10) : [];
   const upiti = imena
@@ -62,8 +68,16 @@ export function upisiAnalitike(db: D1Database, telo: TeloAnalitike, igracId: str
     .map((ime) => zabeleziUpit(db, ime, platforma, sad));
   if (telo.dnevno === true && igracId) {
     upiti.push(
-      db.prepare("INSERT OR IGNORE INTO aktivnost (igrac_id, dan, platforma) VALUES (?, ?, ?)").bind(igracId, danas(sad), platforma),
+      db
+        .prepare("INSERT OR IGNORE INTO aktivnost (igrac_id, dan, platforma, zemlja) VALUES (?, ?, ?, ?)")
+        .bind(igracId, danas(sad), platforma, zemlja),
     );
   }
   return upiti;
+}
+
+/** Zemlja iz koje dolazi zahtev (Cloudflare je određuje po IP adresi; adresa se ne čuva), npr. "RS". */
+export function zemljaZahteva(req: Request): string | null {
+  const z = (req as Request & { cf?: { country?: unknown } }).cf?.country;
+  return typeof z === "string" && /^[A-Z]{2}$/.test(z) && z !== "XX" && z !== "T1" ? z : null;
 }

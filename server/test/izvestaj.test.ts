@@ -128,13 +128,15 @@ describe("rast i zadržavanje", () => {
     }
     ins("INSERT INTO roboti (igrac_id, vreme) VALUES ('r', 0)");
     // n1 samo otvorio aplikaciju 28. 2., n2 odigrao partiju 28. 2., n3 nije se vratio; s1 se vratio posle 7 dana.
-    ins("INSERT INTO aktivnost (igrac_id, dan, platforma) VALUES ('n1', '2027-02-28', 'android')");
+    ins("UPDATE igraci SET zemlja = 'RS' WHERE id IN ('n1', 'n2')");
+    ins("UPDATE igraci SET zemlja = 'DE' WHERE id = 'n3'");
+    ins("INSERT INTO aktivnost (igrac_id, dan, platforma, zemlja) VALUES ('n1', '2027-02-28', 'android', 'RS')");
     ins("INSERT INTO aktivnost (igrac_id, dan, platforma) VALUES ('s1', '2027-02-28', 'ios')");
     ins("INSERT INTO aktivnost (igrac_id, dan, platforma) VALUES ('r', '2027-02-28', 'android')");
     ins("INSERT INTO rezultati (igra_id, igrac_id, poeni, tacnih, kraj) VALUES ('g', 'n2', 10, 1, ?)", dan("2027-02-28"));
     const { upisiAnalitike } = await import("../src/analitika");
     const telo = { platforma: "android", dogadjaji: ["prvo_pokretanje", "deljenje_soba", "nepoznat", 5], dnevno: true };
-    for (const u of upisiAnalitike(d1, telo, "n3", dan("2027-02-28"))) await (u as unknown as { all: () => Promise<unknown> }).all();
+    for (const u of upisiAnalitike(d1, telo, "n3", dan("2027-02-28"), "DE")) await (u as unknown as { all: () => Promise<unknown> }).all();
     ins("INSERT INTO dogadjaji (dan, ime, platforma, broj) VALUES ('2027-02-28', 'poseta_i', '', 4)");
 
     const iz = await napraviIzvestaj({ DB: d1 }, "dnevni", SAD);
@@ -145,8 +147,19 @@ describe("rast i zadržavanje", () => {
       { k: 7, novih: 1, vratilo: 1 },
       { k: 30, novih: 0, vratilo: 0 },
     ]);
+    // 27. 2. su napravljeni (prethodni dan), pa u izveštaju o 28. 2. nisu "novi"; aktivni: n1 RS, n3 DE, s1 bez zemlje.
+    expect(iz.rast.zemlje).toEqual([
+      { zemlja: "", novih: 0, aktivnih: 1 },
+      { zemlja: "DE", novih: 0, aktivnih: 1 },
+      { zemlja: "RS", novih: 0, aktivnih: 1 },
+    ]);
+    expect(iz.rastPre.zemlje).toEqual([
+      { zemlja: "RS", novih: 2, aktivnih: 0 },
+      { zemlja: "DE", novih: 1, aktivnih: 0 },
+    ]);
     const mejl = sastaviMejl(iz);
     expect(mejl.tekst).toContain("Vratilo se sutradan (D1): 3 od 3 (100%)");
+    expect(mejl.tekst).toContain("ZEMLJE");
     expect(mejl.tekst).toContain("Otvorenih linkova u pregledaču: 4");
   });
 
@@ -156,6 +169,14 @@ describe("rast i zadržavanje", () => {
     expect(upisiAnalitike(d1, { dogadjaji: ["x", "uvod_zavrsen"], dnevno: true }, null)).toHaveLength(1);
     expect(upisiAnalitike(d1, { dogadjaji: "uvod_zavrsen" }, "a")).toHaveLength(0);
     expect(upisiAnalitike(d1, { dogadjaji: Array(20).fill("uvod_zavrsen") }, null)).toHaveLength(10);
+  });
+});
+
+describe("zemlje", () => {
+  it("ime zemlje ili kod", async () => {
+    const { imeZemlje } = await import("../src/izvestaj");
+    expect(imeZemlje("")).toBe("Nepoznato");
+    expect(imeZemlje("RS")).toMatch(/RS/);
   });
 });
 
