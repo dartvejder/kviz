@@ -15,9 +15,11 @@ export interface OgranicenjaEnv {
   OGRANICI_SKUPO?: Ogranicivac;
   /** Novi nalozi: 20 u minuti po IP adresi. */
   OGRANICI_NALOZI?: Ogranicivac;
+  /** Sa APP_CHECK=strogo: zahtevi bez ispravne App Check potvrde, 120 u minuti po IP adresi. */
+  OGRANICI_BEZ_POTVRDE?: Ogranicivac;
 }
 
-export type Vrsta = "sve" | "skupo" | "nalozi";
+export type Vrsta = "sve" | "skupo" | "nalozi" | "bez_potvrde";
 
 /** Skupi GET zahtevi: čitaju mnogo redova iz baze ili upisuju posetu. */
 const SKUPI_GET = [
@@ -44,25 +46,37 @@ export function ogranicenjaZa(metod: string, put: string): Vrsta[] {
 }
 
 function vezaZa(env: OgranicenjaEnv, v: Vrsta): Ogranicivac | undefined {
-  return v === "sve" ? env.OGRANICI_SVE : v === "skupo" ? env.OGRANICI_SKUPO : env.OGRANICI_NALOZI;
+  if (v === "sve") return env.OGRANICI_SVE;
+  if (v === "skupo") return env.OGRANICI_SKUPO;
+  return v === "nalozi" ? env.OGRANICI_NALOZI : env.OGRANICI_BEZ_POTVRDE;
 }
 
 /**
- * true = zahtev sme dalje. Bez IP adrese (lokalni testovi) ili bez veze u okruženju sve prolazi, a i kad
- * Cloudflare-ovo brojanje zakaže, zahtev prolazi (bolje propustiti nego blokirati prave igrače).
+ * Koja granica je prekoračena (null = zahtev sme dalje). Bez IP adrese (lokalni testovi) ili bez veze u
+ * okruženju sve prolazi, a i kad Cloudflare-ovo brojanje zakaže, zahtev prolazi (bolje propustiti nego
+ * blokirati prave igrače).
  */
-export async function dozvoljeno(env: OgranicenjaEnv, metod: string, put: string, ip: string | null): Promise<boolean> {
-  if (!ip) return true;
-  for (const v of ogranicenjaZa(metod, put)) {
+export async function prekoraceno(
+  env: OgranicenjaEnv,
+  ip: string | null,
+  vrste: Vrsta[],
+): Promise<Vrsta | null> {
+  if (!ip) return null;
+  for (const v of vrste) {
     const veza = vezaZa(env, v);
     if (!veza) continue;
     try {
-      if (!(await veza.limit({ key: `${v}:${ip}` })).success) return false;
+      if (!(await veza.limit({ key: `${v}:${ip}` })).success) return v;
     } catch {
-      return true;
+      return null;
     }
   }
-  return true;
+  return null;
+}
+
+/** true = zahtev sme dalje (granice po putanji). */
+export async function dozvoljeno(env: OgranicenjaEnv, metod: string, put: string, ip: string | null): Promise<boolean> {
+  return (await prekoraceno(env, ip, ogranicenjaZa(metod, put))) === null;
 }
 
 /** Odgovor kad je ograničenje prekoračeno. */

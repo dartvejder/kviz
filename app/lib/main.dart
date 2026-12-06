@@ -25,6 +25,7 @@ import 'ekrani/top.dart';
 import 'moje_sobe.dart';
 import 'nepoznati.dart';
 import 'pozivnica.dart';
+import 'provera.dart';
 import 'push.dart';
 import 'obavestenja.dart';
 import 'tema.dart';
@@ -41,6 +42,7 @@ Future<void> main() async {
   await Zvuk.i.ucitaj();
   await Obavestenja.i.ucitaj();
   await Push.i.ucitaj();
+  await Provera.i.ucitaj();
   await Analitika.i.ucitaj();
   await Nepoznati.i.ucitaj();
   await ucitajOznakuVerzije();
