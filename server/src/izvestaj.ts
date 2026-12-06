@@ -578,6 +578,31 @@ export function sastaviMejl(iz: Izvestaj): { naslov: string; html: string; tekst
     ],
   });
 
+  const odbijeno = n(g, "zastita_429_sve", "zastita_429_skupo", "zastita_429_nalozi", "zastita_429_bez_potvrde");
+  const potvrda = n(g, "potvrda_ok", "potvrda_nema", "potvrda_lose");
+  if (odbijeno || potvrda) {
+    const deo = (a: number) => (potvrda ? `${broj(a)} (${Math.round((a / potvrda) * 100)}%)` : "—");
+    sekcije.push({
+      naslov: "Zaštita servera",
+      redovi: [
+        r(
+          `${odbijeno >= 1000 ? "⚠️ " : ""}Odbijeno zbog previše zahteva`,
+          odbijeno,
+          n(gp, "zastita_429_sve", "zastita_429_skupo", "zastita_429_nalozi", "zastita_429_bez_potvrde"),
+        ),
+        [
+          "Od toga sve / skupi / novi nalozi / bez potvrde",
+          ["zastita_429_sve", "zastita_429_skupo", "zastita_429_nalozi", "zastita_429_bez_potvrde"].map((i) => broj(n(g, i))).join(" / "),
+        ],
+        ["Zahteva sa App Check potvrdom", deo(n(g, "potvrda_ok"))],
+        ["Bez potvrde (starije verzije)", deo(n(g, "potvrda_nema"))],
+        [`${n(g, "potvrda_lose") ? "⚠️ " : ""}Neispravna potvrda`, deo(n(g, "potvrda_lose"))],
+      ],
+      napomena:
+        "Granica je po IP adresi u minuti (600 za sve, 120 za skupe zahteve, 20 za nove naloge). Ako broj odbijenih skoči, najaktivnije adrese vidiš u Cloudflare-u (dartbyte.app → Security → Analytics). App Check potvrda dokazuje da zahtev stiže iz prave aplikacije; neispravna potvrda znači da se neko lažno predstavlja kao aplikacija.",
+    });
+  }
+
   if (d.platforme.length) {
     sekcije.push({
       naslov: "Telefoni (sa push obaveštenjima)",

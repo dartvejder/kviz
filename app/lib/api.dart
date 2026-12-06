@@ -11,6 +11,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'analitika.dart';
 import 'ime.dart';
+import 'provera.dart';
 import 'uredjaj.dart';
 import 'avatari.dart';
 
@@ -177,12 +178,15 @@ class Api {
   Map<String, String> get _zaglavlja => {
     'content-type': 'application/json',
     if (nalog != null) 'authorization': nalog!.auth,
+    // Zaštita servera: potvrda prave aplikacije (provera.dart) i verzija (bez potvrde znači stara verzija).
+    if (Provera.i.potvrda != null) 'x-firebase-appcheck': Provera.i.potvrda!,
+    if (oznakaVerzije.isNotEmpty) 'x-verzija': oznakaVerzije,
   };
 
   /// Predlog za kockicu: ime koje niko još nema (server); bez interneta nasumičan sa telefona.
   Future<String> predlogImena() async {
     try {
-      final r = _json(await _k.get(Uri.parse('$server/api/ime/predlog')).timeout(const Duration(seconds: 4)));
+      final r = _json(await _k.get(Uri.parse('$server/api/ime/predlog'), headers: _zaglavlja).timeout(const Duration(seconds: 4)));
       return r['ime'] as String;
     } catch (_) {
       await ucitajImena();
