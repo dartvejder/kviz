@@ -21,9 +21,10 @@ import { odbijVezu } from "./soba";
 export { Red } from "./red";
 import { podeliPrisutne, type Ishod, type Prisutan } from "./prisustvo";
 import { pushPoziva } from "./red";
+import { dozvoljeno, previseZahteva, type OgranicenjaEnv } from "./ogranicenja";
 import { upisiAnalitike, zabelezi, zemljaZahteva, zabeleziUpit as zabeleziUpitServera, type TeloAnalitike } from "./analitika";
 
-export interface Env extends PrijavaEnv, PushEnv, IzvestajEnv {
+export interface Env extends PrijavaEnv, PushEnv, IzvestajEnv, OgranicenjaEnv {
   DB: D1Database;
   SOBA: DurableObjectNamespace;
   /** Red čekanja za brzu igru sa nepoznatima (jedan objekat, ime "red"). */
@@ -1869,6 +1870,9 @@ async function obradi(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
+      // Zaštita od spama: previše zahteva sa jedne IP adrese dobija 429 pre baze i soba (src/ogranicenja.ts).
+      const put = new URL(req.url).pathname;
+      if (!(await dozvoljeno(env, req.method, put, req.headers.get("cf-connecting-ip")))) return previseZahteva();
       return await obradi(req, env, ctx);
     } catch (e) {
       if (e instanceof Zabranjen) return greska("Tvoj nalog je zabranjen zbog prijava drugih igrača.", 403);

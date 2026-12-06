@@ -37,6 +37,29 @@ new_sqlite_classes = ["Soba"]
 tag = "v2"
 new_sqlite_classes = ["Red"]
 
+# Zaštita od spama (src/ogranicenja.ts): koliko zahteva u minuti sme sa jedne IP adrese.
+# Brojanje je po Cloudflare lokaciji i približno; namespace_id je jedinstven broj na nalogu.
+[[ratelimits]]
+name = "OGRANICI_SVE"
+namespace_id = "4101"
+  [ratelimits.simple]
+  limit = 600
+  period = 60
+
+[[ratelimits]]
+name = "OGRANICI_SKUPO"
+namespace_id = "4102"
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
+[[ratelimits]]
+name = "OGRANICI_NALOZI"
+namespace_id = "4103"
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
 [[d1_databases]]
 binding = "DB"
 database_name = "kviz"
