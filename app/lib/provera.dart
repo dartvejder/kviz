@@ -7,9 +7,9 @@ import 'package:flutter/foundation.dart';
 /// Firebase App Check: Google Play (Play Integrity) na Androidu i Apple (App Attest) na iPhone-u potvrđuju
 /// da zahtev stiže iz prave, neizmenjene aplikacije. Potvrda ide uz svaki zahtev serveru (zaglavlje
 /// X-Firebase-AppCheck, vidi server/src/provera.ts). Ako potvrde nema (stari telefon, Google ne radi,
-/// potrošen dnevni broj potvrda), aplikacija radi normalno, samo bez nje. iPhone daje potvrdu tek kad
-/// App ID ima uključen App Attest (developer.apple.com, ručno) i Runner.entitlements ima
-/// com.apple.developer.devicecheck.appattest-environment; do tada iPhone radi bez potvrde.
+/// potrošen dnevni broj potvrda), aplikacija radi normalno, samo bez nje. Na iPhone-u App Attest traži
+/// uključen App Attest na App ID-u (developer.apple.com, ručno; API to ne dozvoljava) i
+/// com.apple.developer.devicecheck.appattest-environment u Runner.entitlements.
 class Provera {
   Provera._();
   static final i = Provera._();
