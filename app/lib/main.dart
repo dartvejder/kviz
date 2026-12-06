@@ -7,6 +7,7 @@ import 'azuriranje.dart';
 import 'ekrani/dueli.dart';
 import 'ekrani/igra.dart';
 import 'ekrani/istorija.dart';
+import 'ekrani/javno_ime.dart';
 import 'ekrani/podesavanja.dart';
 import 'ekrani/pozvan.dart';
 import 'ekrani/poruke.dart';
@@ -210,8 +211,10 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   bool _ponudiPrijavu = false;
 
   Future<void> _proveriPrijavu() async {
+    var osvezeno = false;
     try {
       await Api.i.osveziNalog().timeout(const Duration(seconds: 6));
+      osvezeno = true;
     } catch (_) {}
     if (!mounted) return;
     if (Api.i.zabrana != null) {
@@ -231,7 +234,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
         builder: (c) => AlertDialog(
           title: const Text('Izaberi novo ime'),
           content: const Text(
-            'Više igrača je prijavilo tvoje ime, pa je sakriveno. Izaberi novo ime da bi ga prijatelji opet videli.',
+            'Više igrača je prijavilo tvoje ime, pa je zamenjeno nasumičnim. Izaberi novo ime.',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Kasnije')),
@@ -243,6 +246,10 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
         await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilEkran()));
         if (mounted) setState(() {});
       }
+    } else if (osvezeno && Api.i.nalog?.javno == false && mounted) {
+      // Jedno ime za sve: postojeći igrač jednom bira koje ime odsad vide svi (samo kad je server dostupan).
+      await potvrdiJavnoIme(context);
+      if (mounted) setState(() {});
     }
     final p = await SharedPreferences.getInstance();
     final sklonjeno = DateTime.fromMillisecondsSinceEpoch(p.getInt('sacuvaj_sklonjeno') ?? 0);
@@ -293,7 +300,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   }
 
   Future<void> _brzaIgra() async {
-    // Prvi put: objašnjenje, pristanak i nadimak (ne traži se pri prvom pokretanju aplikacije).
+    // Prvi put: objašnjenje i pristanak (ne traži se pri prvom pokretanju aplikacije).
     if (!await pristaniNaBrzu(context) || !mounted) return;
     setState(() => _radim = true);
     try {

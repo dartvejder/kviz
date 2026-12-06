@@ -245,10 +245,22 @@ CREATE TABLE IF NOT EXISTS odluke_prijava (
 CREATE INDEX IF NOT EXISTS prijave_po_igracu ON prijave(igrac_id);
 CREATE INDEX IF NOT EXISTS prijave_igraca_prijavio ON prijave_igraca(prijavio);
 
--- Nadimak za brzu igru sa nepoznatima: igrač ga bira sa liste (server/src/nadimci.ts), ne kuca ga.
+-- Stari nadimak za brzu igru sa liste (server/src/nadimci.ts); važi dok igrač ne potvrdi javno ime.
 CREATE TABLE IF NOT EXISTS nadimci (
   igrac_id TEXT PRIMARY KEY,
   nadimak TEXT NOT NULL
+) WITHOUT ROWID;
+
+-- Jedno ime za sve (od 12/2026, src/ime.ts): red postoji kad je igrač potvrdio da igraci.ime vide svi
+-- (i nepoznati). pravila = verzija prihvaćenih pravila ponašanja, potvrdjeno = kad, promena = poslednja
+-- dobrovoljna promena imena (najviše jednom u 24 h; prijave se broje samo za ime posle nje).
+-- Kockica nudi samo ime koje niko nema: jedan upit "ime IN (8 kandidata)" ide preko ovog indeksa.
+CREATE INDEX IF NOT EXISTS igraci_ime ON igraci(ime);
+CREATE TABLE IF NOT EXISTS imena (
+  igrac_id TEXT PRIMARY KEY,
+  pravila INTEGER NOT NULL,
+  potvrdjeno INTEGER NOT NULL,
+  promena INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 
 -- Obaveštenja u aplikaciji (zvonce): kopija push-eva o događajima (vidi server/src/poruke.ts).
