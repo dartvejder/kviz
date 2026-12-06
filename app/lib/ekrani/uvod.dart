@@ -48,8 +48,8 @@ const straneUvoda = [
   StranaUvoda(
     '👋',
     'Okupi svoju ekipu!',
-    'Podeli link sobe preko Vibera ili WhatsAppa, i ko uđe postaje prijatelj. U aplikaciji možeš pozvati samo '
-        'prijatelje: one sa kojima već imaš zajedničku partiju ili koji su prihvatili tvoj link. '
+    'Podeli link sobe preko Vibera ili WhatsAppa. Posle partije dodirni „+ Dodaj“ pored igrača i postaćete prijatelji, '
+        'a prijatelja možeš dodati i svojim kodom (Prijatelji → Dodaj). Prijatelje zoveš u igru jednim dodirom. '
         'Na top listi prati ekipu i svoj plasman među svima.',
   ),
   StranaUvoda(

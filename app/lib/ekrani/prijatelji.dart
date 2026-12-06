@@ -13,7 +13,8 @@ import 'profil.dart' show imaSlovo;
 import 'top.dart' show partija;
 import '../avatari.dart';
 
-/// Krug prijatelja: ljudi sa kojima si igrao i oni koji su prihvatili tvoj link (ili ti njihov).
+/// Krug prijatelja: samo oni koje si svesno dodao (prihvaćen zahtev, oboje dodali jedno drugo posle
+/// partije, lični link ili kod). Igrači sa kojima si samo igrao su u "Nedavni".
 /// Gore tri okrugla dugmeta (Dodaj, Nedavni, Dueli), pa zahtevi za prijateljstvo ako ih ima,
 /// pa spisak: dodir na red označava prijatelja, a dugme na dnu pravi sobu i šalje im poziv.
 /// Prijatelji koji su sada u Kvizu imaju zelenu tačku i stoje na vrhu; ako su tu i drugi dostupni
@@ -83,13 +84,7 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
   void _osvezi() => setState(() => _lista = Api.i.prijatelji());
 
   Future<void> _dodaj(BuildContext c) async {
-    final poruke = ScaffoldMessenger.of(context);
-    try {
-      final link = await Api.i.licniLink();
-      if (c.mounted) await podeliLicniLink(c, link);
-    } on Exception catch (e) {
-      poruke.showSnackBar(SnackBar(content: Text('$e')));
-    }
+    if (await dodajPrijateljaSheet(c) && mounted) _osvezi();
   }
 
   Future<void> _odgovori(Map<String, dynamic> z, bool prihvati) async {
@@ -193,7 +188,10 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
             key: const Key('nedavni-igraci'),
             ikona: const Icon(Icons.history),
             tekst: 'Nedavni',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NedavniEkran())),
+            onTap: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NedavniEkran()));
+              if (mounted) _osvezi();
+            },
           ),
           const SizedBox(width: 22),
           KrugDugme(
@@ -388,7 +386,7 @@ class _PrazanKrug extends StatelessWidget {
             Text('Kviz je zabavniji u društvu!', textAlign: TextAlign.center, style: t.naslov(velicina: 18)),
             const SizedBox(height: 8),
             Text(
-              'Pošalji link preko dugmeta Dodaj. Ovde će biti i svi sa kojima odigraš partiju.',
+              'Dodirni Dodaj i pošalji svoj kod. Posle partije možeš dodati i igrače iz sobe.',
               textAlign: TextAlign.center,
               style: t.tekstStil(velicina: 14, tezina: FontWeight.w600, boja: t.tekst.withValues(alpha: .75)),
             ),
@@ -516,7 +514,19 @@ class ListaPrijatelja extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            imeIgraca(t, p['ime'] as String? ?? ''),
+                            imeIgraca(t, p['oznaka'] as String? ?? p['ime'] as String? ?? ''),
+                            // Moj privatni nadimak je gore, a ispod pravo ime koje vide svi.
+                            if (p['oznaka'] != null)
+                              Text(
+                                p['ime'] as String? ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.tekstStil(
+                                  velicina: 12.5,
+                                  tezina: FontWeight.w600,
+                                  boja: t.tekst.withValues(alpha: .65),
+                                ),
+                              ),
                             if (zove != null)
                               Text(
                                 '📨 zove te u svoju sobu',
@@ -797,9 +807,9 @@ Future<void> pozoviUSobu(
   }
 }
 
-/// Meni za drugog igrača: ukloni iz kruga, blokiraj, prijavi. Vraća true ako je nešto promenjeno
-/// (igrač više nije u krugu). [prijatelj]: nudi se i obično uklanjanje.
-/// [zahtevIzSobe]: kod sobe brze igre, pa se nudi "Pošalji zahtev za prijateljstvo".
+/// Meni za drugog igrača: nadimak, ukloni iz kruga, blokiraj, prijavi. Vraća true ako je nešto
+/// promenjeno (nadimak, ili igrač više nije u krugu). [prijatelj]: nudi se nadimak i uklanjanje.
+/// [zahtevIzSobe]: kod sobe, pa se nudi "Dodaj za prijatelja" (zahtev).
 Future<bool> meniIgraca(
   BuildContext context,
   Map<String, dynamic> igrac, {
@@ -829,7 +839,8 @@ Future<bool> meniIgraca(
             children: [
               AvatarSlika(igrac['avatar'] as String? ?? '', velicina: 54),
               const SizedBox(height: 4),
-              imeIgraca(t, ime, velicina: 22),
+              imeIgraca(t, igrac['oznaka'] as String? ?? ime, velicina: 22),
+              if (igrac['oznaka'] != null) Text(ime, style: t.tekstStil(velicina: 13.5)),
               // Međusobni skor: partije u kojima ste oboje igrali.
               if (prijatelj)
                 FutureBuilder(
@@ -837,7 +848,8 @@ Future<bool> meniIgraca(
                   builder: (_, snap) => MedjusobniSkor(m: snap.data, ime: ime),
                 ),
               const SizedBox(height: 8),
-              if (zahtevIzSobe != null) akcija(Icons.person_add, 'Pošalji zahtev za prijateljstvo', 'zahtev'),
+              if (zahtevIzSobe != null) akcija(Icons.person_add, 'Dodaj za prijatelja', 'zahtev'),
+              if (prijatelj && zahtevIzSobe == null) akcija(Icons.edit_outlined, 'Nadimak (vidiš samo ti)', 'nadimak'),
               if (prijatelj) akcija(Icons.person_remove, 'Ukloni iz prijatelja', 'ukloni'),
               akcija(Icons.block, 'Blokiraj', 'blokiraj', opasno: true),
               akcija(Icons.flag, 'Prijavi igrača', 'prijavi', opasno: true),
@@ -850,9 +862,15 @@ Future<bool> meniIgraca(
   if (izbor == null || !context.mounted) return false;
   try {
     if (izbor == 'zahtev') {
-      final poruka = await Api.i.posaljiZahtev(zahtevIzSobe!, id);
-      poruke.showSnackBar(SnackBar(content: Text(poruka)));
+      final ishod = await Api.i.posaljiZahtev(zahtevIzSobe!, id);
+      poruke.showSnackBar(SnackBar(content: Text(ishod.poruka)));
       return false;
+    }
+    if (izbor == 'nadimak') {
+      final tekst = await _upisiNadimak(context, ime, igrac['oznaka'] as String? ?? '');
+      if (tekst == null) return false;
+      await Api.i.postaviOznaku(id, tekst);
+      return true;
     }
     if (izbor == 'prijavi') {
       final razlog = await showDialog<String>(
@@ -973,8 +991,8 @@ class _RaskidiEkranState extends State<RaskidiEkran> {
   }
 }
 
-/// Nedavni igrači iz brze igre (poslednjih 7 dana) koji ti još nisu prijatelji: avatar i nadimak,
-/// i dugme "Pošalji zahtev". Prijatelji postajete kad on prihvati.
+/// Nedavni igrači (iz bilo koje partije, poslednjih 30 dana) koji ti još nisu prijatelji, i dugme
+/// "Dodaj" (zahtev). Prijatelji postajete kad on prihvati, ili odmah ako je i on tebe dodao.
 class NedavniEkran extends StatefulWidget {
   const NedavniEkran({super.key});
   @override
@@ -984,13 +1002,14 @@ class NedavniEkran extends StatefulWidget {
 class _NedavniEkranState extends State<NedavniEkran> {
   late Future<List<Map<String, dynamic>>> _lista = Api.i.nedavni();
   final Set<String> _poslato = {};
+  final Set<String> _prijatelji = {};
 
   Future<void> _posalji(Map<String, dynamic> p) async {
     final poruke = ScaffoldMessenger.of(context);
     try {
-      final poruka = await Api.i.posaljiZahtev(null, p['id'] as String);
-      setState(() => _poslato.add(p['id'] as String));
-      poruke.showSnackBar(SnackBar(content: Text(poruka)));
+      final ishod = await Api.i.posaljiZahtev(null, p['id'] as String);
+      setState(() => (ishod.prijatelji ? _prijatelji : _poslato).add(p['id'] as String));
+      poruke.showSnackBar(SnackBar(content: Text(ishod.poruka)));
     } on Exception catch (e) {
       poruke.showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -1020,7 +1039,7 @@ class _NedavniEkranState extends State<NedavniEkran> {
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'Ovde su igrači iz brze igre sa kojima si igrao u poslednjih 7 dana, a još vam nisu prijatelji. '
+                  'Ovde su igrači sa kojima si igrao u poslednjih 30 dana, a još vam nisu prijatelji. '
                   'Za sada ih nema.',
                   textAlign: TextAlign.center,
                 ),
@@ -1036,7 +1055,7 @@ class _NedavniEkranState extends State<NedavniEkran> {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  'Igrači iz brze igre u poslednjih 7 dana. Pošalji zahtev i postaćete prijatelji kad ga prihvati.',
+                  'Sa njima si igrao u poslednjih 30 dana. Dodaj ih i postaćete prijatelji kad prihvate.',
                   textAlign: TextAlign.center,
                   style: t.tekstStil(velicina: 13.5, tezina: FontWeight.w500),
                 ),
@@ -1053,16 +1072,24 @@ class _NedavniEkranState extends State<NedavniEkran> {
                             children: [
                               Text(p['ime'] as String, style: t.naslov(velicina: 16, tezina: FontWeight.w700)),
                               Text(
-                                '${p['partija']} ${(p['partija'] as int) == 1 ? 'partija' : 'partije'} · ${_kada(p['poslednja'] as int)}',
+                                p['meni'] == 0 && !_prijatelji.contains(p['id'])
+                                    ? 'želi da ti bude prijatelj'
+                                    : '${partija(p['partija'] as int)} · ${_kada(p['poslednja'] as int)}',
                                 style: t.tekstStil(velicina: 12.5, tezina: FontWeight.w500),
                               ),
                             ],
                           ),
                         ),
-                        if (p['zahtev'] != null || _poslato.contains(p['id']))
+                        if (_prijatelji.contains(p['id']))
+                          Text('Prijatelji ✓', style: t.tekstStil(velicina: 13, tezina: FontWeight.w700))
+                        else if (p['zahtev'] != null || _poslato.contains(p['id']))
                           Text('Zahtev poslat', style: t.tekstStil(velicina: 13))
                         else
-                          FilledButton(onPressed: () => _posalji(p), child: const Text('Pošalji zahtev')),
+                          FilledButton.icon(
+                            onPressed: () => _posalji(p),
+                            icon: const Icon(Icons.person_add, size: 18),
+                            label: Text(p['meni'] == 0 ? 'Prihvati' : 'Dodaj'),
+                          ),
                       ],
                     ),
                   ),
@@ -1170,6 +1197,399 @@ class MedjusobniSkor extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Dijalog za privatni nadimak prijatelja; vraća novi tekst (prazan briše) ili null (otkazano).
+Future<String?> _upisiNadimak(BuildContext context, String ime, String sada) {
+  final k = TextEditingController(text: sada);
+  return showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text('Nadimak za: $ime'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Vidiš ga samo ti, npr. „Ana sestra”. Drugi i dalje vide pravo ime.'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: k,
+            autofocus: true,
+            maxLength: 20,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(hintText: 'Nadimak'),
+            onSubmitted: (v) => Navigator.pop(c, v.trim()),
+          ),
+        ],
+      ),
+      actions: [
+        if (sada.isNotEmpty) TextButton(onPressed: () => Navigator.pop(c, ''), child: const Text('Obriši')),
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Otkaži')),
+        FilledButton(onPressed: () => Navigator.pop(c, k.text.trim()), child: const Text('Sačuvaj')),
+      ],
+    ),
+  );
+}
+
+/// Kod prijatelja za prikaz: "K7QX 8M2P" (lakše se čita i diktira).
+String lepKod(String kod) => kod.length == 8 ? '${kod.substring(0, 4)} ${kod.substring(4)}' : kod;
+
+/// "Dodaj prijatelja": moj kod (kopiraj, podeli link, napravi novi) i unos koda prijatelja.
+/// Vraća true ako je dodat novi prijatelj.
+Future<bool> dodajPrijateljaSheet(BuildContext context) async {
+  Analitika.i.dogadjaj('dodaj_prijatelja');
+  final kod = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (c) => const SafeArea(top: false, child: _DodajSheet()),
+  );
+  if (kod == null || !context.mounted) return false;
+  return await dodajPoKodu(context, kod) != null;
+}
+
+class _DodajSheet extends StatefulWidget {
+  const _DodajSheet();
+  @override
+  State<_DodajSheet> createState() => _DodajSheetState();
+}
+
+class _DodajSheetState extends State<_DodajSheet> {
+  String? _link;
+  String? _greska;
+  final _unos = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _ucitaj();
+  }
+
+  Future<void> _ucitaj({bool novi = false}) async {
+    try {
+      final l = await Api.i.licniLink(novi: novi);
+      if (mounted) setState(() => _link = l);
+    } on Exception catch (e) {
+      if (mounted) setState(() => _greska = '$e');
+    }
+  }
+
+  Future<void> _noviKod() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Napravi novi kod?'),
+        content: const Text(
+          'Stari kod i link prestaju da važe, pa te preko njih niko više ne može dodati. '
+          'Prijatelji koje već imaš ostaju.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Otkaži')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Napravi novi')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _link = null);
+    await _ucitaj(novi: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = temaOd(context);
+    final link = _link;
+    final kod = link?.split('/').last;
+    final slabo = t.tekst.withValues(alpha: .7);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.of(context).viewInsets.bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Dodaj prijatelja', textAlign: TextAlign.center, style: t.naslov(velicina: 21)),
+          const SizedBox(height: 14),
+          Text(
+            'MOJ KOD',
+            textAlign: TextAlign.center,
+            style: t.tekstStil(velicina: 12, boja: slabo, tezina: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          if (kod == null)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Center(child: _greska != null ? Text(_greska!) : const CircularProgressIndicator()),
+            )
+          else
+            SelectableText(
+              lepKod(kod),
+              key: const Key('moj-kod'),
+              textAlign: TextAlign.center,
+              style: t.naslov(velicina: 32).copyWith(letterSpacing: 3),
+            ),
+          const SizedBox(height: 4),
+          Text(
+            'Pošalji ga prijatelju ili mu ga izdiktiraj. Kad ga upiše, odmah ste prijatelji.',
+            textAlign: TextAlign.center,
+            style: t.tekstStil(velicina: 13, boja: slabo),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  key: const Key('podeli-moj-link'),
+                  onPressed: link == null ? null : () => podeliLicniLink(context, link),
+                  icon: const Icon(Icons.share),
+                  label: const Text('Pošalji link'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                tooltip: 'Kopiraj kod',
+                onPressed: kod == null
+                    ? null
+                    : () {
+                        Clipboard.setData(ClipboardData(text: kod));
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kod je kopiran.')));
+                      },
+                icon: const Icon(Icons.copy),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Text(
+            'KOD PRIJATELJA',
+            textAlign: TextAlign.center,
+            style: t.tekstStil(velicina: 12, boja: slabo, tezina: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('kod-prijatelja'),
+                  controller: _unos,
+                  maxLength: 9,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(hintText: 'npr. K7QX 8M2P', counterText: ''),
+                  onSubmitted: (v) => _potvrdi(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(onPressed: _potvrdi, child: const Text('Dodaj')),
+            ],
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: link == null ? null : _noviKod,
+            child: Text('Napravi novi kod', style: t.tekstStil(velicina: 13, boja: slabo)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _potvrdi() {
+    final k = _unos.text.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
+    if (k.length != 8) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kod prijatelja ima 8 znakova.')));
+      return;
+    }
+    Navigator.pop(context, k);
+  }
+}
+
+/// Dodavanje po ličnom kodu (link /p/KOD ili ukucan kod): prvo se vidi čiji je kod, pa "Dodaj".
+/// Vraća novog prijatelja ili null (odustao, moj kod, greška).
+Future<Map<String, dynamic>?> dodajPoKodu(BuildContext context, String kod) async {
+  final poruke = ScaffoldMessenger.of(context);
+  try {
+    final p = await Api.i.licniPregled(kod);
+    if (!context.mounted) return null;
+    if (p['ja'] == true) {
+      poruke.showSnackBar(const SnackBar(content: Text('To je tvoj kod. Pošalji ga prijatelju.')));
+      return null;
+    }
+    final ime = p['ime'] as String? ?? 'Igrač';
+    if (p['prijatelj'] == true) {
+      poruke.showSnackBar(SnackBar(content: Text('${emojiAvatara(p['avatar'])} $ime ti je već prijatelj.')));
+      return p;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) {
+        final t = temaOd(c);
+        return AlertDialog(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AvatarSlika(p['avatar'] as String? ?? '', velicina: 54),
+              const SizedBox(height: 6),
+              imeIgraca(t, ime, velicina: 22),
+              const SizedBox(height: 10),
+              const Text(
+                'Dodaj za prijatelja? Moći ćete da se zovete u igru i takmičite na top listi.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Ne sada')),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(c, true),
+              icon: const Icon(Icons.person_add),
+              label: const Text('Dodaj'),
+            ),
+          ],
+        );
+      },
+    );
+    if (ok != true) return null;
+    final n = await Api.i.prihvatiLink(licni: kod);
+    if (n == null) {
+      poruke.showSnackBar(const SnackBar(content: Text('Ovaj kod više ne važi.')));
+      return null;
+    }
+    poruke.showSnackBar(SnackBar(content: Text('${emojiAvatara(n['avatar'])} ${n['ime']} je sada tvoj prijatelj.')));
+    return n;
+  } on Exception catch (e) {
+    poruke.showSnackBar(SnackBar(content: Text('$e')));
+    return null;
+  }
+}
+
+/// Kraj partije: "+ Dodaj" pored igrača koji mi još nisu prijatelji (jedan dodir šalje zahtev; ako
+/// je i on mene dodao, odmah smo prijatelji). Domaćin sobe sa društvom ima i "Dodaj sve".
+class DodajPosleIgre extends StatefulWidget {
+  const DodajPosleIgre({super.key, required this.kod, required this.igraci, this.domacin = false});
+  final String kod;
+
+  /// Drugi igrači iz partije (bez mene i bez senke).
+  final List<Map<String, dynamic>> igraci;
+  final bool domacin;
+
+  @override
+  State<DodajPosleIgre> createState() => _DodajPosleIgreState();
+}
+
+class _DodajPosleIgreState extends State<DodajPosleIgre> {
+  /// Id-jevi mojih prijatelja (null dok se učitava ili bez interneta: tada se ništa ne nudi).
+  Set<String>? _prijatelji;
+
+  /// id -> 'saljem' | 'poslato' | 'prijatelj'.
+  final Map<String, String> _stanje = {};
+  bool _sviRadim = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Api.i
+        .prijatelji()
+        .timeout(const Duration(seconds: 8))
+        .then((l) {
+          if (mounted) setState(() => _prijatelji = {for (final p in l) p['id'] as String});
+        })
+        .catchError((_) {});
+  }
+
+  List<Map<String, dynamic>> get _ostali =>
+      widget.igraci.where((i) => !(_prijatelji?.contains(i['id']) ?? true)).toList();
+
+  Future<void> _dodaj(Map<String, dynamic> i, {bool tiho = false}) async {
+    final id = i['id'] as String;
+    if (_stanje[id] != null) return;
+    final poruke = ScaffoldMessenger.of(context);
+    setState(() => _stanje[id] = 'saljem');
+    try {
+      final ishod = await Api.i.posaljiZahtev(widget.kod, id);
+      if (!mounted) return;
+      setState(() => _stanje[id] = ishod.prijatelji ? 'prijatelj' : 'poslato');
+      if (!tiho) poruke.showSnackBar(SnackBar(content: Text(ishod.poruka)));
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() => _stanje.remove(id));
+      if (!tiho) poruke.showSnackBar(SnackBar(content: Text('$e')));
+      if (tiho) rethrow;
+    }
+  }
+
+  Future<void> _dodajSve() async {
+    final poruke = ScaffoldMessenger.of(context);
+    setState(() => _sviRadim = true);
+    var n = 0;
+    try {
+      for (final i in _ostali) {
+        if (_stanje[i['id']] != null) continue;
+        await _dodaj(i, tiho: true);
+        n++;
+      }
+      poruke.showSnackBar(
+        SnackBar(content: Text('Poslato $n ${n == 1 ? 'zahtev' : 'zahteva'}. Ko prihvati, biće ti prijatelj.')),
+      );
+    } on Exception catch (e) {
+      poruke.showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _sviRadim = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ostali = _ostali;
+    if (ostali.isEmpty) return const SizedBox.shrink();
+    final t = temaOd(context);
+    final slabo = t.tekst.withValues(alpha: .7);
+    final nijedan = ostali.every((i) => _stanje[i['id']] == null);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        key: const Key('dodaj-posle-igre'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Dodaj za prijatelja',
+            textAlign: TextAlign.center,
+            style: t.naslov(velicina: 16, tezina: FontWeight.w800),
+          ),
+          Text(
+            'Pa se zovite u igru kad god poželite.',
+            textAlign: TextAlign.center,
+            style: t.tekstStil(velicina: 12.5, boja: slabo),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final i in ostali)
+                ActionChip(
+                  key: Key('dodaj-${i['id']}'),
+                  avatar: AvatarSlika(i['avatar'] as String, velicina: 16),
+                  label: Text(switch (_stanje[i['id']]) {
+                    'prijatelj' => '${i['ime']} ✓',
+                    'poslato' => '${i['ime']} · poslato',
+                    _ => '+ ${i['ime']}',
+                  }),
+                  onPressed: _stanje[i['id']] != null || _sviRadim ? null : () => _dodaj(i),
+                ),
+            ],
+          ),
+          if (widget.domacin && ostali.length > 1 && nijedan) ...[
+            const SizedBox(height: 6),
+            Center(
+              child: TextButton.icon(
+                key: const Key('dodaj-sve'),
+                onPressed: _sviRadim ? null : _dodajSve,
+                icon: const Icon(Icons.group_add),
+                label: Text('Dodaj sve (${ostali.length})'),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

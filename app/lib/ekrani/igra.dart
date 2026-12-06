@@ -71,24 +71,6 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
   String? _faza;
   int? _pitanje;
   bool _prelazim = false;
-  bool _linkPrihvacen = false;
-
-  /// Posle ulaska preko linka: onaj ko je podelio link ulazi u moj krug prijatelja.
-  Future<void> _prihvatiLink() async {
-    final poruke = ScaffoldMessenger.of(context);
-    try {
-      final p = await Api.i.prihvatiLink(kod: widget.kod, od: widget.od);
-      if (p == null) return;
-      final tekst = '${p['ime']} je sada u tvom krugu prijatelja.';
-      if (TokomIgre.i.uPartiji) {
-        TokomIgre.i.dodaj(Propusteno(tekst: tekst, avatar: p['avatar'] as String?));
-      } else {
-        poruke.showSnackBar(SnackBar(content: Text('${emojiAvatara(p['avatar'])} $tekst')));
-      }
-    } catch (_) {
-      // Nije bitno za igru.
-    }
-  }
 
   /// "Igraj ponovo": moderator je napravio novu sobu, svi prelaze tamo.
   void _predjiU(String kod) {
@@ -151,10 +133,6 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
         });
         // Ko je rekao "Ne ovaj put", ostaje na kraju partije (može da se predomisli).
         if (prelaziURevans(m, Api.i.nalog?.id)) _predjiU(m['sledeca'] as String);
-        if (widget.poLinku && !_linkPrihvacen && _igraci(m).any((i) => i['id'] == Api.i.nalog!.id)) {
-          _linkPrihvacen = true;
-          _prihvatiLink();
-        }
         // Nova soba se otvara odmah (čekaonica sa kodom i pozivom); opcije se menjaju tu, dok ekipa stiže.
         // "Vežbaj sam" i izazov: soba se odmah pokreće.
         if ((widget.solo || widget.izazov) && !_soloPokrenut && m['faza'] == 'cekaonica') {
@@ -635,12 +613,10 @@ class Cekaonica extends StatelessWidget {
       dense: true,
       visualDensity: VisualDensity.compact,
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-      // Dodir na drugog igrača: ukloni iz kruga, blokiraj, prijavi.
+      // Dodir na drugog igrača: dodaj za prijatelja, ukloni iz kruga, blokiraj, prijavi.
       onTap: ja || i['senka'] == true
           ? null
-          : () => s['nasumicna'] == true
-                ? meniIgraca(context, i, zahtevIzSobe: s['kod'] as String)
-                : meniIgraca(context, i, prijatelj: true),
+          : () => meniIgraca(context, i, zahtevIzSobe: s['kod'] as String, prijatelj: s['nasumicna'] != true),
       leading: AvatarSlika(i['avatar'], velicina: 26),
       title: Text(
         i['ime'] + (i['id'] == s['moderatorId'] ? '  (moderator)' : ''),
@@ -1886,29 +1862,16 @@ class _KrajState extends State<Kraj> {
               ].join('  ·  '),
               bojaTima: timovi != null ? _bojaTima(i['tim'] as int? ?? 0) : null,
             ),
-        // Brza igra sa nepoznatima: zahtev za prijateljstvo (dodir na igrača).
-        if (widget.s['nasumicna'] == true && widget.s['senka'] == null && igraci.length > 1) ...[
-          const SizedBox(height: 12),
-          const Text(
-            'Dopao ti se neko? Dodirni ga i pošalji zahtev za prijateljstvo. '
-            'Naći ćeš ih i kasnije u Prijatelji → Nedavni igrači (7 dana).',
-            textAlign: TextAlign.center,
+        // "+ Dodaj" pored igrača koji mi još nisu prijatelji (soba sa društvom i brza igra); domaćin
+        // ima i "Dodaj sve". Ako su se dvoje dodali, odmah su prijatelji, inače drugi dobija zahtev.
+        if (widget.s['senka'] == null && widget.s['kod'] is String && igraci.length > 1)
+          DodajPosleIgre(
+            kod: widget.s['kod'] as String,
+            igraci: igraci
+                .where((i) => i['id'] != Api.i.nalog?.id && i['senka'] != true && i['robot'] != true)
+                .toList(),
+            domacin: widget.moderator && widget.s['nasumicna'] != true,
           ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
-            children: [
-              for (final i in igraci.where((i) => i['id'] != Api.i.nalog?.id && i['senka'] != true))
-                ActionChip(
-                  avatar: AvatarSlika(i['avatar'] as String, velicina: 16),
-                  label: Text(i['ime'] as String),
-                  onPressed: () => meniIgraca(context, i, zahtevIzSobe: widget.s['kod'] as String),
-                ),
-            ],
-          ),
-        ],
         const SizedBox(height: 20),
         // Dnevni izazov: rezultat kao kvadratići (ne otkriva pitanja), uz moj lični link.
         if (widget.izazov && mene != null && widget.s['pregled'] is List) ...[

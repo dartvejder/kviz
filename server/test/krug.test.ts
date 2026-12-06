@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KRUG, LICNI_REGEX, noviLicniKod, par, tekstJutarnje } from "../src/krug";
+import { cistaOznaka, KRUG, LICNI_REGEX, noviLicniKod, par, tekstJutarnje } from "../src/krug";
 
 describe("krug prijatelja", () => {
   it("par je uvek poređan", () => {
@@ -34,7 +34,15 @@ describe("krug prijatelja", () => {
     );
   });
 
-  it("partije iz brze igre ne prave prijateljstvo", () => {
-    expect(KRUG).toContain("nasumicne_igre");
+  it("prijatelj je samo onaj iz tabele prijateljstva (zajednička partija ne pravi prijatelja)", () => {
+    expect(KRUG).toContain("prijateljstva");
+    expect(KRUG).not.toContain("rezultati");
+  });
+
+  it("privatni nadimak: skraćen na 20 znakova, bez kontrolnih znakova", () => {
+    expect(cistaOznaka("  Ana \n sestra ")).toBe("Ana sestra");
+    expect(cistaOznaka("x".repeat(30))).toBe("x".repeat(20));
+    expect(cistaOznaka("")).toBe("");
+    expect(cistaOznaka(5)).toBeNull();
   });
 });

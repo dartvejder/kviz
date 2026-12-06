@@ -315,31 +315,25 @@ export class Red extends DurableObject<Env> {
     this.javiBroj(ws);
   }
 
-  /** Krug prijatelja onih koji prate ulaske (JAVI_ULAZAK), čuva se 10 minuta. */
-  private krugovi = new Map<string, { do: number; ids: Set<string> }>();
-
-  private async krugOd(ko: string): Promise<Set<string>> {
-    const k = this.krugovi.get(ko);
-    if (k && k.do > Date.now()) return k.ids;
-    const r = await this.env.DB.prepare(KRUG).bind(ko).all<{ id: string }>();
-    const ids = new Set(r.results.map((x) => x.id));
-    this.krugovi.set(ko, { do: Date.now() + 10 * 60_000, ids });
-    return ids;
-  }
-
   /**
-   * Prijatelj je upravo otvorio aplikaciju (prva veza prisustva): push onima iz JAVI_ULAZAK
-   * kojima je u krugu, najviše jednom u 3 sata po prijatelju (vreme se čuva u skladištu objekta).
+   * Prijatelj je upravo otvorio aplikaciju (prva veza prisustva): push njegovim prijateljima koji su
+   * uključili "Kad prijatelj otvori Kviz" (push_ukljuceno, podrazumevano isključeno) i onima sa liste
+   * JAVI_ULAZAK koji su mu prijatelji, najviše jednom u 3 sata po prijatelju (vreme u skladištu objekta).
    */
   private async javiUlazak(p: Prisutan) {
-    const prate = listaIdova(this.env.JAVI_ULAZAK).filter((ko) => ko !== p.id);
+    const r = await this.env.DB.prepare(
+      `SELECT k.id, (SELECT 1 FROM push_ukljuceno u WHERE u.igrac_id = k.id AND u.vrsta = 'ulazak') AS prati FROM (${KRUG}) k`,
+    )
+      .bind(p.id)
+      .all<{ id: string; prati: number | null }>();
+    const lista = new Set(listaIdova(this.env.JAVI_ULAZAK));
+    const krug = new Set(r.results.map((x) => x.id));
+    const prate = r.results.filter((x) => x.prati || lista.has(x.id)).map((x) => x.id);
     if (!prate.length) return;
-    const krugovi = new Map<string, Set<string>>();
-    for (const ko of prate) krugovi.set(ko, await this.krugOd(ko));
     const kljuc = (ko: string) => `ulazak:${ko}:${p.id}`;
     const poslednje = await this.ctx.storage.get<number>(prate.map(kljuc));
     const sad = Date.now();
-    const kome = komeJavitiUlazak(p.id, prate, (ko) => !!krugovi.get(ko)?.has(p.id), (ko) => poslednje.get(kljuc(ko)), sad);
+    const kome = komeJavitiUlazak(p.id, prate, (ko) => krug.has(ko), (ko) => poslednje.get(kljuc(ko)), sad);
     if (!kome.length) return;
     await this.ctx.storage.put(Object.fromEntries(kome.map((ko) => [kljuc(ko), sad])));
     await pushIgracima(this.env, kome, "pozivi", pushUlaska(p));

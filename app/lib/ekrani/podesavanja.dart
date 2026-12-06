@@ -215,6 +215,20 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
+            title: const Text('Kad prijatelj otvori Kviz'),
+            subtitle: const Text(
+              'Javi mi kad neko od prijatelja uđe u aplikaciju (najviše jednom u 3 sata po prijatelju)',
+            ),
+            value: Push.i.pozivi && Push.i.ulazak,
+            onChanged: Push.i.pozivi
+                ? (v) async {
+                    await Push.i.postaviUlazak(v);
+                    setState(() {});
+                  }
+                : null,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
             title: const Text('Dostupan za brzu igru'),
             subtitle: const Text(
               'Dok si na početnom ekranu, nepoznati te vide pod nadimkom i možeš da uskočiš kad neko traži partiju. '

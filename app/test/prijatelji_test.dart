@@ -1,6 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:kviz/api.dart';
 import 'package:kviz/ekrani/prijatelji.dart';
 import 'package:kviz/ekrani/profil.dart' show imaSlovo;
 import 'package:kviz/main.dart' show PrijateljiDugme;
@@ -123,5 +128,72 @@ void main() {
     expect(imaSlovo('★ ★'), isFalse);
     expect(imaSlovo('Đorđe'), isTrue);
     expect(imaSlovo('🦊 7'), isTrue);
+  });
+
+  testWidgets('privatni nadimak je gore, pravo ime ispod', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListaPrijatelja(
+            lista: const [
+              {'id': 'a', 'ime': 'Ana', 'oznaka': 'Ana sestra', 'avatar': '🐮', 'partija': 0},
+            ],
+            izabrani: const {},
+            promena: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Ana sestra'), findsOneWidget);
+    expect(find.text('Ana'), findsOneWidget);
+  });
+
+  test('kod prijatelja se prikazuje u dve grupe od 4', () {
+    expect(lepKod('K7QX8M2P'), 'K7QX 8M2P');
+    expect(lepKod('ABC'), 'ABC');
+  });
+
+  testWidgets('kraj partije: "+ Dodaj" samo za one koji nisu prijatelji, domaćin ima "Dodaj sve"', (tester) async {
+    Api.i.nalog = Nalog(id: 'ja', token: 't', ime: 'Ja', avatar: '🦊');
+    final poslato = <String>[];
+    const json = {'content-type': 'application/json; charset=utf-8'};
+    final server = MockClient((r) async {
+      if (r.url.path == '/api/prijatelji') {
+        return http.Response.bytes(utf8.encode('{"lista":[{"id":"b","ime":"Bora","avatar":"🐼"}]}'), 200, headers: json);
+      }
+      if (r.url.path == '/api/zahtevi') {
+        poslato.add(r.body);
+        return http.Response(r.body.contains('"c"') ? '{"poslat":true,"prijatelji":true}' : '{"poslat":true}', 201, headers: json);
+      }
+      return http.Response('{}', 404);
+    });
+    await http.runWithClient(
+      () => tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: DodajPosleIgre(
+              kod: 'K7QX2M',
+              domacin: true,
+              igraci: [
+                {'id': 'b', 'ime': 'Bora', 'avatar': '🐼'},
+                {'id': 'c', 'ime': 'Ceca', 'avatar': '🦉'},
+                {'id': 'd', 'ime': 'Dule', 'avatar': '🐯'},
+              ],
+            ),
+          ),
+        ),
+      ),
+      () => server,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('+ Bora'), findsNothing);
+    expect(find.text('+ Ceca'), findsOneWidget);
+    expect(find.text('Dodaj sve (2)'), findsOneWidget);
+    await http.runWithClient(() => tester.tap(find.text('Dodaj sve (2)')), () => server);
+    await tester.pumpAndSettle();
+    expect(poslato.length, 2);
+    expect(find.text('Ceca ✓'), findsOneWidget);
+    expect(find.text('Dule · poslato'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
   });
 }

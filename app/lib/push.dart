@@ -48,6 +48,9 @@ class Push {
   /// "Kviz veče" u 20 h: poziv u brzu igru (podrazumevano uključeno).
   bool vece = true;
 
+  /// "Prijatelj je otvorio Kviz" (podrazumevano isključeno).
+  bool ulazak = false;
+
   final _sobe = StreamController<PushSoba>.broadcast();
   final _zahtevi = StreamController<void>.broadcast();
   final _ekrani = StreamController<String>.broadcast();
@@ -92,6 +95,7 @@ class Push {
     final p = await SharedPreferences.getInstance();
     pozivi = p.getBool('push_pozivi') ?? true;
     vece = p.getBool('push_vece') ?? true;
+    ulazak = p.getBool('push_ulazak') ?? false;
     final opcije = PushOpcije.trenutne;
     if (opcije == null || kIsWeb) return;
     try {
@@ -157,6 +161,13 @@ class Push {
     await uskladi();
   }
 
+  /// Uključuje ili isključuje "Kad prijatelj otvori Kviz".
+  Future<void> postaviUlazak(bool da) async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('push_ulazak', ulazak = da);
+    await uskladi();
+  }
+
   /// Uključuje ili isključuje obaveštenja o pozivima.
   Future<void> postaviPozive(bool da) async {
     final p = await SharedPreferences.getInstance();
@@ -185,7 +196,7 @@ class Push {
     if (Api.i.nalog == null || (!Obavestenja.i.ukljuceno && !pozivi)) return;
     final p = await SharedPreferences.getInstance();
     final sad = DateTime.now().millisecondsSinceEpoch;
-    final izbor = '${Obavestenja.i.ukljuceno ? 1 : 0}${pozivi ? 1 : 0}${vece ? 1 : 0}';
+    final izbor = '${Obavestenja.i.ukljuceno ? 1 : 0}${pozivi ? 1 : 0}${vece ? 1 : 0}${ulazak ? 1 : 0}';
     final kljuc = '${Api.i.nalog!.id}|$token';
     final staro = p.getInt('push_poslat') ?? 0;
     if (!uvek &&
@@ -195,7 +206,14 @@ class Push {
       return;
     }
     final platforma = defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
-    await Api.i.pushKljuc(token, platforma, izazov: Obavestenja.i.ukljuceno, pozivi: pozivi, vece: vece);
+    await Api.i.pushKljuc(
+      token,
+      platforma,
+      izazov: Obavestenja.i.ukljuceno,
+      pozivi: pozivi,
+      vece: vece,
+      ulazak: ulazak,
+    );
     await p.setString('push_token', kljuc);
     await p.setString('push_izbor', izbor);
     await p.setInt('push_poslat', sad);
