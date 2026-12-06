@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../analitika.dart';
 import '../api.dart';
 import '../reklame.dart';
 import '../tema.dart';
@@ -13,6 +14,12 @@ class StatistikaEkran extends StatefulWidget {
 }
 
 class _StatistikaEkranState extends State<StatistikaEkran> {
+  @override
+  void initState() {
+    super.initState();
+    Analitika.i.ekran('statistika');
+  }
+
   final _podaci = Api.i.statistika();
 
   @override

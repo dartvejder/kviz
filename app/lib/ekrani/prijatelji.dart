@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../analitika.dart';
 import '../api.dart';
 import '../medjusobni_poziv.dart';
 import '../pozivnica.dart';
@@ -43,6 +44,7 @@ class _PrijateljiEkranState extends State<PrijateljiEkran> {
   @override
   void initState() {
     super.initState();
+    Analitika.i.ekran('prijatelji');
     _ucitajSporedno();
   }
 

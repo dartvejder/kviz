@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../analitika.dart';
 import '../api.dart';
 import '../tema.dart';
 
@@ -42,6 +43,7 @@ class _PorukeEkranState extends State<PorukeEkran> {
   @override
   void initState() {
     super.initState();
+    Analitika.i.ekran('obavestenja');
     Api.i.sacuvanePoruke().then((s) {
       if (mounted && _lista == null && s != null) setState(() => _lista = s);
     });

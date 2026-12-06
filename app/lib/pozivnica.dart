@@ -2,6 +2,7 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/widgets.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'analitika.dart';
 import 'api.dart';
 
 /// Domen linkova koje aplikacija deli (studio Dartbyte).
@@ -40,13 +41,16 @@ String tekstPozivnice(String kod, {String? slot}) {
 }
 
 /// Sistemski "Podeli" meni: Viber, WhatsApp, Signal i sve ostalo.
-Future<void> podeliPozivnicu(BuildContext context, String kod, {String? slot}) => SharePlus.instance.share(
-  ShareParams(
-    text: tekstPozivnice(kod, slot: slot),
-    subject: 'Poziv u Kviz',
-    sharePositionOrigin: _odakle(context),
-  ),
-);
+Future<void> podeliPozivnicu(BuildContext context, String kod, {String? slot}) {
+  Analitika.i.dogadjaj('deljenje_soba');
+  return SharePlus.instance.share(
+    ShareParams(
+      text: tekstPozivnice(kod, slot: slot),
+      subject: 'Poziv u Kviz',
+      sharePositionOrigin: _odakle(context),
+    ),
+  );
+}
 
 /// Link duela "Pobedi moj rezultat" (snimak partije [snimak]).
 String linkDuela(int snimak, {String? od, String? licni}) {
@@ -57,6 +61,7 @@ String linkDuela(int snimak, {String? od, String? licni}) {
 /// Deli duel: prijatelj igra ista pitanja i vidi moje odgovore uživo, ja dobijam push sa ishodom.
 Future<void> podeliDuel(BuildContext context, int snimak, int poeni) async {
   final mesto = _odakle(context);
+  Analitika.i.dogadjaj('deljenje_duel');
   String? licni;
   try {
     licni = await Api.i.licniKod().timeout(const Duration(seconds: 4));
@@ -75,11 +80,14 @@ Future<void> podeliDuel(BuildContext context, int snimak, int poeni) async {
 }
 
 /// Deli bilo koji tekst (npr. rezultat dnevnog izazova).
-Future<void> podeliTekst(BuildContext context, String tekst) =>
-    SharePlus.instance.share(ShareParams(text: tekst, sharePositionOrigin: _odakle(context)));
+Future<void> podeliTekst(BuildContext context, String tekst) {
+  Analitika.i.dogadjaj('deljenje_izazov');
+  return SharePlus.instance.share(ShareParams(text: tekst, sharePositionOrigin: _odakle(context)));
+}
 
 /// Deli lični link "Dodaj me u Kviz".
 Future<void> podeliLicniLink(BuildContext context, String link) {
+  Analitika.i.dogadjaj('deljenje_licni');
   return SharePlus.instance.share(
     ShareParams(
       text:

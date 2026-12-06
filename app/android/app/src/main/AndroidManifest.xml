@@ -8,6 +8,9 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <!-- AdMob aplikacija "Kviz opšte kulture" (Android) -->
+        <!-- Firebase Analytics bez ID-a za oglašavanje i bez personalizacije reklama (samo praćenje igre). -->
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false"/>
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false"/>
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-3335292709595505~5007732631"/>

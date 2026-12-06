@@ -32,6 +32,7 @@ import 'prisustvo.dart';
 import 'u_kvizu.dart';
 import 'zvuk.dart';
 import 'reklame.dart';
+import 'analitika.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,6 +40,7 @@ Future<void> main() async {
   await Zvuk.i.ucitaj();
   await Obavestenja.i.ucitaj();
   await Push.i.ucitaj();
+  await Analitika.i.ucitaj();
   await Nepoznati.i.ucitaj();
   await ucitajOznakuVerzije();
   // Ne čeka: baner se pojavi kad server odgovori.
@@ -317,6 +319,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
       _azurirajPrisustvo();
     }
     if (stanje == AppLifecycleState.resumed) {
+      Analitika.i.otvoreno();
       _osveziPoziveAkoTreba();
       _ucitajSobe();
       // Telefon (naročito iPhone) drži aplikaciju u pozadini danima: posle ponoći dugme ne sme
@@ -486,6 +489,8 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
   @override
   void initState() {
     super.initState();
+    // Početni ekran znači da nalog postoji: prvo otvaranje u danu (zadržavanje igrača).
+    Analitika.i.otvoreno();
     _ucitajIzazovTiho();
     _ucitajSobe();
     _ucitajPozive();
@@ -496,6 +501,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     _odlozeniPoziv().then((p) async {
       if (!mounted) return;
       if (p != null && !_poLinku) {
+        Analitika.i.dogadjaj('otvoreno_linkom', podaci: {'odlozeno': 1});
         await _otvoriPozivnicu(p);
         return;
       }
@@ -505,7 +511,10 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     WidgetsBinding.instance.addObserver(this);
     _osvezi = Timer.periodic(const Duration(minutes: 3), (_) => _osveziPoziveAkoTreba());
     // Link pozivnice (Viber, WhatsApp...) vodi pravo u sobu.
-    _linkovi = pozivniceIzLinkova().listen(_otvoriPozivnicu);
+    _linkovi = pozivniceIzLinkova().listen((p) {
+      Analitika.i.dogadjaj('otvoreno_linkom');
+      _otvoriPozivnicu(p);
+    });
     // Push "zove te" / "ušao je u tvoju sobu".
     _pushSobe = Push.i.sobe.listen(_pushSoba);
     _pushZahtevi = Push.i.zahtevi.listen((_) => _ucitajPozive());

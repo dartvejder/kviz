@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../analitika.dart';
 import '../api.dart';
 import '../moje_sobe.dart';
 import '../pozivnica.dart';
@@ -212,7 +213,18 @@ class _IgraEkranState extends State<IgraEkran> with WidgetsBindingObserver {
         });
       }
     }
-    if (faza == 'kraj' && _faza != null && _faza != 'kraj') _pobedio(m) ? Zvuk.i.pobeda() : Zvuk.i.kraj();
+    if (faza == 'kraj' && _faza != null && _faza != 'kraj') {
+      _pobedio(m) ? Zvuk.i.pobeda() : Zvuk.i.kraj();
+      Analitika.i.jednom('prva_partija');
+      final vrsta = widget.izazov
+          ? 'izazov'
+          : widget.solo
+          ? 'sam'
+          : m['nasumicna'] == true
+          ? 'brza'
+          : 'soba';
+      Analitika.i.dogadjaj('partija_zavrsena', podaci: {'vrsta': vrsta}, samoFirebase: true);
+    }
     _faza = faza;
     _pitanje = n;
   }

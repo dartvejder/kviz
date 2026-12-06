@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../analitika.dart';
 import '../api.dart';
 import '../nepoznati.dart';
 import '../obavestenja.dart';
@@ -29,6 +30,7 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
   @override
   void initState() {
     super.initState();
+    Analitika.i.ekran('podesavanja');
     Teme.i.osvezi().then((s) {
       if (mounted) {
         setState(() {

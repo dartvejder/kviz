@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../analitika.dart';
 import '../api.dart';
 import '../reklame.dart';
 import '../tema.dart';
@@ -65,6 +66,7 @@ class _IstorijaEkranState extends State<IstorijaEkran> {
   @override
   void initState() {
     super.initState();
+    Analitika.i.ekran('istorija');
     _ucitaj();
   }
 
