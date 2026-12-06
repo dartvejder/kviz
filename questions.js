@@ -4814,7 +4814,6 @@ const BANK = [
 ["Književnost", "Ko je napisao pesmu „Tražim pomilovanje”?", "Desanka Maksimović", "Isidora Sekulić", "Mira Alečković", "Vasko Popa"],
 ["Književnost", "Ko je napisao pesmu „Plava grobnica”?", "Milutin Bojić", "Vladislav Petković Dis", "Milan Rakić", "Jovan Dučić"],
 ["Književnost", "Ko je napisao pesmu „Emina”?", "Aleksa Šantić", "Jovan Dučić", "Milan Rakić", "Laza Kostić"],
-["Književnost", "Ko je napisao zbirku pesama „Plavi čuperak”?", "Jovan Dučić", "Milan Rakić", "Vladislav Petković Dis", "Momčilo Nastasijević"],
 ["Književnost", "Ko je napisao pesmu „Možda spava”?", "Vladislav Petković Dis", "Milan Rakić", "Jovan Dučić", "Sima Pandurović"],
 ["Književnost", "Ko je napisao „Luču mikrokozma”?", "Petar II Petrović Njegoš", "Dositej Obradović", "Laza Kostić", "Sima Milutinović Sarajlija"],
 ["Književnost", "Ko je napisao „Žitije svetog Simeona”?", "Sveti Sava", "Domentijan", "Teodosije", "Danilo II"],
