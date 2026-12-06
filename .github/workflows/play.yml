@@ -84,9 +84,44 @@ jobs:
       - name: Pripremi fajl
         if: steps.key.outputs.present == 'true'
         run: cp build/app/outputs/bundle/release/app-release.aab ../kviz-play.aab
+      # Windows runner ponekad ne razreši blob.core.windows.net (EAI_AGAIN): drugi pokušaj posle
+      # pauze, a ako i on padne, isti fajl otprema WSL runner na istom PC-ju (posao ispod).
       - uses: actions/upload-artifact@v4
+        id: otpremi
         if: steps.key.outputs.present == 'true'
+        continue-on-error: true
         with:
           name: kviz-play-bundle
           path: kviz-play.aab
           retention-days: 1
+      - name: Pauza pre drugog pokušaja
+        if: steps.key.outputs.present == 'true' && steps.otpremi.outcome == 'failure'
+        run: sleep 45
+      - uses: actions/upload-artifact@v4
+        id: otpremi2
+        if: steps.key.outputs.present == 'true' && steps.otpremi.outcome == 'failure'
+        continue-on-error: true
+        with:
+          name: kviz-play-bundle
+          path: kviz-play.aab
+          retention-days: 1
+          overwrite: true
+    outputs:
+      otpremljen: ${{ steps.key.outputs.present != 'true' || steps.otpremi.outcome == 'success' || steps.otpremi2.outcome == 'success' }}
+
+  # Rezerva: WSL runner (isti PC, druga mreža) uzima paket sa Windows diska i otprema ga.
+  otpremi-wsl:
+    name: Otpremanje paketa preko WSL-a
+    needs: bundle
+    if: needs.bundle.outputs.otpremljen == 'false'
+    runs-on: [self-hosted, Linux]
+    timeout-minutes: 10
+    steps:
+      - name: Uzmi paket sa Windows diska
+        run: cp /mnt/c/actions-runner-kviz/_work/kviz/kviz/kviz-play.aab "$RUNNER_TEMP/kviz-play.aab"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kviz-play-bundle
+          path: ${{ runner.temp }}/kviz-play.aab
+          retention-days: 1
+          overwrite: true
