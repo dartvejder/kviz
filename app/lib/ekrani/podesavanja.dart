@@ -231,8 +231,8 @@ class _PodesavanjaEkranState extends State<PodesavanjaEkran> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Dostupan za brzu igru'),
             subtitle: const Text(
-              'Dok si na početnom ekranu, nepoznati te vide pod nadimkom i možeš da uskočiš kad neko traži partiju. '
-              'Vide tvoj avatar i ime, a prijatelji postajete tek kad oboje prihvatite zahtev.',
+              'Dok si na početnom ekranu, nepoznati vide tvoj avatar i ime i mogu da te pozovu kad traže partiju. '
+              'Prijatelji postajete samo ako se oboje dodate.',
             ),
             value: Nepoznati.i.ukljuceno,
             onChanged: (v) async {

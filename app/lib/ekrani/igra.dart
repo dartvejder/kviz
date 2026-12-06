@@ -440,7 +440,7 @@ class Cekaonica extends StatelessWidget {
                   s['senka'] != null
                       ? 'Igraš protiv snimka: ranije odigrane partije pravog igrača na istim pitanjima. '
                             'Odgovara onda kad je odgovorio i on.'
-                      : 'Brza igra sa nepoznatima: svi igraju pod nadimkom, prava imena se ne vide. '
+                      : 'Brza igra sa nepoznatima. '
                             'Partija kreće sama čim su bar dvojica u sobi.',
                   style: t.tekstStil(velicina: 13, tezina: FontWeight.w600, boja: t.tekst.withValues(alpha: .8)),
                 ),
