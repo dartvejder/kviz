@@ -486,11 +486,7 @@ class ListaPrijatelja extends StatelessWidget {
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            Text(
-                              p['avatar'] as String? ?? '',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 28),
-                            ),
+                            AvatarSlika(p['avatar'] as String? ?? '', velicina: 28),
                             if (st != null)
                               Positioned(
                                 key: Key('u-kvizu-$id'),

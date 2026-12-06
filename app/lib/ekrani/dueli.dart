@@ -354,7 +354,7 @@ class _DueliEkranState extends State<DueliEkran> {
                 width: 26,
                 child: Text('${k + 1}.', style: t.tekstStil(velicina: 15, tezina: FontWeight.w700)),
               ),
-              Text(r.$1, style: const TextStyle(fontSize: 20)),
+              AvatarSlika(r.$1, velicina: 20),
               const SizedBox(width: 8),
               Expanded(child: Text(r.$2, overflow: TextOverflow.ellipsis)),
               Text('${r.$3}', style: t.naslov(velicina: 16, tezina: FontWeight.w800)),
@@ -367,7 +367,7 @@ class _DueliEkranState extends State<DueliEkran> {
           child: Row(
             children: [
               const SizedBox(width: 26),
-              Text(r.$1, style: const TextStyle(fontSize: 20)),
+              AvatarSlika(r.$1, velicina: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
