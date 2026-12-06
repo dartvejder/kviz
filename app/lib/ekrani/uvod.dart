@@ -48,21 +48,21 @@ const straneUvoda = [
   StranaUvoda(
     '👋',
     'Okupi svoju ekipu!',
-    'Podeli link sobe preko Vibera ili WhatsAppa. Posle partije dodirni „+ Dodaj“ pored igrača i postaćete prijatelji, '
-        'a prijatelja možeš dodati i svojim kodom (Prijatelji → Dodaj). Prijatelje zoveš u igru jednim dodirom. '
+    'Podeli link sobe preko Vibera ili WhatsAppa. Posle partije dodirni „+ Dodaj“ pored igrača, a kad i on tebe doda, '
+        'postajete prijatelji. Ili mu pošalji svoj kod (Prijatelji → Dodaj). Prijatelje zoveš u igru jednim dodirom. '
         'Na top listi prati ekipu i svoj plasman među svima.',
   ),
   StranaUvoda(
     '🎲',
     'Ekipa nije na vezi?',
-    'Dodirni „Brza igra“ i odigraj partiju sa nepoznatima. Tamo igraš pod nadimkom (npr. Brzi Soko), pravo ime se ne vidi, '
-        'a prijatelji postajete tek kad prihvatiš zahtev. Ako niko nije na mreži, igraš protiv snimka: ranije odigrane partije pravog igrača. '
+    'Dodirni „Brza igra“ i odigraj partiju sa nepoznatima, pod istim imenom i avatarom kao i inače. '
+        'Prijatelji postajete samo ako se oboje dodate. Ako niko nije na mreži, igraš protiv snimka: ranije odigrane partije pravog igrača. '
         'Dodirom na ime igrača možeš da ga ukloniš, blokiraš ili prijaviš.',
   ),
   StranaUvoda(
     '☁️',
     'Ne kreći ispočetka',
-    'Prijavi se Google ili Apple nalogom i rezultati, značke, niz izazova i prijatelji ostaju i kad promeniš telefon. '
+    'Prijavi se Google ili Apple nalogom i rezultati, značke, otključani avatari, niz izazova i prijatelji ostaju i kad promeniš telefon. '
         'Mejl ne čuvamo, a igra radi i bez prijave.',
     prenos: true,
   ),
@@ -81,7 +81,7 @@ const kratakUvod = [
   StranaUvoda(
     '🎲',
     'Igraj kako ti odgovara',
-    'Sa društvom: napravi sobu i pošalji link preko Vibera. Brza igra: sa nepoznatima pod nadimkom. '
+    'Sa društvom: napravi sobu i pošalji link preko Vibera. Brza igra: odmah, sa nepoznatima. '
         'Igraj sam: 10 pitanja odmah. A svakog dana čeka te i dnevni izazov.',
   ),
 ];
