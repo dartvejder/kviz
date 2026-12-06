@@ -83,7 +83,7 @@ Future<void> izazoviPrijatelje(BuildContext context, int snimak, int poeni) asyn
                         child: Padding(
                           padding: EdgeInsets.all(24),
                           child: Text(
-                            'Još nemaš prijatelje u Kvizu. Pošalji link, pa kad tvoj prijatelj odigra, postajete prijatelji.',
+                            'Još nemaš prijatelje u Kvizu. Na ekranu Prijatelji dodirni Dodaj i pošalji svoj kod.',
                             textAlign: TextAlign.center,
                           ),
                         ),

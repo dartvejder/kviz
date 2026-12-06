@@ -298,6 +298,7 @@ class Api {
     bool? izazov,
     bool? pozivi,
     bool? vece,
+    bool? ulazak,
   }) async {
     final telo = jsonEncode({
       'token': token,
@@ -305,6 +306,7 @@ class Api {
       'izazov': ?izazov,
       'pozivi': ?pozivi,
       'vece': ?vece,
+      'ulazak': ?ulazak,
     });
     final u = Uri.parse('$server/api/push');
     _json(
@@ -371,7 +373,7 @@ class Api {
   Future<Map<String, dynamic>> znacke() async =>
       _json(await _k.get(Uri.parse('$server/api/igraci/ja/znacke'), headers: _zaglavlja));
 
-  /// Krug prijatelja (sa kim sam igrao i ko je prihvatio link): id, ime, avatar, partija, poslednja.
+  /// Krug prijatelja: id, ime, avatar, partija, poslednja, oznaka (moj privatni nadimak, ako postoji).
   Future<List<Map<String, dynamic>>> prijatelji() async {
     final r = _json(await _k.get(Uri.parse('$server/api/prijatelji'), headers: _zaglavlja));
     return (r['lista'] as List).cast<Map<String, dynamic>>();
@@ -477,22 +479,43 @@ class Api {
     _json(await _k.delete(Uri.parse('$server/api/pozivi/$kod'), headers: _zaglavlja));
   }
 
-  /// Prihvatanje linka: ušao sam u sobu [kod] preko linka koji je podelio [od] (bez njega: moderator),
-  /// ili sam otvorio lični link [licni]. Vraća novog prijatelja (id, ime, avatar) ili null.
-  Future<Map<String, dynamic>?> prihvatiLink({String? kod, String? od, String? licni}) async {
+  /// Dodavanje preko ličnog linka ili ukucanog koda prijatelja [licni] (posle dodira "Dodaj").
+  /// Vraća novog prijatelja (id, ime, avatar) ili null (moj kod, ili me je ta osoba uklonila).
+  Future<Map<String, dynamic>?> prihvatiLink({required String licni}) async {
     final r = _json(
-      await _k.post(
-        Uri.parse('$server/api/prijatelji'),
-        headers: _zaglavlja,
-        body: jsonEncode({'kod': ?kod, 'od': ?od, 'licni': ?licni}),
-      ),
+      await _k.post(Uri.parse('$server/api/prijatelji'), headers: _zaglavlja, body: jsonEncode({'licni': licni})),
     );
     return r['dodat'] == true ? r['prijatelj'] as Map<String, dynamic>? : null;
   }
 
-  /// Moj lični link "Dodaj me u Kviz".
-  Future<String> licniLink() async =>
-      _json(await _k.post(Uri.parse('$server/api/licni-link'), headers: _zaglavlja))['link'] as String;
+  /// Čiji je lični kod: {id, ime, avatar, prijatelj (već smo prijatelji), ja (moj kod)}.
+  Future<Map<String, dynamic>> licniPregled(String kod) async =>
+      _json(await _k.get(Uri.parse('$server/api/licni/${Uri.encodeComponent(kod)}'), headers: _zaglavlja));
+
+  /// Moj lični link "Dodaj me u Kviz" ([novi]: napravi novi kod, stari prestaje da važi).
+  Future<String> licniLink({bool novi = false}) async {
+    final r = _json(
+      await _k.post(
+        Uri.parse('$server/api/licni-link'),
+        headers: _zaglavlja,
+        body: jsonEncode({if (novi) 'novi': true}),
+      ),
+    );
+    final link = r['link'] as String;
+    _licniKod = link.split('/').last;
+    return link;
+  }
+
+  /// Moj privatni nadimak za prijatelja (prazan tekst ga briše); vidim ga samo ja.
+  Future<void> postaviOznaku(String id, String tekst) async {
+    _json(
+      await _k.put(
+        Uri.parse('$server/api/prijatelji/${Uri.encodeComponent(id)}/oznaka'),
+        headers: _zaglavlja,
+        body: jsonEncode({'tekst': tekst}),
+      ),
+    );
+  }
 
   String? _licniKod;
 
@@ -560,8 +583,8 @@ class Api {
   Future<Map<String, dynamic>> medjusobno(String id) async =>
       _json(await _k.get(Uri.parse('$server/api/medjusobno/${Uri.encodeComponent(id)}'), headers: _zaglavlja));
 
-  /// Nedavni igrači iz brze igre (7 dana) koji mi nisu prijatelji: id, ime (nadimak), avatar,
-  /// poslednja, partija, zahtev (null = nije poslat, 0 čeka, 1 prihvaćen, 2 odbijen).
+  /// Nedavni igrači (iz bilo koje partije, 30 dana) koji mi nisu prijatelji: id, ime, avatar, poslednja,
+  /// partija, zahtev (moj: null = nije poslat, 0 čeka, 1 prihvaćen, 2 odbijen), meni (njegov meni).
   Future<List<Map<String, dynamic>>> nedavni() async {
     final r = _json(await _k.get(Uri.parse('$server/api/nedavni'), headers: _zaglavlja));
     return (r['lista'] as List).cast<Map<String, dynamic>>();
@@ -575,9 +598,9 @@ class Api {
     _json(await _k.delete(Uri.parse('$server/api/brza'), headers: _zaglavlja));
   }
 
-  /// Zahtev za prijateljstvo igraču [kome] iz sobe [kod] (brza igra), ili sa liste nedavnih
-  /// igrača (bez koda). Vraća poruku za korisnika.
-  Future<String> posaljiZahtev(String? kod, String kome) async {
+  /// Zahtev za prijateljstvo igraču [kome] iz sobe [kod] ("+ Dodaj" na kraju partije), ili sa liste
+  /// nedavnih igrača (bez koda). Ako je i on meni poslao zahtev, odmah smo prijatelji.
+  Future<ZahtevIshod> posaljiZahtev(String? kod, String kome) async {
     final r = _json(
       await _k.post(
         Uri.parse('$server/api/zahtevi'),
@@ -585,9 +608,10 @@ class Api {
         body: jsonEncode({'kod': ?kod, 'kome': kome}),
       ),
     );
-    if (r['prijatelji'] == true) return 'I on je tebi poslao zahtev: sada ste prijatelji!';
-    if (r['poslat'] == true) return 'Zahtev je poslat. Kad ga prihvati, bićete prijatelji.';
-    return r['poruka'] as String? ?? 'Zahtev je već poslat.';
+    if (r['prijatelji'] == true) return const ZahtevIshod('I on je tebe dodao: sada ste prijatelji!', prijatelji: true);
+    if (r['vec'] == true) return const ZahtevIshod('Već ste prijatelji.', prijatelji: true);
+    if (r['poslat'] == true) return const ZahtevIshod('Zahtev je poslat. Kad ga prihvati, bićete prijatelji.');
+    return ZahtevIshod(r['poruka'] as String? ?? 'Zahtev je već poslat.');
   }
 
   /// Zahtevi za prijateljstvo koji čekaju mene: id, ime (nadimak iz brze igre), avatar.
@@ -765,4 +789,11 @@ class Soba {
     _kanal?.sink.close();
     _stanja.close();
   }
+}
+
+/// Ishod zahteva za prijateljstvo: poruka za korisnika i da li smo sada prijatelji.
+class ZahtevIshod {
+  const ZahtevIshod(this.poruka, {this.prijatelji = false});
+  final String poruka;
+  final bool prijatelji;
 }

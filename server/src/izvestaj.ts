@@ -571,7 +571,7 @@ export function sastaviMejl(iz: Izvestaj): { naslov: string; html: string; tekst
   sekcije.push({
     naslov: "Društvo i nalozi",
     redovi: [
-      ["Novih prijateljstava (link)", broj(d.drustvo.prijateljstva)],
+      ["Novih prijateljstava", broj(d.drustvo.prijateljstva)],
       ["Zahteva za prijateljstvo", `${broj(d.drustvo.zahtevi)} (prihvaćeno ${broj(d.drustvo.prihvaceno)})`],
       ["Osvojenih znački", broj(d.znacke)],
       ...d.prijave.map((x): Red => [`Prijava preko ${x.provajder === "google" ? "Google" : x.provajder === "apple" ? "Apple" : x.provajder}`, `+${broj(x.novih)} (ukupno ${broj(x.ukupno)})`]),

@@ -1,8 +1,8 @@
 // Krug prijatelja: ko sme da me zove u sobu i koga vidim na top listama.
-// Prijatelj je (1) neko sa kim sam odigrao partiju (iz tabele rezultati, bez upisa) ili
-// (2) neko ko je prihvatio moj link (soba ili lični link) ili zahtev posle brze igre, ili ja njegov
-// (tabela prijateljstva). Partije iz brze igre sa nepoznatima (nasumicne_igre) se ne računaju.
-// Raskid (ukloni/blokiraj) skriva par u oba smera, šta god da kažu (1) i (2).
+// Od 2026-12-06 prijatelj je samo onaj ko je to postao svesno (tabela prijateljstva): prihvaćen
+// zahtev (ili oboje dodali jedno drugo posle partije) ili otvoren lični link/kod. Zajednička partija
+// više ne pravi prijatelja, samo "nedavnog igrača" (raniji parovi iz partija su jednom prepisani u
+// tabelu, vidi schema.sql). Raskid (ukloni/blokiraj) skriva par u oba smera.
 
 /**
  * Podupit sa id-jevima mog kruga. Moj id je parametar ?1, pa svi upiti koji ga koriste
@@ -10,14 +10,22 @@
  */
 export const KRUG = `
   SELECT id FROM (
-    SELECT o.igrac_id AS id FROM rezultati m JOIN rezultati o ON o.igra_id = m.igra_id AND o.igrac_id != m.igrac_id
-    WHERE m.igrac_id = ?1 AND m.igra_id NOT IN (SELECT igra_id FROM nasumicne_igre)
-    UNION SELECT b FROM prijateljstva WHERE a = ?1
+    SELECT b AS id FROM prijateljstva WHERE a = ?1
     UNION SELECT a FROM prijateljstva WHERE b = ?1
   )
   WHERE id NOT IN (SELECT sa FROM raskidi WHERE ko = ?1)
     AND id NOT IN (SELECT ko FROM raskidi WHERE sa = ?1)
     AND id NOT IN (SELECT igrac_id FROM roboti)`;
+
+/** Koliko novih prijatelja dnevno može da dođe preko jednog ličnog linka (koda). */
+export const LICNI_DNEVNO = 10;
+
+/** Privatni nadimak prijatelja (vidim ga samo ja): do 20 znakova, bez kontrolnih znakova. */
+export function cistaOznaka(x: unknown): string | null {
+  if (typeof x !== "string") return null;
+  const t = x.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  return [...t].slice(0, 20).join("");
+}
 
 /** Par za tabelu prijateljstva: uvek manji id prvi. */
 export function par(x: string, y: string): [string, string] {

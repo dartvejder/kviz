@@ -152,12 +152,15 @@ CREATE TABLE IF NOT EXISTS push_kljucevi (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS push_kljucevi_igrac ON push_kljucevi(igrac_id);
 
--- Krug prijatelja (2026-11-29). Ko je odigrao partiju sa mnom računa se iz tabele rezultati (bez upisa);
--- ovde su samo prijateljstva preko linka (soba ili lični link). Uvek a < b, jedan red po paru.
+-- Krug prijatelja. Od 2026-12-06 SVA prijateljstva su ovde (prihvaćen zahtev, uzajamno dodavanje posle
+-- partije, lični link/kod); zajednička partija više ne pravi prijatelja. Uvek a < b, jedan red po paru.
+-- izvor: 'licni' (lični link/kod, za dnevni limit), 'zahtev', 'partije' (prepisano iz starih partija).
+-- Na postojećoj bazi kolonu izvor dodaje korak "Nove kolone" u .github/workflows/server.yml.
 CREATE TABLE IF NOT EXISTS prijateljstva (
   a TEXT NOT NULL,
   b TEXT NOT NULL,
   vreme INTEGER NOT NULL,
+  izvor TEXT,
   PRIMARY KEY (a, b)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS prijateljstva_b ON prijateljstva(b);
@@ -338,3 +341,36 @@ CREATE TABLE IF NOT EXISTS aktivnost (
   PRIMARY KEY (igrac_id, dan)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS aktivnost_dan ON aktivnost(dan);
+
+-- Privatni nadimak prijatelja ("Ana sestra"): vidi ga samo onaj ko ga je dao (ko), za igrača sa.
+CREATE TABLE IF NOT EXISTS oznake (
+  ko TEXT NOT NULL,
+  sa TEXT NOT NULL,
+  tekst TEXT NOT NULL,
+  PRIMARY KEY (ko, sa)
+) WITHOUT ROWID;
+
+-- Push koji je igrač sam uključio (podrazumevano isključen): 'ulazak' = "prijatelj je otvorio Kviz".
+CREATE TABLE IF NOT EXISTS push_ukljuceno (
+  igrac_id TEXT NOT NULL,
+  vrsta TEXT NOT NULL,
+  PRIMARY KEY (igrac_id, vrsta)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS push_ukljuceno_vrsta ON push_ukljuceno(vrsta);
+
+-- Jednokratne izmene podataka (ova datoteka se izvršava pri svakom postavljanju servera).
+CREATE TABLE IF NOT EXISTS migracije (
+  ime TEXT PRIMARY KEY,
+  vreme INTEGER NOT NULL
+) WITHOUT ROWID;
+
+-- 2026-12-06: do sada je prijatelj bio i svako sa kim si odigrao partiju u sobi sa društvom (računalo
+-- se iz rezultati). Ti parovi se jednom prepisuju u prijateljstva, da niko ne izgubi prijatelje; raskidi
+-- i dalje važe (KRUG ih filtrira). Posle ovoga zajednička partija pravi samo "nedavnog igrača".
+INSERT OR IGNORE INTO prijateljstva (a, b, vreme)
+  SELECT m.igrac_id, o.igrac_id, MAX(o.kraj)
+  FROM rezultati m JOIN rezultati o ON o.igra_id = m.igra_id AND o.igrac_id > m.igrac_id
+  WHERE m.igra_id NOT IN (SELECT igra_id FROM nasumicne_igre)
+    AND NOT EXISTS (SELECT 1 FROM migracije WHERE ime = 'prijatelji-iz-partija')
+  GROUP BY m.igrac_id, o.igrac_id;
+INSERT OR IGNORE INTO migracije (ime, vreme) VALUES ('prijatelji-iz-partija', CAST(unixepoch('subsec') * 1000 AS INTEGER));

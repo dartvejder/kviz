@@ -730,7 +730,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
       // Duel "Pobedi moj rezultat": prvo prijateljstvo (ako link nosi lični kod), pa partija protiv snimka.
       if (p.licniOd != null) {
         try {
-          await Api.i.prihvatiLink(licni: p.licniOd);
+          await Api.i.prihvatiLink(licni: p.licniOd!);
         } catch (_) {
           // Duel se igra i bez toga.
         }
@@ -746,17 +746,9 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     }
     final licni = p.licni;
     if (licni != null) {
-      // Lični link "Dodaj me u Kviz": otvaranje linka je prihvatanje.
-      try {
-        final n = await Api.i.prihvatiLink(licni: licni);
-        if (n == null) {
-          poruke.showSnackBar(const SnackBar(content: Text('Ovaj link je tvoj ili ga ta osoba više ne deli.')));
-        } else {
-          await _pozvan(n);
-        }
-      } on Exception catch (e) {
-        poruke.showSnackBar(SnackBar(content: Text('$e')));
-      }
+      // Lični link ili kod "Dodaj me u Kviz": vidi se čiji je, pa dodir na "Dodaj".
+      final n = await dodajPoKodu(context, licni);
+      if (n != null && mounted) await _pozvan(n);
       return;
     }
     // Poziv u sobu: novi igrač često stigne tek posle instalacije, kad je partija gotova.
@@ -771,7 +763,7 @@ class _PocetnaEkranState extends State<PocetnaEkran> with WidgetsBindingObserver
     if (gotova) {
       if (p.licniOd != null) {
         try {
-          final n = await Api.i.prihvatiLink(licni: p.licniOd);
+          final n = await Api.i.prihvatiLink(licni: p.licniOd!);
           if (n != null) {
             await _pozvan(n, zavrsena: true);
             return;
